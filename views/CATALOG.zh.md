@@ -3,7 +3,7 @@
 > 本文件由 `python3 tools/catalog_tool.py build` 从 `catalog/entries/*.yaml` 生成，**不要手改**。
 > 字段说明见 `catalog/SCHEMA.md`，受控词表见 `catalog/vocab.yaml`。
 
-共 835 条；状态：active 789、merged 4、pending_audit 10、retired 32
+共 835 条；状态：active 799、merged 4、retired 32
 
 | 原因子系统 | 条数 |
 |---|---|
@@ -1189,6 +1189,7 @@
 - **影响详情**：mode=0/1 时 1/3 输出 0.33333334（fp32 值）而非双精度 0.33333333333333331，与 fp32 结果逐位相同、与 fp64 差 1e-8 量级；同一接口 mode=2（floor）时 DOUBLE 结果正确。
 - **改进措施**：检测 非整除用例（如 1/3）与 fp64 参考对拍；同一接口跨 mode 对比。；修复 待定（issue open，未见修复 MR）。
 - **来源**：https://gitcode.com/cann/ops-math/issues/3946
+- **关联**：cross:INF-2646
 
 ### TRN-0454 `groupnorm_fp32_illconditioned_rstd_nan` GroupNorm 族 fp32 病态输入 rstd 抵消致整块 NaN
 
@@ -3112,7 +3113,7 @@
 
 ### TRN-0827 `torch_npu_fill_diagonal_autograd_grad_not_masked` torch_npu fill_diagonal_ 反向对角线梯度未清零
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-11-28
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-11-28
 
 - **原因对象**：算子/内核 / torch_npu / fill_diagonal_ 注册
 - **原因行为**：op_plugin 把 fill_diagonal_ 注册到 AutogradPrivateUse1，绕过 CompositeImplicitAutograd 分解，未挂 CopySlices 反向节点，对角线梯度未被屏蔽。
@@ -3134,33 +3135,33 @@
 
 ### TRN-0829 `opstransformer_matmul_all_reduce_v3_output_stride_ignored` MatmulAllReduceV3 出参非连续视图静默错值
 
-`故障` · `pending_audit` · `shared` · `documented` · `var` · 发现 2026-11-29
+`故障` · `active` · `shared` · `documented` · `var` · 发现 2026-11-29
 
 - **原因对象**：算子/内核 / cann / MatmulAllReduceV3 出参回写
-- **原因行为**：出参是末维带空洞的 strided view 时，host 与 kernel 按连续布局把结果写到 storage 起始处，stride 不参与寻址，也不在 GetWorkspaceSize 拒绝。
+- **原因行为**：出参为末维带空洞的 strided view 时，结果未按视图 stride 写入，被按连续布局写入，导致按视图回读错位。
 - **影响对象**：数值结果；训练轨迹（静默错误）
-- **影响详情**：950PR 双卡 fp16：只把 output 改成 strides[62,1]，33×31 中仅首行 31/1023 正确、其余按连续布局错位；连续出参 1023/1023 正确。资料明示出参支持非连续。
+- **影响详情**：950PR 两卡两 rank，全 1 输入；output 改为 strides[62,1] 视图后两段接口 rc=0，按视图回读 33×31 仅首行 31/1023 正确，其余按连续布局错位；连续出参 1023/1023 正确。
 - **改进措施**：检测 MC2 接口用非连续出参与连续出参成对对拍，按视图 stride 回读全部元素，不能只比首行或可写区。；修复 待定（issue 建议按 output 的 stride/offset 回写，或第一段对非连续出参返回 161002；截至 2026-11-29 未见修复 PR）
 - **来源**：https://gitcode.com/cann/ops-transformer/issues/8957
 - **关联**：var:TRN-0755
 
 ### TRN-0830 `opsnn_addbmm_beta_self_accumulated_per_batch` Addbmm beta·self 按 batch 重复累加
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-11-29
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-11-29
 
 - **原因对象**：算子/内核 / cann / aclnnAddbmm bias 融合分支
-- **原因行为**：batch1 的 batch=1 广播到 batch2 的 B>1 时，bias 融合分支把 β·self 也复制 B 份，输出多出 (B-1)·β·self。
+- **原因行为**：batch1 batch=1、batch2 batch=B>1、self为1维或2维且首维为1、β=α=1时，bias融合分支把β·self按batch维复制B份。
 - **影响对象**：数值结果；训练信号（静默错误）
-- **影响详情**：A2 910B2/CANN 9.2.0：self[1,2]、b1[1,2,2]、b2[4,2,2]、β=α=1 实测 [140,192,268,336]，公式应为 [110,132,238,276]；两段 rc=0/0，连续与 β≠1 对照均正确。
+- **影响详情**：A2 910B2/CANN 9.2.0：self[1,2]、batch1[1,2,2]、batch2[4,2,2]、β=α=1，实测[140,192,268,336]，按公式应为[110,132,238,276]；形状、dtype、返回码正常，self[2,2]、β=1.0001对照均正确。
 - **改进措施**：检测 addbmm/baddbmm 的 batch1 batch=1 广播用例与 CPU 逐元素对拍，覆盖 β=α=1 且 self 首维为 1 的 bias 融合分支。；修复 待定（截至 2026-11-29 未见修复 PR；规避：β 设为非 1 值或 self 首维不满足广播条件可绕开融合分支）
 - **来源**：https://gitcode.com/cann/ops-nn/issues/10552
 
 ### TRN-0831 `opsnn_kl_div_target_loss_grad_zero_grad_nan` KL 目标损失反向 gradOutput=0 时输出 NaN 梯度
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-11-29
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-11-29
 
 - **原因对象**：算子/内核 / cann / kl_div_target_loss_grad
-- **原因行为**：gradOutput 为 -0.0（fp16）时 kernel 以 0 做除数/log 运算，写出 NaN；PyTorch CPU/GPU 走零梯度短路直接输出 0。
+- **原因行为**：grad_output 为 -0.0（fp16）时，kl_div_target_loss_grad 未在 gradOutput==0 时将梯度置 0。
 - **影响对象**：梯度；模型权重（数值异常）
 - **影响详情**：Ascend950/CANN 9.3.0.B030：F.kl_div(self,target,reduction='none').backward(-0.0) 后 target.grad 为 NaN，CPU 为 0；mask 后零梯度 token 的梯度被污染。
 - **改进措施**：检测 对 kl_div(reduction='none') 构造 grad_output=0 的 token 子集，比对 target.grad 与 CPU 是否为 0；训练中监控 grad_norm 首次出现 NaN 的 step。；修复 修复 PR https://gitcode.com/cann/ops-nn/merge_requests/16702 已 merged（gradOutput==0 时梯度置 0，对齐 PyTorch 零梯度短路语义）；发布版本未核实。
@@ -3168,19 +3169,19 @@
 
 ### TRN-0832 `opsnn_group_norm_grad_stage2mode2_buffer_overrun` GroupNormGrad Stage2Mode2 缓冲区少一行致越界写
 
-`故障` · `pending_audit` · `shared` · `documented` · `var` · 发现 2026-11-29
+`故障` · `active` · `shared` · `documented` · `var` · 发现 2026-11-29
 
 - **原因对象**：算子/内核 / cann / group_norm_grad arch35 内核
 - **原因行为**：sumDgammaAllCacheBuffer 只申请 cacheBufferCount 行，ProcessStage2Mode2Once 却把部分和写到其后第一行并回读，UB 越界写。
 - **影响对象**：梯度；模型权重（静默错误）
-- **影响详情**：U=float 且 stage2Mode=2 的训练反向：ReduceSum 临时行落在缓存槽之后，dgamma/dbeta 部分和被踩；issue 为源码审计，未给实测误差数字。
+- **影响详情**：arch35上group_norm_grad Stage2Mode2路径，输入float且stage2Mode=2时，dgamma/dbeta某些通道可能偏大/偏小或随相邻数据变化；前向loss正常、无越界报错，只有与CPU对拍或多次重跑比较才能发现；源码审计未给实机误差数字。
 - **改进措施**：检测 GroupNorm 反向用 float 输入、stage2Mode=2 时与 CPU 对拍 dgamma/dbeta，并覆盖多组相邻数据/多次重跑比较是否随 UB 残留变化。；修复 修复 PR https://gitcode.com/cann/ops-nn/merge_requests/16724（open，未发布）：kernel 多申请 REDUCE_SUM_TMP_ROW_NUM 一行，host tiling 预算同步 +1。
 - **来源**：https://gitcode.com/cann/ops-nn/issues/10516；https://gitcode.com/cann/ops-nn/merge_requests/16724
 - **关联**：var:TRN-0725
 
 ### TRN-0833 `opbase_reduce_setbufferlen_power_scratch_overrun` opbase Reduce 模板 scratch 越界踩坏 UB
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-11-29
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-11-29
 
 - **原因对象**：算子/内核 / cann / opbase atvoss Reduce 模板
 - **原因行为**：调度器把 UB 字节容量折算值当张量长度传给 AscendC::Power，GetSize() 过报 2 倍，Power 写穿 scratch 并踩坏相邻 UB。
@@ -3191,18 +3192,18 @@
 
 ### TRN-0835 `opsnn_softmax_tail_reduce_unwritten_columns` softmax 尾块归约读未写入列致列和污染
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-11-29
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-11-29
 
 - **原因对象**：算子/内核 / cann / softmax ar_small_r 模板
 - **原因行为**：写入侧按 curTileA0Len 掩码只写有效列，ReduceSum 源形状却按整块 tileA0Len 连续寻址，尾块把未初始化/上轮残留列计入列和。
-- **影响对象**：数值结果；训练信号（静默错误）
+- **影响对象**：数值结果；训练信号（不可复现）
 - **影响详情**：A 不整除 tile 的尾块上 softmax/log_softmax 及其反向的归一化分母被污染，输出/梯度偏差随残留内容波动；ar_full_load 短行另有最多约 224B 越界读。
 - **改进措施**：检测 对变长序列/非对齐 A 轴构造尾块用例，在相同输入前填不同残留数据（0x00/0xFF/上轮值）后比较 softmax 输出与反向，和 CPU 逐元素对拍。；修复 修复 PR https://gitcode.com/cann/ops-nn/merge_requests/16765（open，未发布）：尾块写入前先把规约源整块清零，并让 tiling 的 binaryTmp 覆盖一个寄存器宽度。
 - **来源**：https://gitcode.com/cann/ops-nn/merge_requests/16765
 
 ### TRN-0836 `opstransformer_moe_combine_add_rmsnorm_globalbs_zero` MoE CombineAddRmsNorm globalBs=0 静默错值/挂死
 
-`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-11-29
+`故障` · `active` · `pretrain` · `documented` · `NEW` · 发现 2026-11-29
 
 - **原因对象**：算子/内核 / cann / MoE combine tiling
 - **原因行为**：arch35 tiling 把 globalBs=0 直接参与 globalBs/epWorldSize 计算，0 被当作本卡 Bs 透传到窗口槽位，发送计数与接收 flag 数量失配。
@@ -4150,12 +4151,12 @@
 
 ### TRN-0837 `torch_npu_allreduce_avg_fp16_sum_overflow` FP16 AllReduce AVG 求和中间溢出返回 Inf
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-11-29
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-11-29
 
 - **原因对象**：集合通信 / torch_npu / HCCL AllReduce AVG
 - **原因行为**：AVG 先按 HCCL_REDUCE_SUM 在 FP16 累加、再在接收张量除 rank 数；任一路径和超过 65504 即溢出为 inf，平均值本可表示也返回 inf。
-- **影响对象**：梯度；模型权重（数值异常）
-- **影响详情**：950DT 双卡、HCCL 9.1.0、torch_npu 2.10：两 rank 输入 48128/60160（平均 54144 可表示），standard/functional/inplace AVG 与 SUM 均返回 +inf；FP32 SUM 或先乘 0.5 再 SUM 得 54144。
+- **影响对象**：数值结果；梯度；模型权重（数值异常）
+- **影响详情**：950DT双卡HCCL9.1.0/torch_npu2.10：两rank FP16值48128/60160（和超65504，均值54144可表示），standard/functional/inplace AVG与SUM均返回+inf；FP32 SUM后除2或输入先乘0.5再SUM均得54144。
 - **改进措施**：检测 FP16 AVG 梯度同步后检查 inf；用两 rank 输入和 >65504、平均值可表示的夹具与 FP32 对照。；修复 待定（issue open；规避：先乘 1/world_size 再 SUM，或梯度同步改用 FP32/bf16）
 - **来源**：https://gitcode.com/Ascend/op-plugin/issues/726
 
@@ -7452,7 +7453,7 @@
 
 ### TRN-0834 `trl_dpo_alpha_divergence_mirrored_convention` DPO alpha_divergence 实现镜像 α 约定
 
-`故障` · `pending_audit` · `rl` · `documented` · `NEW` · 发现 2026-11-29
+`故障` · `active` · `rl` · `documented` · `NEW` · 发现 2026-11-29
 
 - **原因对象**：损失计算 / trl / DPOTrainer f-divergence
 - **原因行为**：alpha_divergence 分支用 f'(u)=(u^(α-1)-1)/(α-1)，论文/配置说明是 f'(u)=(1-u^-α)/α；代码在 α 处的值等于论文 1-α 处。

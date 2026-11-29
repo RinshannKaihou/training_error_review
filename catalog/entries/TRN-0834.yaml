@@ -4,7 +4,7 @@ slug: trl_dpo_alpha_divergence_mirrored_convention
 aliases: []
 title: DPO alpha_divergence 实现镜像 α 约定
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 损失计算
@@ -40,3 +40,10 @@ original:
 migration:
   method: scan
   scanned: '2026-11-29'
+  audit:
+    round: daily-audit-2026-11-29
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel: []

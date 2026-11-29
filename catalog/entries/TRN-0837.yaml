@@ -4,7 +4,7 @@ slug: torch_npu_allreduce_avg_fp16_sum_overflow
 aliases: []
 title: FP16 AllReduce AVG 求和中间溢出返回 Inf
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 集合通信
@@ -13,9 +13,10 @@ cause:
   behavior: AVG 先按 HCCL_REDUCE_SUM 在 FP16 累加、再在接收张量除 rank 数；任一路径和超过 65504 即溢出为 inf，平均值本可表示也返回 inf。
 effect:
   objects:
+  - 数值结果
   - 梯度
   - 模型权重
-  detail: 950DT 双卡、HCCL 9.1.0、torch_npu 2.10：两 rank 输入 48128/60160（平均 54144 可表示），standard/functional/inplace AVG 与 SUM 均返回 +inf；FP32 SUM 或先乘 0.5 再 SUM 得 54144。
+  detail: 950DT双卡HCCL9.1.0/torch_npu2.10：两rank FP16值48128/60160（和超65504，均值54144可表示），standard/functional/inplace AVG与SUM均返回+inf；FP32 SUM后除2或输入先乘0.5再SUM均得54144。
   visibility: 数值异常
 mitigation:
   detect: FP16 AVG 梯度同步后检查 inf；用两 rank 输入和 >65504、平均值可表示的夹具与 FP32 对照。
@@ -40,3 +41,19 @@ original:
 migration:
   method: scan
   scanned: '2026-11-29'
+  audit:
+    round: daily-audit-2026-11-29
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    corrected:
+      effect:
+        from: 梯度
+        to: 数值结果
+    rewritten:
+    - detail

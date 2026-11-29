@@ -4,13 +4,13 @@ slug: opsnn_kl_div_target_loss_grad_zero_grad_nan
 aliases: []
 title: KL 目标损失反向 gradOutput=0 时输出 NaN 梯度
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
     stack: cann
     component: kl_div_target_loss_grad
-  behavior: gradOutput 为 -0.0（fp16）时 kernel 以 0 做除数/log 运算，写出 NaN；PyTorch CPU/GPU 走零梯度短路直接输出 0。
+  behavior: grad_output 为 -0.0（fp16）时，kl_div_target_loss_grad 未在 gradOutput==0 时将梯度置 0。
 effect:
   objects:
   - 梯度
@@ -42,3 +42,15 @@ original:
 migration:
   method: scan
   scanned: '2026-11-29'
+  audit:
+    round: daily-audit-2026-11-29
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
+    - behavior

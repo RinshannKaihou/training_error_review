@@ -4,7 +4,7 @@ slug: torch_npu_fill_diagonal_autograd_grad_not_masked
 aliases: []
 title: torch_npu fill_diagonal_ 反向对角线梯度未清零
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -41,7 +41,7 @@ migration:
   method: scan
   scanned: '2026-11-28'
   audit:
-    round: daily-audit-2026-11-28
+    round: daily-audit-2026-11-29
     base:
     - glm-5.3-flash
     - deepseek-v4.1-flash
@@ -50,11 +50,5 @@ migration:
     - kimi-k3.1-pro
     - glm-5.3
     - qwen3.8-max
-    corrected:
-      subsystem:
-        from: 运行时/执行
-        to: 算子/内核
-    issue_unfixed:
+    uncertain:
     - behavior
-    held:
-    - issue_unfixed

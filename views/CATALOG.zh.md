@@ -3,15 +3,15 @@
 > 本文件由 `python3 tools/catalog_tool.py build` 从 `catalog/entries/*.yaml` 生成，**不要手改**。
 > 字段说明见 `catalog/SCHEMA.md`，受控词表见 `catalog/vocab.yaml`。
 
-共 826 条；状态：active 789、merged 4、pending_audit 1、retired 32
+共 835 条；状态：active 789、merged 4、pending_audit 10、retired 32
 
 | 原因子系统 | 条数 |
 |---|---|
 | 硬件 | 9 |
-| 算子/内核 | 262 |
+| 算子/内核 | 269 |
 | 编译器 | 47 |
 | 运行时/执行 | 21 |
-| 集合通信 | 14 |
+| 集合通信 | 15 |
 | 并行切分 | 41 |
 | KV缓存 | 2 |
 | 调度/服务 | 2 |
@@ -24,7 +24,7 @@
 | 权重/检查点 | 42 |
 | 数据管线 | 43 |
 | 优化器 | 49 |
-| 损失计算 | 32 |
+| 损失计算 | 33 |
 | MoE路由 | 30 |
 | 重计算/卸载 | 21 |
 | RL训练回路 | 104 |
@@ -1211,7 +1211,7 @@
 - **影响对象**：数值结果；隐状态；训练信号（静默错误）
 - **影响详情**：极端数值输入下 BN 前向/训练更新精度崩坏：rstd 清零后输出 y 精确等于 offset；inf 输入把 NaN 写进滚动统计扩散到后续 batch；方差抵消使更新结果与 golden 不一致。无报错。
 - **改进措施**：检测 BN 输出 golden 对拍覆盖 var+eps∈(8.5e37,3.4e38]、x==mean（含 ±inf）、square_sum≈(sum/num)² 三类输入；修复 修复 MR https://gitcode.com/cann/ops-nn/pull/12611 已 merged（2026-10-26，随 ops-nn 后续发布，版本未核实）
-- **来源**：https://gitcode.com/cann/ops-nn/issues/7314；https://gitcode.com/cann/ops-nn/pull/12611；https://gitcode.com/cann/ops-nn/merge_requests/14219；https://gitcode.com/cann/ops-nn/issues/10174
+- **来源**：https://gitcode.com/cann/ops-nn/issues/7314；https://gitcode.com/cann/ops-nn/pull/12611；https://gitcode.com/cann/ops-nn/merge_requests/14219；https://gitcode.com/cann/ops-nn/issues/10174；https://gitcode.com/cann/ops-nn/issues/10498
 
 ### TRN-0456 `inplace_adagrad_v2_tail_accum_and_tiling_overflow` AdagradV2 尾块 accum 错值与 tiling 溢出
 
@@ -3128,9 +3128,88 @@
 - **原因对象**：算子/内核 / cann / host tiling 长度计算
 - **原因行为**：HuberLossGrad 的 uint32 元素数乘 typeLength、EluGradV2 的 uint32 元素数在跨 2^32 时回绕为 0，tiling 走空张量分支、零工作量并返回成功。
 - **影响对象**：梯度；模型权重（静默错误）
-- **影响详情**：HuberLossGrad FP32 [1073741824]（2^30×4B=2^32）inputLength 回绕 0，每核 0 tile，不写输出；EluGradV2 FP16 [65536,65536] totalLength=0 走空张量分支；两段均成功，输出保留旧值/未初始化。
+- **影响详情**：十亿级元素 HuberLoss 反向、2^32 元素 ELU 反向：接口返回成功、loss 仍有限，但梯度整块未写入、保留旧值或未初始化，参数不更新；grad norm/梯度直方图异常，只有与小规模 CPU 对拍才暴露。
 - **改进措施**：检测 构造元素数 ≥2^32 或 FP32 总字节数 ≥2^32 的合法输入，预填金丝雀并检查 host tiling 的 totalLength/inputLength 是否为 0，再与 64 位参考逐元素对拍；修复 待定（#10454/#10455 open，2026-11-27；报告建议用 uint64_t 计算总元素/字节数，下发 32 位 tiling 字段前检查并分块，或显式拒绝；未见修复 MR）
 - **来源**：https://gitcode.com/cann/ops-nn/issues/10454；https://gitcode.com/cann/ops-nn/issues/10455
+
+### TRN-0829 `opstransformer_matmul_all_reduce_v3_output_stride_ignored` MatmulAllReduceV3 出参非连续视图静默错值
+
+`故障` · `pending_audit` · `shared` · `documented` · `var` · 发现 2026-11-29
+
+- **原因对象**：算子/内核 / cann / MatmulAllReduceV3 出参回写
+- **原因行为**：出参是末维带空洞的 strided view 时，host 与 kernel 按连续布局把结果写到 storage 起始处，stride 不参与寻址，也不在 GetWorkspaceSize 拒绝。
+- **影响对象**：数值结果；训练轨迹（静默错误）
+- **影响详情**：950PR 双卡 fp16：只把 output 改成 strides[62,1]，33×31 中仅首行 31/1023 正确、其余按连续布局错位；连续出参 1023/1023 正确。资料明示出参支持非连续。
+- **改进措施**：检测 MC2 接口用非连续出参与连续出参成对对拍，按视图 stride 回读全部元素，不能只比首行或可写区。；修复 待定（issue 建议按 output 的 stride/offset 回写，或第一段对非连续出参返回 161002；截至 2026-11-29 未见修复 PR）
+- **来源**：https://gitcode.com/cann/ops-transformer/issues/8957
+- **关联**：var:TRN-0755
+
+### TRN-0830 `opsnn_addbmm_beta_self_accumulated_per_batch` Addbmm beta·self 按 batch 重复累加
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-11-29
+
+- **原因对象**：算子/内核 / cann / aclnnAddbmm bias 融合分支
+- **原因行为**：batch1 的 batch=1 广播到 batch2 的 B>1 时，bias 融合分支把 β·self 也复制 B 份，输出多出 (B-1)·β·self。
+- **影响对象**：数值结果；训练信号（静默错误）
+- **影响详情**：A2 910B2/CANN 9.2.0：self[1,2]、b1[1,2,2]、b2[4,2,2]、β=α=1 实测 [140,192,268,336]，公式应为 [110,132,238,276]；两段 rc=0/0，连续与 β≠1 对照均正确。
+- **改进措施**：检测 addbmm/baddbmm 的 batch1 batch=1 广播用例与 CPU 逐元素对拍，覆盖 β=α=1 且 self 首维为 1 的 bias 融合分支。；修复 待定（截至 2026-11-29 未见修复 PR；规避：β 设为非 1 值或 self 首维不满足广播条件可绕开融合分支）
+- **来源**：https://gitcode.com/cann/ops-nn/issues/10552
+
+### TRN-0831 `opsnn_kl_div_target_loss_grad_zero_grad_nan` KL 目标损失反向 gradOutput=0 时输出 NaN 梯度
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-11-29
+
+- **原因对象**：算子/内核 / cann / kl_div_target_loss_grad
+- **原因行为**：gradOutput 为 -0.0（fp16）时 kernel 以 0 做除数/log 运算，写出 NaN；PyTorch CPU/GPU 走零梯度短路直接输出 0。
+- **影响对象**：梯度；模型权重（数值异常）
+- **影响详情**：Ascend950/CANN 9.3.0.B030：F.kl_div(self,target,reduction='none').backward(-0.0) 后 target.grad 为 NaN，CPU 为 0；mask 后零梯度 token 的梯度被污染。
+- **改进措施**：检测 对 kl_div(reduction='none') 构造 grad_output=0 的 token 子集，比对 target.grad 与 CPU 是否为 0；训练中监控 grad_norm 首次出现 NaN 的 step。；修复 修复 PR https://gitcode.com/cann/ops-nn/merge_requests/16702 已 merged（gradOutput==0 时梯度置 0，对齐 PyTorch 零梯度短路语义）；发布版本未核实。
+- **来源**：https://gitcode.com/cann/ops-nn/issues/10490；https://gitcode.com/cann/ops-nn/merge_requests/16702
+
+### TRN-0832 `opsnn_group_norm_grad_stage2mode2_buffer_overrun` GroupNormGrad Stage2Mode2 缓冲区少一行致越界写
+
+`故障` · `pending_audit` · `shared` · `documented` · `var` · 发现 2026-11-29
+
+- **原因对象**：算子/内核 / cann / group_norm_grad arch35 内核
+- **原因行为**：sumDgammaAllCacheBuffer 只申请 cacheBufferCount 行，ProcessStage2Mode2Once 却把部分和写到其后第一行并回读，UB 越界写。
+- **影响对象**：梯度；模型权重（静默错误）
+- **影响详情**：U=float 且 stage2Mode=2 的训练反向：ReduceSum 临时行落在缓存槽之后，dgamma/dbeta 部分和被踩；issue 为源码审计，未给实测误差数字。
+- **改进措施**：检测 GroupNorm 反向用 float 输入、stage2Mode=2 时与 CPU 对拍 dgamma/dbeta，并覆盖多组相邻数据/多次重跑比较是否随 UB 残留变化。；修复 修复 PR https://gitcode.com/cann/ops-nn/merge_requests/16724（open，未发布）：kernel 多申请 REDUCE_SUM_TMP_ROW_NUM 一行，host tiling 预算同步 +1。
+- **来源**：https://gitcode.com/cann/ops-nn/issues/10516；https://gitcode.com/cann/ops-nn/merge_requests/16724
+- **关联**：var:TRN-0725
+
+### TRN-0833 `opbase_reduce_setbufferlen_power_scratch_overrun` opbase Reduce 模板 scratch 越界踩坏 UB
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-11-29
+
+- **原因对象**：算子/内核 / cann / opbase atvoss Reduce 模板
+- **原因行为**：调度器把 UB 字节容量折算值当张量长度传给 AscendC::Power，GetSize() 过报 2 倍，Power 写穿 scratch 并踩坏相邻 UB。
+- **影响对象**：梯度；训练信号（静默错误）
+- **影响详情**：CANN 9.3.0/950DT：cdist_grad fp16/bf16 3331 例中 1542 例失败（46.3%），fp32 1670 例中 829 例；A tile 边界后整行偏差，R 大时 ±inf/NaN，同输入 5 次逐位相同。
+- **改进措施**：检测 CANN 9.3.0 升级后用 cdist 反向与 CPU fp64 双标杆对拍，覆盖 0<p<2、p>2 的通用幂分支及 A≥6、R 变化的形状窗口。；修复 修复在 https://atomgit.com/cann/opbase/issues/700：ConvertArgs 多引用分支传真实 tile 长度并 clamp 到缓冲容量；验证 9.3.0 全量 3331/3331 通过。临时规避：用 9.2.0 工具链、给 opbase 打 #700 补丁，或让 tiling 避开 R 轴全载路径。
+- **来源**：https://gitcode.com/cann/ops-math/issues/5358；https://atomgit.com/cann/opbase/issues/700
+
+### TRN-0835 `opsnn_softmax_tail_reduce_unwritten_columns` softmax 尾块归约读未写入列致列和污染
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-11-29
+
+- **原因对象**：算子/内核 / cann / softmax ar_small_r 模板
+- **原因行为**：写入侧按 curTileA0Len 掩码只写有效列，ReduceSum 源形状却按整块 tileA0Len 连续寻址，尾块把未初始化/上轮残留列计入列和。
+- **影响对象**：数值结果；训练信号（静默错误）
+- **影响详情**：A 不整除 tile 的尾块上 softmax/log_softmax 及其反向的归一化分母被污染，输出/梯度偏差随残留内容波动；ar_full_load 短行另有最多约 224B 越界读。
+- **改进措施**：检测 对变长序列/非对齐 A 轴构造尾块用例，在相同输入前填不同残留数据（0x00/0xFF/上轮值）后比较 softmax 输出与反向，和 CPU 逐元素对拍。；修复 修复 PR https://gitcode.com/cann/ops-nn/merge_requests/16765（open，未发布）：尾块写入前先把规约源整块清零，并让 tiling 的 binaryTmp 覆盖一个寄存器宽度。
+- **来源**：https://gitcode.com/cann/ops-nn/merge_requests/16765
+
+### TRN-0836 `opstransformer_moe_combine_add_rmsnorm_globalbs_zero` MoE CombineAddRmsNorm globalBs=0 静默错值/挂死
+
+`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-11-29
+
+- **原因对象**：算子/内核 / cann / MoE combine tiling
+- **原因行为**：arch35 tiling 把 globalBs=0 直接参与 globalBs/epWorldSize 计算，0 被当作本卡 Bs 透传到窗口槽位，发送计数与接收 flag 数量失配。
+- **影响对象**：数值结果；可用性/进度（静默错误）
+- **影响详情**：950PR 双卡 ep=2：globalBs=0 无 mask 时 yOut matched_ratio 0.8978（5860/8192 超差），加 xActiveMask 时 kernel 150s 挂死；同输入只把 globalBs 改成 16 即 PASS（1.0）。
+- **改进措施**：检测 combine 类 MC2 接口按资料合法值 globalBs=0 与 globalBs=Bs*epWorldSize 成对对拍，覆盖带/不带 xActiveMask，并设执行超时捕捉挂死。；修复 待定（issue 建议 globalBs=0 统一回落 globalBs=Bs*epWorldSize，并核验 selfSendCnt 与 flag 数量；同参数面 #8683 dispatch teardown 一并修复）
+- **来源**：https://gitcode.com/cann/ops-transformer/issues/8993
 
 ## 编译器
 
@@ -3359,7 +3438,7 @@
 - **影响对象**：数值结果；梯度（静默错误）
 - **影响详情**：TP 分布式 cross-entropy 等 8 类 functional collective 编译图下数值静默错：双卡 zero-logits CE 均值 2055.6 正确约 7.62；关闭 buffer_reuse 掩盖问题。
 - **改进措施**：检测 编译前后对拍分布式 log-prob 期望值（-log(local_vocab×world_size)）；8 类 functional collective 生命周期回归（torch_npu test_collective_wait_lifetime.py）。；修复 修复 PR https://gitcode.com/Ascend/pytorch/merge_requests/48875（open，未发布）；产品侧跟踪 torchtitan-ascend #19、适配 !85。
-- **来源**：https://gitcode.com/Ascend/pytorch/issues/5859；https://gitcode.com/Ascend/pytorch/merge_requests/48875；https://gitcode.com/Ascend/torchtitan-ascend/issues/19
+- **来源**：https://gitcode.com/Ascend/pytorch/issues/5859；https://gitcode.com/Ascend/pytorch/merge_requests/48875；https://gitcode.com/Ascend/torchtitan-ascend/issues/19；https://gitcode.com/Ascend/pytorch/issues/6308
 
 ### TRN-0617 `torchair_addmm_split_bias_rounding_loss` TorchAir AddMM 拆分丢 bias 低精度舍入边界
 
@@ -4068,6 +4147,17 @@
 - **影响详情**：使用保序 AllReduce（确定性/顺序敏感训练路径）传大数据，消息不能整除分块且尾块大小逼近 CCL buffer 容量上限时触发：通信不报错地完成，相邻内存被写坏，训练随后出现来源不明的数据损坏或随机崩溃
 - **改进措施**：检测 待定；修复 master 修复 https://gitcode.com/cann/hccl/pull/3914 已 merged（2026-11-06）；9.2.0 同步 https://gitcode.com/cann/hccl/pull/3968 open 未发布
 - **来源**：https://gitcode.com/cann/hccl/issues/923；https://gitcode.com/cann/hccl/pull/3914；https://gitcode.com/cann/hccl/pull/3968
+
+### TRN-0837 `torch_npu_allreduce_avg_fp16_sum_overflow` FP16 AllReduce AVG 求和中间溢出返回 Inf
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-11-29
+
+- **原因对象**：集合通信 / torch_npu / HCCL AllReduce AVG
+- **原因行为**：AVG 先按 HCCL_REDUCE_SUM 在 FP16 累加、再在接收张量除 rank 数；任一路径和超过 65504 即溢出为 inf，平均值本可表示也返回 inf。
+- **影响对象**：梯度；模型权重（数值异常）
+- **影响详情**：950DT 双卡、HCCL 9.1.0、torch_npu 2.10：两 rank 输入 48128/60160（平均 54144 可表示），standard/functional/inplace AVG 与 SUM 均返回 +inf；FP32 SUM 或先乘 0.5 再 SUM 得 54144。
+- **改进措施**：检测 FP16 AVG 梯度同步后检查 inf；用两 rank 输入和 >65504、平均值可表示的夹具与 FP32 对照。；修复 待定（issue open；规避：先乘 1/world_size 再 SUM，或梯度同步改用 FP32/bf16）
+- **来源**：https://gitcode.com/Ascend/op-plugin/issues/726
 
 ## 并行切分
 
@@ -7360,6 +7450,17 @@
 - **改进措施**：检测 同权重 tp1 与 tp≥4 对比逐权重梯度 |·| 之和（或看 sign_z 单边性）；用 moe_aux_loss_coeff=0 二分 aux 对 router 梯度的贡献；修复 issue 提出三种改法（aux 反传缩放只按 dp 平均不除 tp·cp、seq_aux_loss 改全局 token 归一并对 tp_cp_group 做 AllReduce、改后重跑 tp1/4/8 验证 sign_z→0），均待评审；无关联 PR 链接（issue 已关闭，未核实）
 - **来源**：https://gitcode.com/mindspore/mindformers/issues/2362；https://gitcode.com/mindspore/mindformers/issues/2358
 
+### TRN-0834 `trl_dpo_alpha_divergence_mirrored_convention` DPO alpha_divergence 实现镜像 α 约定
+
+`故障` · `pending_audit` · `rl` · `documented` · `NEW` · 发现 2026-11-29
+
+- **原因对象**：损失计算 / trl / DPOTrainer f-divergence
+- **原因行为**：alpha_divergence 分支用 f'(u)=(u^(α-1)-1)/(α-1)，论文/配置说明是 f'(u)=(1-u^-α)/α；代码在 α 处的值等于论文 1-α 处。
+- **影响对象**：训练信号；训练轨迹（静默错误）
+- **影响详情**：f_divergence_type='alpha_divergence' 且 α≠0.5 时实际优化镜像散度（α=0.3 等价论文 0.7，α=1 退化为 reverse KL）；默认 0.5 两式相同、不受影响，无报错。
+- **改进措施**：检测 用 tiny policy 移动后按论文 Table 1 的 f'(u)=(1-u^-α)/α 从 logged rewards 重算 -logσ(β(Δf'))，与 trainer.eval_loss 对拍 α=0.3/0.7/1.0。；修复 待定（issue 给出复现脚本与论文公式对照，截至 2026-11-29 未见修复 PR）
+- **来源**：https://github.com/huggingface/trl/issues/8647
+
 ## MoE路由
 
 ### TRN-0017 `bf16_token_count_rounding_flips_bias_sign` BF16 token 计数舍入翻转 MoE 路由 bias 更新方向
@@ -8356,7 +8457,7 @@
 - **影响对象**：输出分布；训练轨迹（质量退化）
 - **影响详情**：δ=log π_train−log π_rollout 均值小、极值可达约 1.0，甚至 argmax 翻转；REINFORCE 下仅 TIM 就使 MoE 验证奖励从 0.29 掉到 0.07，零错配的 VeXact 升到 0.53
 - **改进措施**：检测 待定；修复 待定
-- **来源**：https://arxiv.org/abs/2605.14220；https://arxiv.org/abs/2604.07853；https://arxiv.org/abs/2606.29526；https://arxiv.org/abs/2602.01826；https://arxiv.org/abs/2606.09821；https://arxiv.org/abs/2601.18150；https://arxiv.org/abs/2512.23087；https://arxiv.org/abs/2511.17826；https://arxiv.org/abs/2607.15810；https://arxiv.org/abs/2609.22870；https://arxiv.org/abs/2609.20807；https://arxiv.org/abs/2609.32444
+- **来源**：https://arxiv.org/abs/2605.14220；https://arxiv.org/abs/2604.07853；https://arxiv.org/abs/2606.29526；https://arxiv.org/abs/2602.01826；https://arxiv.org/abs/2606.09821；https://arxiv.org/abs/2601.18150；https://arxiv.org/abs/2512.23087；https://arxiv.org/abs/2511.17826；https://arxiv.org/abs/2607.15810；https://arxiv.org/abs/2609.22870；https://arxiv.org/abs/2609.20807；https://arxiv.org/abs/2609.32444；https://github.com/huggingface/trl/issues/8644
 
 ### TRN-0224 `recompute_vs_bypass_objective_skew` π_old 取 recompute 或 bypass 都会扭曲优化目标
 
@@ -9054,8 +9155,8 @@
 
 - **原因对象**：RL训练回路 / deepspeed / HybridEngineRollout
 - **原因行为**：输入embedding与输出头tied且未设tensor_parallel.vocab_parallel_lm_head时，AutoTP将lm_head换为gather_output=False的词表并行层，解码复用时每rank取本地下标。
-- **影响对象**：训练信号；输出内容（静默错误）
-- **影响详情**：TP>1 且输入输出 tied 时 rollout 正常返回，但 token 只来自 rank0 词表前缀，其余 rank 记录分片下标；温度>0 且种子按 DP rank 偏移时，同 TP 组会采出不同 token。
+- **影响对象**：输出内容；训练信号（静默错误）
+- **影响详情**：TP>1 且 tied 时 rollout 正常返回，但 token 只来自 rank0 词表前缀，其余 rank 记录分片下标；同一 prompt 各 rank completion 不同、reward 与文本质量对不上，温度>0 且种子按 DP rank 偏移时同 TP 组采出不同 token。
 - **改进措施**：检测 对比 rollout 返回 token 与 gather 后全词表 logits 的 argmax/采样结果；检查 VocabParallelLinear 的 gather_output 与各 rank 记录 token 的一致性；修复 issue #9158 于 2026-11-25 closed（completed）；修复 PR 未核实
 - **来源**：https://github.com/deepspeedai/DeepSpeed/issues/9158
 

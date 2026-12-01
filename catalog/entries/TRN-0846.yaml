@@ -4,10 +4,10 @@ slug: msswift_grpo_response_prefix_bypass_loss_scale
 aliases: []
 title: ms-swift 模板前缀注入使自定义 loss_scale 失效
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
-  - subsystem: RL训练回路
+  - subsystem: 数据管线
     stack: ms-swift
     component: GRPO loss_scale 钩子
   behavior: 模板注入 response prefix 后生成整段 response 的显式 loss_scale 字段；LossScale._inner_call 见到该字段就直接使用，跳过用户 get_loss_scale() 回调。
@@ -40,3 +40,17 @@ original:
 migration:
   method: scan
   scanned: '2026-12-01'
+  audit:
+    round: daily-audit-2026-12-01
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    corrected:
+      subsystem:
+        from: RL训练回路
+        to: 数据管线

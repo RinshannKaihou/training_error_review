@@ -32,7 +32,9 @@ evidence:
   kind: gitcode_issue
 - url: https://gitcode.com/cann/ops-nn/issues/10770
   kind: gitcode_issue
-relations: []
+relations:
+- kind: cross
+  target: INF-2653
 original:
   mechanism: 'cann/ops-nn issue #10552（open，2026-11-28）。aclnnAddbmm 在 batch1 的 batch 维为 1、batch2 的 batch 维为 B>1、self 的 1 维或 2 维首维为 1 且 β=α=1 时走 bias 融合分支，该分支把 β·self 也按 batch 维复制 B 份；资料公式为 out = β·self + α·Σ_{i=0}^{b-1} batch1_i@batch2_i，self 只应加一次。最小复现（A2 910B2、CANN 9.2.0、ops-nn a0f1f0030，纯 aclnn C++ 脚本）：self=[1,2] 值 [10,20]、batch1=[1,2,2]、batch2=[4,2,2]、β=α=1，实测 out=[140,192,268,336]，按公式应为 [110,132,238,276]，每元素多 3×self；对照组 self=[2,2] 与 β=1.0001 均正确，说明公式展开、数据拷贝和 dtype 枚举无误，缺陷只在 bias 融合分支。torch.addbmm 的 batch 广播是合法用法。'
   source: GitCode issue（open，2026-11-28，含最小 aclnn C++ 复现与 SELFPROOF 对照）：https://gitcode.com/cann/ops-nn/issues/10552
@@ -62,3 +64,6 @@ migration:
     fields:
     - evidence
     - original.notes
+  - date: '2026-12-01'
+    fields:
+    - relations

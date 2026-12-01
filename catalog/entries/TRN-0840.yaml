@@ -4,7 +4,7 @@ slug: verl_tool_agent_loop_empty_response_prompt_dup
 aliases: []
 title: verl 空响应时整段 prompt 被复制进 response_ids
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 数据管线
@@ -40,3 +40,10 @@ original:
 migration:
   method: scan
   scanned: '2026-12-01'
+  audit:
+    round: daily-audit-2026-12-01
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel: []

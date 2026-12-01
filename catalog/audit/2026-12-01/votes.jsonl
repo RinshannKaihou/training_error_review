@@ -1,0 +1,96 @@
+{"job": "baseC|TRN-0838|deepseek-v4.1-flash", "model": "deepseek-v4.1-flash", "result": {"kind": "故障", "subsystem": "重计算/卸载", "effect": "模型权重", "visibility": "静默错误"}}
+{"job": "baseC|TRN-0841|deepseek-v4.1-flash", "model": "deepseek-v4.1-flash", "result": {"kind": "故障", "subsystem": "权重/检查点", "effect": "模型权重", "visibility": "静默错误"}}
+{"job": "baseC|TRN-0839|deepseek-v4.1-flash", "model": "deepseek-v4.1-flash", "result": {"kind": "故障", "subsystem": "RL训练回路", "effect": "训练信号", "visibility": "静默错误"}}
+{"job": "baseC|TRN-0842|deepseek-v4.1-flash", "model": "deepseek-v4.1-flash", "result": {"kind": "故障", "subsystem": "算子/内核", "effect": "梯度", "visibility": "静默错误"}}
+{"job": "baseC|TRN-0840|deepseek-v4.1-flash", "model": "deepseek-v4.1-flash", "result": {"kind": "故障", "subsystem": "数据管线", "effect": "训练样本流", "visibility": "静默错误"}}
+{"job": "baseC|TRN-0839|qwen3.8-flash", "model": "qwen3.8-flash", "result": {"kind": "故障", "subsystem": "RL训练回路", "effect": "训练信号", "visibility": "静默错误"}}
+{"job": "baseC|TRN-0843|deepseek-v4.1-flash", "model": "deepseek-v4.1-flash", "result": {"kind": "故障", "subsystem": "算子/内核", "effect": "数值结果", "visibility": "静默错误"}}
+{"job": "baseC|TRN-0838|qwen3.8-flash", "model": "qwen3.8-flash", "result": {"kind": "故障", "subsystem": "重计算/卸载", "effect": "模型权重", "visibility": "静默错误"}}
+{"job": "baseC|TRN-0842|qwen3.8-flash", "model": "qwen3.8-flash", "result": {"kind": "故障", "subsystem": "算子/内核", "effect": "梯度", "visibility": "静默错误"}}
+{"job": "baseC|TRN-0842|glm-5.3-flash", "model": "glm-5.3-flash", "result": {"kind": "故障", "subsystem": "算子/内核", "effect": "梯度", "visibility": "静默错误"}}
+{"job": "baseC|TRN-0841|qwen3.8-flash", "model": "qwen3.8-flash", "result": {"kind": "故障", "subsystem": "权重/检查点", "effect": "模型权重", "visibility": "静默错误"}}
+{"job": "baseC|TRN-0845|deepseek-v4.1-flash", "model": "deepseek-v4.1-flash", "result": {"kind": "故障", "subsystem": "算子/内核", "effect": "梯度", "visibility": "静默错误"}}
+{"job": "baseC|TRN-0844|deepseek-v4.1-flash", "model": "deepseek-v4.1-flash", "result": {"kind": "故障", "subsystem": "算子/内核", "effect": "数值结果", "visibility": "静默错误"}}
+{"job": "baseC|TRN-0845|qwen3.8-flash", "model": "qwen3.8-flash", "result": {"kind": "故障", "subsystem": "算子/内核", "effect": "梯度", "visibility": "静默错误"}}
+{"job": "baseC|TRN-0844|qwen3.8-flash", "model": "qwen3.8-flash", "result": {"kind": "故障", "subsystem": "算子/内核", "effect": "数值结果", "visibility": "静默错误"}}
+{"job": "baseC|TRN-0840|qwen3.8-flash", "model": "qwen3.8-flash", "result": {"kind": "故障", "subsystem": "数据管线", "effect": "训练样本流", "visibility": "静默错误"}}
+{"job": "baseC|TRN-0841|glm-5.3-flash", "model": "glm-5.3-flash", "result": {"kind": "故障", "subsystem": "权重/检查点", "effect": "模型权重", "visibility": "质量退化"}}
+{"job": "baseC|TRN-0844|glm-5.3-flash", "model": "glm-5.3-flash", "result": {"kind": "故障", "subsystem": "算子/内核", "effect": "数值结果", "visibility": "静默错误"}}
+{"job": "baseC|TRN-0843|glm-5.3-flash", "model": "glm-5.3-flash", "result": {"kind": "故障", "subsystem": "算子/内核", "effect": "数值结果", "visibility": "静默错误"}}
+{"job": "baseC|TRN-0846|deepseek-v4.1-flash", "model": "deepseek-v4.1-flash", "result": {"kind": "故障", "subsystem": "数据管线", "effect": "训练信号", "visibility": "静默错误"}}
+{"job": "baseC|TRN-0845|glm-5.3-flash", "model": "glm-5.3-flash", "result": {"kind": "故障", "subsystem": "算子/内核", "effect": "梯度", "visibility": "静默错误"}}
+{"job": "baseF|TRN-0838|deepseek-v4.1-flash", "model": "deepseek-v4.1-flash", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "baseC|TRN-0839|glm-5.3-flash", "model": "glm-5.3-flash", "result": {"kind": "故障", "subsystem": "RL训练回路", "effect": "训练信号", "visibility": "静默错误"}}
+{"job": "baseF|TRN-0839|deepseek-v4.1-flash", "model": "deepseek-v4.1-flash", "result": [{"title": false, "component": false, "behavior": false, "detail": true}, {"detail": {"problem": "unsupported", "quote": "IS 权重 0.9–1.0", "evidence": "1460 个 IS 权重低于 0.99"}}]}
+{"job": "baseC|TRN-0843|qwen3.8-flash", "model": "qwen3.8-flash", "result": {"kind": "故障", "subsystem": "算子/内核", "effect": "数值结果", "visibility": "静默错误"}}
+{"job": "baseF|TRN-0840|deepseek-v4.1-flash", "model": "deepseek-v4.1-flash", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "baseC|TRN-0838|glm-5.3-flash", "model": "glm-5.3-flash", "result": {"kind": "故障", "subsystem": "重计算/卸载", "effect": "模型权重", "visibility": "静默错误"}, "attempts": 2}
+{"job": "baseC|TRN-0846|qwen3.8-flash", "model": "qwen3.8-flash", "result": {"kind": "故障", "subsystem": "损失计算", "effect": "训练信号", "visibility": "静默错误"}}
+{"job": "baseF|TRN-0841|deepseek-v4.1-flash", "model": "deepseek-v4.1-flash", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "baseF|TRN-0842|deepseek-v4.1-flash", "model": "deepseek-v4.1-flash", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "baseF|TRN-0840|qwen3.8-flash", "model": "qwen3.8-flash", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "baseC|TRN-0840|glm-5.3-flash", "model": "glm-5.3-flash", "result": null, "attempts": 2, "fail": "rejected", "raw": "{\"kind\": \"故障\", \"subsystem\": \"RL训练回路\", \"effect\": \"训练样本流、训练信号\", \"visibility\": \"静默错误\"}\n\n理由简述：这是含最小切片复现的具体故障（kind=故障）。缺陷位于 verl 的 ToolAgentLoop（RL 多轮工具调用 rollout 回路）中 prompt/response 切分与 mask 构造，属于 RL 训练回路的 rollout↔train 样本准备环节（subsystem=RL训练回路）。最直接变错的是该条训练样本本身：response_ids 变成整段 prompt、mask/logprobs 为空，长度与 mask 对不上、样本可能被过滤（effect 第一项=训练样本流），下游 loss 权重/拼接错位、reward 与文本对不上（第二项=训练信号）。全程不报错，数据静默错位（visibili"}
+{"job": "baseF|TRN-0839|glm-5.3-flash", "model": "glm-5.3-flash", "result": [{"title": false, "component": false, "behavior": false, "detail": true}, {"detail": {"problem": "unsupported", "quote": "IS 权重 0.9–1.0", "evidence": "1460 个 IS 权重低于 0.99"}}]}
+{"job": "baseF|TRN-0838|qwen3.8-flash", "model": "qwen3.8-flash", "result": [{"title": false, "component": false, "behavior": false, "detail": true}, {"detail": {"problem": "missing_condition", "quote": "参数 offload 后 CPU 快照整块变成复用值", "evidence": "问题只在 offload 后很快发生显存复用时出现；offload 后同流/同 allocator 很快分配新张量"}}]}
+{"job": "baseF|TRN-0843|deepseek-v4.1-flash", "model": "deepseek-v4.1-flash", "result": [{"title": false, "component": false, "behavior": true, "detail": true}, {"behavior": {"problem": "contradicts", "quote": "SwiGLU 按尾批长度读", "evidence": "SwiGLU 按尾批实际长度读取 scale"}, "detail": {"problem": "mixed", "quote": "专家计数与路由索引可被并发改写", "evidence": "路由索引与 Dedup 元数据在最后一次标量读取完成后再复用 UB"}}]}
+{"job": "baseF|TRN-0839|qwen3.8-flash", "model": "qwen3.8-flash", "result": [{"title": false, "component": false, "behavior": false, "detail": true}, {"detail": {"problem": "unsupported", "quote": "IS 权重 0.9–1.0", "evidence": "top_p=0.9 时 2367/5009 token 超差、1460 个 IS 权重低于 0.99、KL 0.0148"}}]}
+{"job": "baseF|TRN-0840|glm-5.3-flash", "model": "glm-5.3-flash", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "baseF|TRN-0841|glm-5.3-flash", "model": "glm-5.3-flash", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "baseC|TRN-0846|glm-5.3-flash", "model": "glm-5.3-flash", "result": {"kind": "故障", "subsystem": "数据管线", "effect": "训练样本流", "visibility": "静默错误"}}
+{"job": "baseF|TRN-0844|deepseek-v4.1-flash", "model": "deepseek-v4.1-flash", "result": [{"title": false, "component": false, "behavior": true, "detail": false}, {"behavior": {"problem": "mixed", "quote": "n≥65536 时 kernel 不写 out；AI Core 异常 507015 未冒泡，两段仍返回 0。", "evidence": "GetWorkspaceSize 与执行两段都返回 0，但 out 整块未被写过；AI Core kernel 已异常（retCode=0x26，fault kernel BatchMatMulV3_ND_NZ_ND_ND_FP16_FP16_FP16_FP16_high_performance_0，rtStreamSynchronize 507015），但没有冒泡到 aclnn 返回码。"}}]}
+{"job": "baseF|TRN-0845|deepseek-v4.1-flash", "model": "deepseek-v4.1-flash", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "baseF|TRN-0842|qwen3.8-flash", "model": "qwen3.8-flash", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "baseF|TRN-0842|glm-5.3-flash", "model": "glm-5.3-flash", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "baseF|TRN-0841|qwen3.8-flash", "model": "qwen3.8-flash", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "baseF|TRN-0843|qwen3.8-flash", "model": "qwen3.8-flash", "result": [{"title": false, "component": false, "behavior": true, "detail": true}, {"behavior": {"problem": "unsupported", "quote": "等待通信 flag 读 UB 旧值", "evidence": "等待通信标志改为直接读 GM"}, "detail": {"problem": "unsupported", "quote": "专家计数与路由索引可被并发改写", "evidence": "专家计数与跨 rank 同步可能被并发写坏、量化 scale 与尾批长度错位，路由索引与专家输出因此偏离逐行基线"}}]}
+{"job": "baseF|TRN-0844|qwen3.8-flash", "model": "qwen3.8-flash", "result": [{"title": false, "component": false, "behavior": true, "detail": false}, {"behavior": {"problem": "mixed", "quote": "n≥65536 时 kernel 不写 out；AI Core 异常 507015 未冒泡，两段仍返回 0。", "evidence": "在 mat2 的 n 轴 ≥65536 时，GetWorkspaceSize 与执行两段都返回 0，但 out 整块未被写过；plog 显示 AI Core kernel 已异常（retCode=0x26，fault kernel BatchMatMulV3_ND_NZ_ND_ND_FP16_FP16_FP16_FP16_high_performance_0，rtStreamSynchronize 507015），但没有冒泡到 aclnn 返回码"}}]}
+{"job": "baseF|TRN-0846|deepseek-v4.1-flash", "model": "deepseek-v4.1-flash", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "baseF|TRN-0844|glm-5.3-flash", "model": "glm-5.3-flash", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "baseF|TRN-0846|qwen3.8-flash", "model": "qwen3.8-flash", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "baseF|TRN-0846|glm-5.3-flash", "model": "glm-5.3-flash", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "baseF|TRN-0845|qwen3.8-flash", "model": "qwen3.8-flash", "result": [{"title": false, "component": false, "behavior": true, "detail": false}, {"behavior": {"problem": "unsupported", "quote": "均无上界检查", "evidence": "修复 PR 分别是 !16822（int64 偏移）与 !16426（rows_>INT32_MAX 干净报错）。"}}]}
+{"job": "baseF|TRN-0838|glm-5.3-flash", "model": "glm-5.3-flash", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "baseF|TRN-0845|glm-5.3-flash", "model": "glm-5.3-flash", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "baseF|TRN-0843|glm-5.3-flash", "model": "glm-5.3-flash", "result": [{"title": false, "component": false, "behavior": true, "detail": false}, {"behavior": {"problem": "unsupported", "quote": "等待通信 flag 读 UB 旧值", "evidence": "等待通信标志改为直接读 GM"}}], "attempts": 2}
+{"job": "panelC|TRN-0844|glm-5.3", "model": "glm-5.3", "result": {"kind": "故障", "subsystem": "算子/内核", "effect": "数值结果", "visibility": "静默错误"}}
+{"job": "panelC|TRN-0838|kimi-k3.1-pro", "model": "kimi-k3.1-pro", "result": {"kind": "故障", "subsystem": "重计算/卸载", "effect": "模型权重", "visibility": "静默错误"}}
+{"job": "panelC|TRN-0844|qwen3.8-max", "model": "qwen3.8-max", "result": {"kind": "故障", "subsystem": "算子/内核", "effect": "数值结果", "visibility": "静默错误"}}
+{"job": "panelC|TRN-0845|glm-5.3", "model": "glm-5.3", "result": {"kind": "故障", "subsystem": "算子/内核", "effect": "梯度", "visibility": "静默错误"}}
+{"job": "panelC|TRN-0845|kimi-k3.1-pro", "model": "kimi-k3.1-pro", "result": {"kind": "故障", "subsystem": "算子/内核", "effect": "梯度", "visibility": "静默错误"}}
+{"job": "panelC|TRN-0844|kimi-k3.1-pro", "model": "kimi-k3.1-pro", "result": {"kind": "故障", "subsystem": "算子/内核", "effect": "数值结果", "visibility": "静默错误"}}
+{"job": "panelC|TRN-0843|kimi-k3.1-pro", "model": "kimi-k3.1-pro", "result": {"kind": "故障", "subsystem": "算子/内核", "effect": "数值结果", "visibility": "静默错误"}}
+{"job": "panelC|TRN-0838|qwen3.8-max", "model": "qwen3.8-max", "result": {"kind": "故障", "subsystem": "重计算/卸载", "effect": "模型权重", "visibility": "静默错误"}}
+{"job": "panelC|TRN-0838|glm-5.3", "model": "glm-5.3", "result": {"kind": "故障", "subsystem": "重计算/卸载", "effect": "模型权重", "visibility": "静默错误"}}
+{"job": "panelC|TRN-0843|glm-5.3", "model": "glm-5.3", "result": {"kind": "故障", "subsystem": "算子/内核", "effect": "数值结果", "visibility": "静默错误"}}
+{"job": "panelC|TRN-0841|kimi-k3.1-pro", "model": "kimi-k3.1-pro", "result": {"kind": "故障", "subsystem": "权重/检查点", "effect": "模型权重", "visibility": "静默错误"}}
+{"job": "panelC|TRN-0841|qwen3.8-max", "model": "qwen3.8-max", "result": {"kind": "故障", "subsystem": "权重/检查点", "effect": "模型权重", "visibility": "质量退化"}}
+{"job": "panelC|TRN-0845|qwen3.8-max", "model": "qwen3.8-max", "result": {"kind": "故障", "subsystem": "算子/内核", "effect": "梯度", "visibility": "静默错误"}}
+{"job": "panelC|TRN-0846|kimi-k3.1-pro", "model": "kimi-k3.1-pro", "result": {"kind": "故障", "subsystem": "数据管线", "effect": "训练信号", "visibility": "静默错误"}}
+{"job": "panelF|TRN-0841|qwen3.8-max", "model": "qwen3.8-max", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "panelC|TRN-0846|qwen3.8-max", "model": "qwen3.8-max", "result": {"kind": "故障", "subsystem": "数据管线", "effect": "训练样本流", "visibility": "静默错误"}}
+{"job": "panelF|TRN-0841|glm-5.3", "model": "glm-5.3", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "panelF|TRN-0838|kimi-k3.1-pro", "model": "kimi-k3.1-pro", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "panelF|TRN-0841|kimi-k3.1-pro", "model": "kimi-k3.1-pro", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "panelC|TRN-0843|qwen3.8-max", "model": "qwen3.8-max", "result": {"kind": "故障", "subsystem": "MoE路由", "effect": "数值结果", "visibility": "静默错误"}}
+{"job": "panelC|TRN-0841|glm-5.3", "model": "glm-5.3", "result": {"kind": "故障", "subsystem": "权重/检查点", "effect": "模型权重", "visibility": "静默错误"}}
+{"job": "panelF|TRN-0838|qwen3.8-max", "model": "qwen3.8-max", "result": [{"title": false, "component": false, "behavior": false, "detail": true}, {"detail": {"problem": "missing_condition", "quote": "参数 offload 后 CPU 快照整块变成复用值", "evidence": "问题只在 offload 后很快发生显存复用时出现"}}]}
+{"job": "panelF|TRN-0843|kimi-k3.1-pro", "model": "kimi-k3.1-pro", "result": [{"title": false, "component": false, "behavior": true, "detail": false}, {"behavior": {"problem": "unsupported", "quote": "等待通信 flag 读 UB 旧值", "evidence": "等待通信标志改为直接读 GM"}}]}
+{"job": "panelC|TRN-0846|glm-5.3", "model": "glm-5.3", "result": {"kind": "故障", "subsystem": "损失计算", "effect": "训练信号", "visibility": "静默错误"}}
+{"job": "panelF|TRN-0838|glm-5.3", "model": "glm-5.3", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "panelF|TRN-0844|kimi-k3.1-pro", "model": "kimi-k3.1-pro", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "panelF|TRN-0846|glm-5.3", "model": "glm-5.3", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "panelF|TRN-0843|qwen3.8-max", "model": "qwen3.8-max", "result": [{"title": false, "component": false, "behavior": true, "detail": true}, {"behavior": {"problem": "unsupported", "quote": "等待通信 flag 读 UB 旧值", "evidence": "等待通信标志改为直接读 GM"}, "detail": {"problem": "unsupported", "quote": "专家计数与路由索引可被并发改写", "evidence": "专家计数与跨 rank 同步可能被并发写坏、量化 scale 与尾批长度错位，路由索引与专家输出因此偏离逐行基线"}}]}
+{"job": "panelF|TRN-0846|kimi-k3.1-pro", "model": "kimi-k3.1-pro", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "panelF|TRN-0845|kimi-k3.1-pro", "model": "kimi-k3.1-pro", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "panelF|TRN-0845|glm-5.3", "model": "glm-5.3", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "panelF|TRN-0844|glm-5.3", "model": "glm-5.3", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "panelF|TRN-0846|qwen3.8-max", "model": "qwen3.8-max", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "panelF|TRN-0844|qwen3.8-max", "model": "qwen3.8-max", "result": [{"title": false, "component": false, "behavior": true, "detail": false}, {"behavior": {"problem": "mixed", "quote": "n≥65536 时 kernel 不写 out；AI Core 异常 507015 未冒泡，两段仍返回 0。", "evidence": "GetWorkspaceSize 与执行两段都返回 0，但 out 整块未被写过：调用方预填的 0xADAD/0xC0C0/0xDEDE/0x5A5A 四种金丝雀在 n=65536 时全部保留（5/5 采样点），n=65535 对照与同 shape 的 ND 入口 aclnnBatchMatMul 均写出 16.0（5/5）。plog 显示 AI Core kernel 已异常（retCode=0x26，fault kernel BatchMatMulV3_ND_NZ_ND_ND_FP16_FP16_FP16_FP16_high_performance_0，rtStreamSynchroniz"}}]}
+{"job": "panelF|TRN-0845|qwen3.8-max", "model": "qwen3.8-max", "result": [{"title": false, "component": false, "behavior": false, "detail": true}, {"detail": {"problem": "missing_condition", "quote": "rows≥2^31 时 dgamma 全量静默错误", "evidence": "普通 regbase dgamma 侧 TilingData 的 totalBlockCountDG/mainBlockCountDG/rowsTailDG 为 int32，rowsTailDG 分解基于 31 位内二次幂减法，行数 ≥2^31 时收窄/未定义，块计数按回绕值生成，kernel（tiling key 7000-7011）按错误块数循环，dgamma 全量静默错误；BigM 路径（9000/9010）字段为 int64 不受影响"}}]}
+{"job": "panelF|TRN-0843|glm-5.3", "model": "glm-5.3", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "fix|TRN-0839", "model": "qwen3.8-max", "result": {"detail": "权重一致时，top_p=0.9 下 2367/5009 token 差值超 1e-3、1460 个 IS 权重低于 0.99、KL 0.0148，delta=0.005 时 32/32 序列被 mask；repetition_penalty=1.1 时权重 0.035–8.29。"}}
+{"job": "fix|TRN-0843", "model": "qwen3.8-max", "result": {"behavior": "专家计数与跨rank同步计数多AIV写同一地址；等待通信标志未直接读GM；Mask路由索引与Dedup元数据在最后一次标量读取完成前复用UB；量化路由未按每行已写入数据和scale块搬运，SwiGLU未按尾批实际长度读scale。"}}
+{"job": "verify|TRN-0839|glm-5.3", "model": "glm-5.3", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "verify|TRN-0839|kimi-k3.1-pro", "model": "kimi-k3.1-pro", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "verify|TRN-0843|kimi-k3.1-pro", "model": "kimi-k3.1-pro", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "verify|TRN-0843|glm-5.3", "model": "glm-5.3", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}

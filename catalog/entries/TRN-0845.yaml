@@ -4,7 +4,7 @@ slug: opsnn_rmsnormgrad_dgamma_u32_u31_narrowing
 aliases: []
 title: RmsNormGrad dgamma 大行数 32 位字段收窄
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -35,6 +35,7 @@ evidence:
 relations:
 - kind: var
   target: TRN-0823
+pattern: PAT-TRN-0013
 original:
   mechanism: 'cann/ops-nn #10909 与 #10921（均 open，2026-11-30，Ascend 950PR/950DT arch35，CANN 9.3.0）。#10909：RmsNormGrad dgamma 大行数路径（tiling key 7001/7011）的 GM 元素偏移在 uint32 内求值后收窄——块偏移 i*cols_*rowsPerUB_ 用 uint32、非对齐路径的 loopOffset/tailDyXOffset/tailRstdOffset 为 uint32_t、核间列偏移 gmOffset_=colsPerCore_*coreIdx_ 先回绕再存宽类型、rstd 行偏移 i*rowsPerUB_ 与 dgamma 计算形参同样收窄。元素总数 ≥2^32（如 rows=2^21、cols=2304，约 4.83e9 元素）时偏移回绕，kernel 从错误地址读 dy/x 累加出错误 dgamma，无报错；实测修复前 dgamma 精度仅 0.4%~0.9%，修复后 4096x2304、2^21x2304 对齐、(2^21+8192)x2304 非对齐三组均 100%。#10921：普通 regbase dgamma 侧 TilingData 的 totalBlockCountDG/mainBlockCountDG/rowsTailDG 为 int32，rowsTailDG 分解基于 31 位内二次幂减法，行数 ≥2^31 时收窄/未定义，块计数按回绕值生成，kernel（tiling key 7000-7011）按错误块数循环，dgamma 全量静默错误；BigM 路径（9000/9010）字段为 int64 不受影响。修复 PR 分别是 !16822（int64 偏移）与 !16426（rows_>INT32_MAX 干净报错）。与 TRN-0823（batch_norm_grad arch35 GM 偏移回绕）共享『大张量 GM 偏移 32 位回绕』机制，本例是 RmsNormGrad dgamma 的两个 32 位收窄点。'
   source: cann/ops-nn https://gitcode.com/cann/ops-nn/issues/10909（open，2026-11-30，含 4.83e9 元素实测与 0.4%~0.9% 精度）；https://gitcode.com/cann/ops-nn/issues/10921（open，2026-11-30，rows≥2^31 int32 收窄）；修复 PR !16822 / !16426
@@ -44,3 +45,17 @@ original:
 migration:
   method: scan
   scanned: '2026-12-01'
+  updates:
+  - date: '2026-12-01'
+    fields:
+    - pattern
+  audit:
+    round: daily-audit-2026-12-01
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max

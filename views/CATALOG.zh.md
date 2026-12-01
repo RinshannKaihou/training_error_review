@@ -3,12 +3,12 @@
 > 本文件由 `python3 tools/catalog_tool.py build` 从 `catalog/entries/*.yaml` 生成，**不要手改**。
 > 字段说明见 `catalog/SCHEMA.md`，受控词表见 `catalog/vocab.yaml`。
 
-共 835 条；状态：active 799、merged 4、retired 32
+共 844 条；状态：active 799、merged 4、pending_audit 9、retired 32
 
 | 原因子系统 | 条数 |
 |---|---|
 | 硬件 | 9 |
-| 算子/内核 | 269 |
+| 算子/内核 | 272 |
 | 编译器 | 47 |
 | 运行时/执行 | 21 |
 | 集合通信 | 15 |
@@ -21,13 +21,13 @@
 | 位置编码 | 10 |
 | 分词/模板 | 9 |
 | 模型定义 | 17 |
-| 权重/检查点 | 42 |
-| 数据管线 | 43 |
+| 权重/检查点 | 43 |
+| 数据管线 | 44 |
 | 优化器 | 49 |
 | 损失计算 | 33 |
-| MoE路由 | 30 |
-| 重计算/卸载 | 21 |
-| RL训练回路 | 104 |
+| MoE路由 | 31 |
+| 重计算/卸载 | 22 |
+| RL训练回路 | 106 |
 | 观测/评测 | 23 |
 | 配置/参数 | 4 |
 | 构建/发布 | 1 |
@@ -147,7 +147,7 @@
 - **影响对象**：梯度；训练信号（不可复现）
 - **影响详情**：同 seed 重跑曲线漂移；做 A/B、重算 oracle 或 RL 的 π_old 时成为正确性故障，trainer 重算的 logprob 与 rollout 对不齐。
 - **改进措施**：检测 待定；修复 待定
-- **来源**：https://github.com/NVIDIA/Megatron-LM/pull/6521
+- **来源**：https://github.com/NVIDIA/Megatron-LM/pull/6521；https://arxiv.org/abs/2611.37869
 
 ### TRN-0040 `hybridep_intermittent_bad_gradients` HybridEP 梯度范数间歇放大/NaN，疑 GEMM 与 NCCL 并发
 
@@ -3185,7 +3185,7 @@
 
 - **原因对象**：算子/内核 / cann / opbase atvoss Reduce 模板
 - **原因行为**：调度器把 UB 字节容量折算值当张量长度传给 AscendC::Power，GetSize() 过报 2 倍，Power 写穿 scratch 并踩坏相邻 UB。
-- **影响对象**：梯度；训练信号（静默错误）
+- **影响对象**：梯度；训练轨迹（静默错误）
 - **影响详情**：CANN 9.3.0/950DT：cdist_grad fp16/bf16 3331 例中 1542 例失败（46.3%），fp32 1670 例中 829 例；A tile 边界后整行偏差，R 大时 ±inf/NaN，同输入 5 次逐位相同。
 - **改进措施**：检测 CANN 9.3.0 升级后用 cdist 反向与 CPU fp64 双标杆对拍，覆盖 0<p<2、p>2 的通用幂分支及 A≥6、R 变化的形状窗口。；修复 修复在 https://atomgit.com/cann/opbase/issues/700：ConvertArgs 多引用分支传真实 tile 长度并 clamp 到缓冲容量；验证 9.3.0 全量 3331/3331 通过。临时规避：用 9.2.0 工具链、给 opbase 打 #700 补丁，或让 tiling 避开 R 轴全载路径。
 - **来源**：https://gitcode.com/cann/ops-math/issues/5358；https://atomgit.com/cann/opbase/issues/700
@@ -3211,6 +3211,40 @@
 - **影响详情**：950PR 双卡 ep=2：globalBs=0 无 mask 时 yOut matched_ratio 0.8978（5860/8192 超差），加 xActiveMask 时 kernel 150s 挂死；同输入只把 globalBs 改成 16 即 PASS（1.0）。
 - **改进措施**：检测 combine 类 MC2 接口按资料合法值 globalBs=0 与 globalBs=Bs*epWorldSize 成对对拍，覆盖带/不带 xActiveMask，并设执行超时捕捉挂死。；修复 待定（issue 建议 globalBs=0 统一回落 globalBs=Bs*epWorldSize，并核验 selfSendCnt 与 flag 数量；同参数面 #8683 dispatch teardown 一并修复）
 - **来源**：https://gitcode.com/cann/ops-transformer/issues/8993
+
+### TRN-0842 `opsnn_swiglu_group_autograd_grad_weight_double_weight` SwigluGroup 自动反向 grad_weight 多乘 weight
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-01
+
+- **原因对象**：算子/内核 / cann / swiglu_group 自动反向
+- **原因行为**：前向 y=p·w，旧反向契约把 y_origin 当作已乘 weight 的 y；grad_weight=Σ(grad_output·y_origin) 再含一次 w，weight 需梯度时未用未加权激活重算。
+- **影响对象**：梯度；模型权重（静默错误）
+- **影响详情**：带 weight 的自动反向 grad_weight 是正确值的 w 倍；weight=0 的行直接得 0 而非 Σ(grad_output·p)，grad_x 正常，训练不报错。
+- **改进措施**：检测 带 weight 的自动反向用小张量对拍 grad_weight=Σ(grad_output·SiLU(g)·u)，覆盖 weight!=0 与 weight==0；确认 grad_x 不受影响。；修复 PR !17052（open，2026-11-30）：weight 需梯度时用 weight=None 重算未加权 y_origin；未合入、未发布
+- **来源**：https://gitcode.com/cann/ops-nn/issues/10877；https://gitcode.com/cann/ops-nn/merge_requests/17052
+
+### TRN-0844 `opsnn_batchmatmulweightnz_n_ge_65536_unwritten` BatchMatMulWeightNz n≥65536 返回成功但输出未写
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-01
+
+- **原因对象**：算子/内核 / cann / aclnnBatchMatMulWeightNz
+- **原因行为**：tiling 的 ND2NZ 上限 65535 命中后走 DoUnAlignCommonTiling，n≥65536 时 kernel 不写 out；AI Core 异常 507015 未冒泡，两段仍返回 0。
+- **影响对象**：数值结果；训练信号（静默错误）
+- **影响详情**：A3/A2 上 mat2 n=65536 时两段 rc=0/0，out 整块保持调用前金丝雀（0xADAD 等 4 种图案全保留）；n=65535 与同 shape 的 ND 入口结果正确。
+- **改进措施**：检测 对 NZ 权重矩阵乘在 n=65535/65536 边界预填金丝雀，执行后检查 out 是否被写；同时查 plog 是否出现 AI Core exception 507015 而未返回错误码。；修复 待定（issue open，2026-11-30，无修复 PR；根因锚 batch_mat_mul_v3_base_tiling.cpp:50 的 65535 上限与 :419 的 DoUnAlignCommonTiling）
+- **来源**：https://gitcode.com/cann/ops-nn/issues/10784
+
+### TRN-0845 `opsnn_rmsnormgrad_dgamma_u32_u31_narrowing` RmsNormGrad dgamma 大行数 32 位字段收窄
+
+`故障` · `pending_audit` · `shared` · `documented` · `var` · 发现 2026-12-01
+
+- **原因对象**：算子/内核 / cann / RmsNormGrad dgamma
+- **原因行为**：dgamma 链路块偏移/loopOffset/tail 偏移用 uint32 求值，核间列偏移 uint32×uint32 先回绕；regbase tiling 分块计数为 int32，rows≥2^31 收窄；均无上界检查。
+- **影响对象**：梯度；模型权重（静默错误）
+- **影响详情**：rows=2^21、cols=2304（4.83e9 元素）时 dgamma 精度仅 0.4%~0.9%，修复后 100%，无报错；rows≥2^31 时 dgamma 全量静默错误。
+- **改进措施**：检测 用 rows=2^21、cols=2304 等元素总数 ≥2^32 的输入，以 float64 分块流式累加做 golden 比对 dgamma；覆盖对齐与非对齐尾块，并测 rows=INT32_MAX 边界。；修复 PR !16822（GM 偏移统一 int64）与 !16426（regbase tiling 补 rows_>INT32_MAX 上界）均 open，未合入、未发布；2^32 以内行为不变
+- **来源**：https://gitcode.com/cann/ops-nn/issues/10909；https://gitcode.com/cann/ops-nn/issues/10921
+- **关联**：var:TRN-0823
 
 ## 编译器
 
@@ -6040,6 +6074,17 @@
 - **来源**：https://github.com/NVIDIA/Megatron-LM/issues/9713；https://github.com/NVIDIA/Megatron-LM/pull/9717
 - **关联**：var:TRN-0748
 
+### TRN-0841 `openrlhf_zero2_resume_ema_fp32_reset` OpenRLHF ZeRO-2 resume 重置 EMA 与 FP32 均值
+
+`故障` · `pending_audit` · `rl` · `documented` · `NEW` · 发现 2026-12-01
+
+- **原因对象**：权重/检查点 / openrlhf / actor save/load_ckpt
+- **原因行为**：save_checkpoint 只存 actor.model；resume 用 pretrain 重建 EMA，未恢复 ema_model、ema_fp32 与 EMA 计数。
+- **影响对象**：模型权重；训练轨迹（静默错误）
+- **影响详情**：从 step 500 的 actor ckpt 恢复后 212 个 bf16 EMA 元素与连续训练不一致（最大绝对差 0.208984），FP32 累积器为空、EMA 计数为 0；导出权重偏离。
+- **改进措施**：检测 中断恢复演练：同一 seed 连续跑 1000 步 vs 500 步存盘重启，逐步比较 EMA 参数、ema_fp32 与 time_steps；导出 HF 权重与未中断基线比对。；修复 PR #1441（open，2026-11-30）：把 FP32 EMA 累积器存到 CPU 并在恢复时搬回 EMA 参数设备；未合入、未发布
+- **来源**：https://github.com/OpenRLHF/OpenRLHF/issues/1440
+
 ## 数据管线
 
 ### TRN-0057 `epoch_boundary_resume_silent_skip` verl SFT 在 epoch 边界 resume 静默跳过下一 epoch
@@ -6527,6 +6572,17 @@
 - **影响详情**：开 gradient accumulation（steps_per_generation>1）时，std=0 的 prompt 被反复抽到、重试预算耗尽后回退原批；std>0 的 prompt 也连续占满多个 step，colocate TP>1 下同 seed 返回相同 completion。
 - **改进措施**：检测 记录每次 dynamic_sample 重采样拿到的 prompt id/数据索引，检查同一 batch 是否在连续 step 内重复；修复 待定（issue #10629 open，2026-11-25；建议重采样流使用 repeat_count=1 的独立 sampler）
 - **来源**：https://github.com/modelscope/ms-swift/issues/10629
+
+### TRN-0840 `verl_tool_agent_loop_empty_response_prompt_dup` verl 空响应时整段 prompt 被复制进 response_ids
+
+`故障` · `pending_audit` · `rl` · `documented` · `NEW` · 发现 2026-12-01
+
+- **原因对象**：数据管线 / verl / ToolAgentLoop 响应组装
+- **原因行为**：response_ids = prompt_ids[-len(mask):]；mask 为空时 -0 等于 0，切片得到整段 prompt，而 mask/logprobs 仍为空。
+- **影响对象**：训练样本流；训练信号（静默错误）
+- **影响详情**：空生成（prompt 已到长度预算或输出为空）时 response_ids 长度等于完整 prompt，len(mask)=0、len(logprobs)=0；下游拼样本时 prompt 被当响应重复，长度/mask 错位或样本丢失。
+- **改进措施**：检测 对 ToolAgentLoop 输出断言 len(response_ids)==len(response_mask)==len(response_logprobs)；构造 response_mask=[] 的空生成用例做单测。；修复 待定（issue open，2026-11-30；建议 mask 为空时 response_ids=[]，并补空生成回归）
+- **来源**：https://github.com/verl-project/verl/issues/8921
 
 ## 优化器
 
@@ -7803,6 +7859,17 @@
 - **改进措施**：检测 混合精度（probs=fp32、grad_unpermuted_tokens=bf16）下比对 grad_probs.dtype 与 probs.dtype，并检查是否出现 nan；修复 待定（issue closed，修复 PR 未在正文给出，合入与发布状态未核实）；方向：grad_probs 的 dtype 按 probs 推导
 - **来源**：https://gitcode.com/Ascend/op-plugin/issues/193
 
+### TRN-0843 `megamoe_a3_multicore_publish_race_quant_tail` MegaMoE A3 多核发布竞争与 UB 复用
+
+`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-01
+
+- **原因对象**：MoE路由 / cann / MegaMoE A3 融合核
+- **原因行为**：专家计数与跨 rank 同步计数由多个 AIV 同时写同一地址；等待通信 flag 读 UB 旧值；量化路由整块搬 scale、SwiGLU 按尾批长度读，Mask/Dedup 元数据在最后一次标量读前复用 UB。
+- **影响对象**：数值结果；训练信号（静默错误）
+- **影响详情**：A3 混跑 W4A8/W8A8 时专家计数与路由索引可被并发改写、尾块量化 scale 错位；修复后 EP4/H8192/每 rank BS768 四 rank 输出与逐行基线逐位一致。
+- **改进措施**：检测 A3 EP4 同一输入分别跑融合 MegaMoE 与逐行基线，比较完整 BF16 输出、专家计数与按路由索引统计的期望值；检查异常 dump 的 UB 容量是否按 32B 块对齐。；修复 PR !17909（open，2026-11-30）：专家/同步计数改为单 AIV 发布、等待 flag 直读 GM、Mask/Dedup 元数据在最后一次标量读后再复用、量化只搬已写行与 scale 尾块、异常 dump UB 对齐；未合入、未发布
+- **来源**：https://gitcode.com/cann/ops-transformer/merge_requests/17909
+
 ## 重计算/卸载
 
 ### TRN-0121 `zero2_lowp_master_offload_scratch_stale_poisons_next_step` ZeRO-2 offload 残留 NaN 致后续有限 step 被跳过
@@ -8039,6 +8106,18 @@
 - **影响详情**：ZERO-1/2：offload(include=[optim_states]) 释放 0 字节、getters 返回 offload 前旧值或抛 TypeError；ZERO-3：pin 变化后 reload 参数回退到上次 offload 值（lr 1e-2 偏差至 1e-2）
 - **改进措施**：检测 offload/reload 循环后对比参数与优化器状态 bit 一致性（修复 PR 附带前后对照）；监控 reload 后首个 step 的 param norm 突变；修复 修复 PR https://github.com/deepspeedai/DeepSpeed/pull/9015 （open 2026-11-04）与 https://github.com/deepspeedai/DeepSpeed/pull/9016 （open 2026-11-04）：#9015 修 ZeRO-3 frozen 参数映射+reload 一致性；#9016 修 ZeRO-1/2 fragment 视图重挂；均未合入未发布
 - **来源**：https://github.com/deepspeedai/DeepSpeed/pull/9015；https://github.com/deepspeedai/DeepSpeed/pull/9016
+
+### TRN-0838 `megatron_param_offload_d2h_resize_race` Megatron 参数 offload D2H 未同步即释放显存
+
+`故障` · `pending_audit` · `shared` · `documented` · `var` · 发现 2026-12-01
+
+- **原因对象**：重计算/卸载 / megatron-lm / ParamGradBuffer offload
+- **原因行为**：offload_to_cpu 先发 non_blocking D2H 到 pinned CPU，再立即 resize_(0) 释放源显存，无 event 同步；后续分配复用该显存，DMA 读到覆盖内容。
+- **影响对象**：模型权重；训练轨迹（静默错误）
+- **影响详情**：参数 offload 后 CPU 快照整块变成复用值（128MB fp32 缓冲 33,554,432/33,554,432 元素变 -999.0，10/10 次），无异常；reload 把坏快照写回模型。
+- **改进措施**：检测 offload 前后逐元素比对 CPU 快照与 GPU 参数；D2H 后立刻分配并填充新张量触发显存复用，再 stream.synchronize 回读。；修复 待定（issue open；维护者 2026-11-29 已在单卡隔离复现 race，建议 copy 后 record_event 并等 event 完成再 resize_(0)；stock 训练路径传 move_params=False 不经过该分支，未发布修复）
+- **来源**：https://github.com/NVIDIA/Megatron-LM/issues/9851
+- **关联**：var:TRN-0128
 
 ## RL训练回路
 
@@ -9218,6 +9297,29 @@
 - **影响详情**：同步 V1 + GAE、sampled batch 大于 actor mini-batch 时，全局 advantage 均值≈0 但各 chunk 均值非 0；ratio≈1 时 pg_loss≈-mean(A_chunk)，actor/loss 明显偏大、熵更快塌缩，无报错。
 - **改进措施**：检测 在每个 train_batch chunk 内记录 response_mask 加权 advantage 均值/方差，与整批统计对比；同时看 pg_loss 是否随 chunk 均值漂移；修复 待定（issue #8766 open，2026-11-19；未见修复 PR）
 - **来源**：https://github.com/verl-project/verl/issues/8766
+
+### TRN-0839 `msswift_grpo_sampler_transform_false_is_mismatch` ms-swift GRPO 采样截断被误判为训推不一致
+
+`故障` · `pending_audit` · `rl` · `documented` · `var` · 发现 2026-12-01
+
+- **原因对象**：RL训练回路 / ms-swift / rollout IS 修正
+- **原因行为**：use_vllm 的 rollout 存 processed_logprobs（已截断重归一化），trainer 只用 temperature 在全词表重算；IS 修正与 off-policy mask 直接消费差值。
+- **影响对象**：训练信号；训练轨迹（静默错误）
+- **影响详情**：模型完全一致时 top_p=0.9 仍有 2367/5009 token 差值 >1e-3、IS 权重 0.9–1.0、KL 0.0148，delta=0.005 时 32/32 序列被 mask；repetition_penalty=1.1 权重 0.035–8.29。
+- **改进措施**：检测 固定模型、纯 CPU 下对比 rollout processed_logprobs 与 trainer 全词表重算；开 top_p/top_k/min_p/repetition_penalty 时检查 rollout_correction/kl 是否脱离 0、token IS 权重是否系统性偏离 1。；修复 维护者 2026-11-30 回复：将拒绝 rollout_importance_sampling_mode/off_policy_sequence_mask_delta 与 top_k/top_p/min_p/repetition_penalty/structured_outputs 的组合（仅 metrics 时告警）并补文档；issue 仍 open，未发布
+- **来源**：https://github.com/modelscope/ms-swift/issues/10649
+- **关联**：var:TRN-0229
+
+### TRN-0846 `msswift_grpo_response_prefix_bypass_loss_scale` ms-swift 模板前缀注入使自定义 loss_scale 失效
+
+`故障` · `pending_audit` · `rl` · `documented` · `NEW` · 发现 2026-12-01
+
+- **原因对象**：RL训练回路 / ms-swift / GRPO loss_scale 钩子
+- **原因行为**：模板注入 response prefix 后生成整段 response 的显式 loss_scale 字段；LossScale._inner_call 见到该字段就直接使用，跳过用户 get_loss_scale() 回调。
+- **影响对象**：训练信号；训练轨迹（静默错误）
+- **影响详情**：qwen3_5 + enable_thinking 默认前缀下四 rank 均未调用自定义 get_loss_scale，采样 token 全按权重 1 计 loss；显式 --response_prefix= 时才回调并可按 0 加权。
+- **改进措施**：检测 自定义 loss_scale 插件打印每次回调的 rank/类型/长度；对比省略 --response_prefix 与 --response_prefix= 两步的首步回调次数与返回权重。；修复 待定（issue open，2026-11-30，无维护者回复与修复 PR）
+- **来源**：https://github.com/modelscope/ms-swift/issues/10652
 
 ## 观测/评测
 

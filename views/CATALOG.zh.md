@@ -3,12 +3,12 @@
 > 本文件由 `python3 tools/catalog_tool.py build` 从 `catalog/entries/*.yaml` 生成，**不要手改**。
 > 字段说明见 `catalog/SCHEMA.md`，受控词表见 `catalog/vocab.yaml`。
 
-共 844 条；状态：active 808、merged 4、retired 32
+共 849 条；状态：active 808、merged 4、pending_audit 5、retired 32
 
 | 原因子系统 | 条数 |
 |---|---|
 | 硬件 | 9 |
-| 算子/内核 | 273 |
+| 算子/内核 | 276 |
 | 编译器 | 47 |
 | 运行时/执行 | 21 |
 | 集合通信 | 15 |
@@ -20,11 +20,11 @@
 | 量化 | 37 |
 | 位置编码 | 10 |
 | 分词/模板 | 9 |
-| 模型定义 | 17 |
+| 模型定义 | 18 |
 | 权重/检查点 | 43 |
 | 数据管线 | 45 |
 | 优化器 | 49 |
-| 损失计算 | 33 |
+| 损失计算 | 34 |
 | MoE路由 | 30 |
 | 重计算/卸载 | 22 |
 | RL训练回路 | 105 |
@@ -144,7 +144,7 @@
 
 - **原因对象**：算子/内核 / 通用 / GEMM/归约 kernel 的归约树
 - **原因行为**：浮点加法非结合，归约树随 batch/tile 变化，同一输入两次 backward 得不到 bitwise 一致的梯度。
-- **影响对象**：梯度；训练信号（不可复现）
+- **影响对象**：训练信号；梯度（不可复现）
 - **影响详情**：同 seed 重跑曲线漂移；做 A/B、重算 oracle 或 RL 的 π_old 时成为正确性故障，trainer 重算的 logprob 与 rollout 对不齐。
 - **改进措施**：检测 待定；修复 待定
 - **来源**：https://github.com/NVIDIA/Megatron-LM/pull/6521；https://arxiv.org/abs/2611.37869
@@ -589,7 +589,7 @@
 - **影响对象**：梯度（静默错误）
 - **影响详情**：target 含 padding(-1)/越界标注时 CE 反向不中断、梯度按错误位置计算，weight 越界读读到其他显存。
 - **改进措施**：检测 训练侧在 loss 前断言 target∈[0,C) 或 ==ignoreIndex；golden 比对含越界 target 用例。；修复 待定（issue open，期望取值校验；关联 #7047 aclnnNLLLoss、#4837 同类不同算子）
-- **来源**：https://gitcode.com/cann/ops-nn/issues/7136
+- **来源**：https://gitcode.com/cann/ops-nn/issues/7136；https://gitcode.com/cann/ops-nn/issues/11047
 
 ### TRN-0368 `opsnn_bcegrad_target_weight_broadcast_missing` BCE 反向 target/weight 广播未生效越界读错值
 
@@ -3259,6 +3259,39 @@
 - **来源**：https://gitcode.com/cann/ops-nn/issues/10909；https://gitcode.com/cann/ops-nn/issues/10921
 - **关联**：var:TRN-0823
 
+### TRN-0849 `fa_pse_backward_gradient_wrong` npu_fusion_attention 的 pse 反向梯度置零/错值
+
+`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-02
+
+- **原因对象**：算子/内核 / cann / FA 反向 pse 梯度
+- **原因行为**：FlashAttentionScore 反向只算对 q/k/v 梯度，pse 加性偏置的梯度未正确回传：fp32 恒 0，fp16/bf16 数值与符号错误
+- **影响对象**：梯度；模型权重（静默错误）
+- **影响详情**：有限差分对照：fp32 pse 梯度 num +0.1325 vs npu 0；fp16 +0.1328 vs +1.6240；bf16 +0.1350 vs +0.2490；q/k/v 梯度正确且无报错
+- **改进措施**：检测 待定；修复 待定（issue 建议修复 pse 反向，或在文档声明 pse 不支持梯度回传；截至 2026-12-02 无修复 PR）
+- **来源**：https://gitcode.com/cann/ops-transformer/issues/9147
+
+### TRN-0850 `dropout_domask_prob1_copyout_misaligned` DropOutDoMask keep_prob=1 大张量输出错位
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-02
+
+- **原因对象**：算子/内核 / cann / DropOutDoMask CopyOut
+- **原因行为**：keep_prob==1.0 直拷分支的 CopyOutProb1 在 MTE3 写与下一轮 MTE2 读之间缺同步，双缓冲复用使第 k 轮输出写进第 k+2 轮数据
+- **影响对象**：数值结果；隐状态（静默错误）
+- **影响详情**：fp32 4937 万元素 53.28% 与输入不一致，错位精确满足 y[i]=x[i+30208]（30208=2×ubFactor）；L1 500 例 24/23 失败，无报错
+- **改进措施**：检测 待定；修复 MR !8385 在直拷分支补 MTE3_MTE2 同步并合入 9.3.0（merged）https://gitcode.com/cann/ops-math/merge_requests/8385
+- **来源**：https://gitcode.com/cann/ops-math/issues/5532
+
+### TRN-0851 `coalesce_sparse_valuesize_offset` coalesce_sparse 大 valueSize 后段 tile 读错行
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-02
+
+- **原因对象**：算子/内核 / cann / coalesce_sparse 偏移
+- **原因行为**：ubValueOffset 漏乘首项 valueSize（应为 (repeatTime*moveOneSize+i)*valueSize），repeatTime≥1 且 valueSize>1 时后段 tile 读错行
+- **影响对象**：数值结果；梯度（静默错误）
+- **影响详情**：N=250000、valueSize=4 实测 60352/250000 行错：首错行 4064 得 [1016..1019]（期望 [4064..4067]）；两段 rc=0、无告警
+- **改进措施**：检测 待定；修复 待定（issue 给出根因与修复方向，截至 2026-12-02 未见修复 PR）
+- **来源**：https://gitcode.com/cann/ops-math/issues/5594
+
 ## 编译器
 
 ### TRN-0016 `triton_autotune_rank_divergent_tiling` Triton autotune 使各 rank 归约 tiling 分叉
@@ -3603,7 +3636,7 @@
 - **影响对象**：数值结果（静默错误）
 - **影响详情**：torch.compile 下普通大尺寸 sum 实测 1048576.0 得 3625399.0（偏差 3.5 倍）、外轴 sum 4/4 元素错；无报错，仅数值对账可见。
 - **改进措施**：检测 编译结果与 eager 对账（sum/softmax 后求和定点检查）；watch 分核 rsplit 候选的尾块 mask 保留。；修复 修复 PR https://gitcode.com/Ascend/pytorch/merge_requests/49242（open 2026-11-07）：load 生成前识别分核候选保留 reduction mask、partial-body 改写限定单未映射归约轴；修复后 G02 20 方法/24 参数化实例 + 28 项专项回归全 PASS（910B3 实测）。未发布。
-- **来源**：https://gitcode.com/Ascend/pytorch/issues/5938；https://gitcode.com/Ascend/pytorch/merge_requests/49242
+- **来源**：https://gitcode.com/Ascend/pytorch/issues/5938；https://gitcode.com/Ascend/pytorch/merge_requests/49242；https://gitcode.com/Ascend/pytorch/issues/6570
 - **关联**：var:TRN-0280；cross:INF-2450
 
 ### TRN-0654 `pad_lane_divf_nan_grad` pad-lane 格缺除法族传播反向梯度 NaN
@@ -5610,6 +5643,18 @@
 - **改进措施**：检测 同权重、同 token batch、non-fused AdamW，与参考实现对齐 2000 step，逐指标看 LM/MTP/indexer/seq-aux 绝对误差；hash 层单独 dump tid2eid 与 router top-k 的专家集合比对；修复 issue 自述已修复：2000 step 内 LM 2.5e-5、MTP 2.67e-5、indexer 6.66e-5、seq-aux 3.54e-6，并新增 transformer config、small-op expert、mHC、hash seq-aux 定向回归（本地 14 passed）；未附 PR 链接（closed，合并状态未核实）
 - **来源**：https://gitcode.com/mindspore/mindformers/issues/2429
 
+### TRN-0847 `packed_sft_ple_cross_sample_leak` packed SFT 下 PLE 层跨样本读取前序 token
+
+`故障` · `pending_audit` · `sft` · `documented` · `var` · 发现 2026-12-02
+
+- **原因对象**：模型定义 / transformers / Qwen3.8-Flash-Next PLE 层
+- **原因行为**：Packing 后 PLE 的 n-gram 上下文只在 eos_token_id 重置（聊天样本以 im_end 结尾），短卷积不读 cu_seqlens，首 token 吃到上一样本
+- **影响对象**：跨请求/跨样本数据；训练信号（静默错误）
+- **影响详情**：padding_free/packing 的 SFT 中每条样本首几个 token 的 logprob 依赖前一条样本；同文档换前缀 max|Δlogp| 0.021，去掉 PLE 层为 0，无报错
+- **改进措施**：检测 待定；修复 待定（需 transformers 在 PLE n-gram/短卷积中按 packed 边界重置；截至 issue 提交未见修复）
+- **来源**：https://github.com/huggingface/trl/issues/8712
+- **关联**：var:TRN-0736
+
 ## 权重/检查点
 
 ### TRN-0046 `named_children_dedup_drops_shared_submodule_params` DeepSpeed ZeRO ckpt 重建缺别名子模块参数
@@ -6939,7 +6984,7 @@
 - **影响对象**：可用性/进度；优化器状态（报错）
 - **影响详情**：首个反向后首次 GradScaler.unscale_ 抛 RuntimeError(266>250)，训练无法进入首个 optimizer step；910B2 单卡小模型可复现；报错指向 combined_tensor 越界而非 BN 梯度本身。
 - **改进措施**：检测 对每个梯度张量比对 storage().size() 与 torch_npu.get_storage_size()，不一致即预警。；修复 待定（issue 2026-10-17 报于 Ascend/pytorch #5501，open；issue 提到 --bn-format3 强制 BN 参数 format 3 时两种长度一致、不触发，可作规避参考，作者未声称已验证为通用规避）
-- **来源**：https://gitcode.com/Ascend/pytorch/issues/5501
+- **来源**：https://gitcode.com/Ascend/pytorch/issues/5501；https://gitcode.com/Ascend/pytorch/issues/6594
 
 ### TRN-0317 `deepspeed_bf16_safe_set_full_grad_wrong_buffer` BF16 safe_set_full_grad 写错缓冲致梯度掩蔽失效
 
@@ -7542,6 +7587,17 @@
 - **改进措施**：检测 用 tiny policy 移动后按论文 Table 1 的 f'(u)=(1-u^-α)/α 从 logged rewards 重算 -logσ(β(Δf'))，与 trainer.eval_loss 对拍 α=0.3/0.7/1.0。；修复 待定（issue 给出复现脚本与论文公式对照，截至 2026-11-29 未见修复 PR）
 - **来源**：https://github.com/huggingface/trl/issues/8647
 
+### TRN-0848 `bco_pair_missing_reward_shift` bco_pair 丢失 BCO/MPO 的 reward 滑动均值偏移
+
+`故障` · `pending_audit` · `rl` · `documented` · `NEW` · 发现 2026-12-02
+
+- **原因对象**：损失计算 / trl / DPOTrainer bco_pair
+- **原因行为**：bco_pair 直接用 beta*logratio 作 chosen/rejected reward，未减 RunningMoments 的 delta；两个独立 logsigmoid 项不具平移不变性
+- **影响对象**：训练信号；训练轨迹（静默错误）
+- **影响详情**：tiny Qwen2 高 lr 后 eval_loss 1.50169=无偏移 BCE（带偏移 1.49954，论文式 0.80942）；两 reward 同加 1 时 loss 1.5017→1.7836
+- **改进措施**：检测 待定；修复 待定（issue 建议恢复 #3906 删除的 RunningMoments delta，未见修复 PR）
+- **来源**：https://github.com/huggingface/trl/issues/8720
+
 ## MoE路由
 
 ### TRN-0017 `bf16_token_count_rounding_flips_bias_sign` BF16 token 计数舍入翻转 MoE 路由 bias 更新方向
@@ -7947,7 +8003,7 @@
 
 - **原因对象**：重计算/卸载 / megatron-lm / tensor_pop inline reload
 - **原因行为**：ChunkOffloadHandler.reload() 的 H2D 拷贝与 D2H 的 _offload_event 无排序边；tensor_pop 的 inline reload 未补此边，可在 D2H 写 buffer 时读取。
-- **影响对象**：梯度；隐状态（静默错误）
+- **影响对象**：隐状态；梯度（静默错误）
 - **影响详情**：无报错、loss 照降，warmup 迭代及 backward 跑赢 prefetch 时重载的激活是新旧内容混合，梯度静默算在陈旧激活上；B300 上 20 次试验 19 次损坏，现有测试丢弃 warmup 迭代而漏检。
 - **改进措施**：检测 待定；修复 待定
 - **来源**：https://github.com/NVIDIA/Megatron-LM/issues/7398；https://github.com/NVIDIA/Megatron-LM/pull/7399

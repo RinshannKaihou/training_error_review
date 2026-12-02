@@ -4,7 +4,7 @@ slug: coalesce_sparse_valuesize_offset
 aliases: []
 title: coalesce_sparse 大 valueSize 后段 tile 读错行
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -15,7 +15,7 @@ effect:
   objects:
   - 数值结果
   - 梯度
-  detail: N=250000、valueSize=4 实测 60352/250000 行错：首错行 4064 得 [1016..1019]（期望 [4064..4067]）；两段 rc=0、无告警
+  detail: repeatTime≥1且valueSize>1时，靠后行读到别的索引数值、输出行错位；N=250000、valueSize=4实测60352/250000行错，首错行4064得[1016..1019]而期望[4064..4067]；返回码仍是成功、无日志，只有和稠密参考或梯度检查对拍时才会发现。
   visibility: 静默错误
 mitigation:
   detect: 待定
@@ -39,3 +39,15 @@ original:
 migration:
   method: scan
   scanned: '2026-12-02'
+  audit:
+    round: daily-audit-2026-12-02
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
+    - detail

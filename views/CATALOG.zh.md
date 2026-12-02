@@ -3,7 +3,7 @@
 > 本文件由 `python3 tools/catalog_tool.py build` 从 `catalog/entries/*.yaml` 生成，**不要手改**。
 > 字段说明见 `catalog/SCHEMA.md`，受控词表见 `catalog/vocab.yaml`。
 
-共 849 条；状态：active 808、merged 4、pending_audit 5、retired 32
+共 849 条；状态：active 813、merged 4、retired 32
 
 | 原因子系统 | 条数 |
 |---|---|
@@ -3261,7 +3261,7 @@
 
 ### TRN-0849 `fa_pse_backward_gradient_wrong` npu_fusion_attention 的 pse 反向梯度置零/错值
 
-`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-02
+`故障` · `active` · `pretrain` · `documented` · `NEW` · 发现 2026-12-02
 
 - **原因对象**：算子/内核 / cann / FA 反向 pse 梯度
 - **原因行为**：FlashAttentionScore 反向只算对 q/k/v 梯度，pse 加性偏置的梯度未正确回传：fp32 恒 0，fp16/bf16 数值与符号错误
@@ -3272,7 +3272,7 @@
 
 ### TRN-0850 `dropout_domask_prob1_copyout_misaligned` DropOutDoMask keep_prob=1 大张量输出错位
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-02
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-02
 
 - **原因对象**：算子/内核 / cann / DropOutDoMask CopyOut
 - **原因行为**：keep_prob==1.0 直拷分支的 CopyOutProb1 在 MTE3 写与下一轮 MTE2 读之间缺同步，双缓冲复用使第 k 轮输出写进第 k+2 轮数据
@@ -3283,12 +3283,12 @@
 
 ### TRN-0851 `coalesce_sparse_valuesize_offset` coalesce_sparse 大 valueSize 后段 tile 读错行
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-02
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-02
 
 - **原因对象**：算子/内核 / cann / coalesce_sparse 偏移
 - **原因行为**：ubValueOffset 漏乘首项 valueSize（应为 (repeatTime*moveOneSize+i)*valueSize），repeatTime≥1 且 valueSize>1 时后段 tile 读错行
 - **影响对象**：数值结果；梯度（静默错误）
-- **影响详情**：N=250000、valueSize=4 实测 60352/250000 行错：首错行 4064 得 [1016..1019]（期望 [4064..4067]）；两段 rc=0、无告警
+- **影响详情**：repeatTime≥1且valueSize>1时，靠后行读到别的索引数值、输出行错位；N=250000、valueSize=4实测60352/250000行错，首错行4064得[1016..1019]而期望[4064..4067]；返回码仍是成功、无日志，只有和稠密参考或梯度检查对拍时才会发现。
 - **改进措施**：检测 待定；修复 待定（issue 给出根因与修复方向，截至 2026-12-02 未见修复 PR）
 - **来源**：https://gitcode.com/cann/ops-math/issues/5594
 
@@ -5645,12 +5645,12 @@
 
 ### TRN-0847 `packed_sft_ple_cross_sample_leak` packed SFT 下 PLE 层跨样本读取前序 token
 
-`故障` · `pending_audit` · `sft` · `documented` · `var` · 发现 2026-12-02
+`故障` · `active` · `sft` · `documented` · `var` · 发现 2026-12-02
 
 - **原因对象**：模型定义 / transformers / Qwen3.8-Flash-Next PLE 层
 - **原因行为**：Packing 后 PLE 的 n-gram 上下文只在 eos_token_id 重置（聊天样本以 im_end 结尾），短卷积不读 cu_seqlens，首 token 吃到上一样本
 - **影响对象**：跨请求/跨样本数据；训练信号（静默错误）
-- **影响详情**：padding_free/packing 的 SFT 中每条样本首几个 token 的 logprob 依赖前一条样本；同文档换前缀 max|Δlogp| 0.021，去掉 PLE 层为 0，无报错
+- **影响详情**：padding_free/packing 的 SFT 训练 Qwen3.8-Flash-Next 时，除每行第一条外，每条样本开头几个 token 的隐状态与 logprob 掺入上一条样本末尾内容；同文档换前缀首位置 logprob 差0.0209，去 PLE 层为0，无报错
 - **改进措施**：检测 待定；修复 待定（需 transformers 在 PLE n-gram/短卷积中按 packed 边界重置；截至 issue 提交未见修复）
 - **来源**：https://github.com/huggingface/trl/issues/8712
 - **关联**：var:TRN-0736
@@ -7589,10 +7589,10 @@
 
 ### TRN-0848 `bco_pair_missing_reward_shift` bco_pair 丢失 BCO/MPO 的 reward 滑动均值偏移
 
-`故障` · `pending_audit` · `rl` · `documented` · `NEW` · 发现 2026-12-02
+`故障` · `active` · `rl` · `documented` · `NEW` · 发现 2026-12-02
 
 - **原因对象**：损失计算 / trl / DPOTrainer bco_pair
-- **原因行为**：bco_pair 直接用 beta*logratio 作 chosen/rejected reward，未减 RunningMoments 的 delta；两个独立 logsigmoid 项不具平移不变性
+- **原因行为**：bco_pair 直接用 beta*logratio 作 chosen/rejected reward，未从每个 reward 减去奖励滑动均值 delta；两项独立 BCE 不具平移不变性
 - **影响对象**：训练信号；训练轨迹（静默错误）
 - **影响详情**：tiny Qwen2 高 lr 后 eval_loss 1.50169=无偏移 BCE（带偏移 1.49954，论文式 0.80942）；两 reward 同加 1 时 loss 1.5017→1.7836
 - **改进措施**：检测 待定；修复 待定（issue 建议恢复 #3906 删除的 RunningMoments delta，未见修复 PR）

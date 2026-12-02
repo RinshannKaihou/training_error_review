@@ -4,7 +4,7 @@ slug: packed_sft_ple_cross_sample_leak
 aliases: []
 title: packed SFT 下 PLE 层跨样本读取前序 token
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 模型定义
@@ -15,7 +15,7 @@ effect:
   objects:
   - 跨请求/跨样本数据
   - 训练信号
-  detail: padding_free/packing 的 SFT 中每条样本首几个 token 的 logprob 依赖前一条样本；同文档换前缀 max|Δlogp| 0.021，去掉 PLE 层为 0，无报错
+  detail: padding_free/packing 的 SFT 训练 Qwen3.8-Flash-Next 时，除每行第一条外，每条样本开头几个 token 的隐状态与 logprob 掺入上一条样本末尾内容；同文档换前缀首位置 logprob 差0.0209，去 PLE 层为0，无报错
   visibility: 静默错误
 mitigation:
   detect: 待定
@@ -46,3 +46,15 @@ migration:
   - date: '2026-12-02'
     fields:
     - pattern
+  audit:
+    round: daily-audit-2026-12-02
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
+    - detail

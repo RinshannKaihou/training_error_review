@@ -3,12 +3,12 @@
 > 本文件由 `python3 tools/catalog_tool.py build` 从 `catalog/entries/*.yaml` 生成，**不要手改**。
 > 字段说明见 `catalog/SCHEMA.md`，受控词表见 `catalog/vocab.yaml`。
 
-共 849 条；状态：active 813、merged 4、retired 32
+共 854 条；状态：active 813、merged 4、pending_audit 5、retired 32
 
 | 原因子系统 | 条数 |
 |---|---|
 | 硬件 | 9 |
-| 算子/内核 | 276 |
+| 算子/内核 | 280 |
 | 编译器 | 47 |
 | 运行时/执行 | 21 |
 | 集合通信 | 15 |
@@ -21,7 +21,7 @@
 | 位置编码 | 10 |
 | 分词/模板 | 9 |
 | 模型定义 | 18 |
-| 权重/检查点 | 43 |
+| 权重/检查点 | 44 |
 | 数据管线 | 45 |
 | 优化器 | 49 |
 | 损失计算 | 34 |
@@ -3109,8 +3109,8 @@
 - **影响对象**：数值结果；隐状态（静默错误）
 - **影响详情**：RMSNormQuant 950 合法二维视图失败、大有限值量化错算；RmsNormDynamicMxQuant 两个 1e20 bf16 归一化为 0；AddRmsNormDynamicQuant 空输入/NZ/BF16 边界输出异常；均无报错。
 - **改进措施**：检测 用 1e19~1e20 量级有限 bf16/fp16 输入、交替符号、空 batch、NZ 布局跑 RMSNorm 量化族，与 FP64 参考比对 y/rstd/scale；核对每核 9 行模板的倒数缓冲申请量；修复 待定（#10332/#10334/#10335 open；AddRmsNormQuant 侧修复 PR https://gitcode.com/cann/ops-nn/pull/16338 open）
-- **来源**：https://gitcode.com/cann/ops-nn/issues/10332；https://gitcode.com/cann/ops-nn/issues/10334；https://gitcode.com/cann/ops-nn/issues/10335；https://gitcode.com/cann/ops-nn/pull/16338
-- **关联**：var:TRN-0397；cross:INF-2608
+- **来源**：https://gitcode.com/cann/ops-nn/issues/10332；https://gitcode.com/cann/ops-nn/issues/10334；https://gitcode.com/cann/ops-nn/issues/10335；https://gitcode.com/cann/ops-nn/pull/16338；https://gitcode.com/cann/ops-nn/issues/11793
+- **关联**：var:TRN-0397；cross:INF-2608；cross:INF-2680
 
 ### TRN-0827 `torch_npu_fill_diagonal_autograd_grad_not_masked` torch_npu fill_diagonal_ 反向对角线梯度未清零
 
@@ -3291,6 +3291,50 @@
 - **影响详情**：repeatTime≥1且valueSize>1时，靠后行读到别的索引数值、输出行错位；N=250000、valueSize=4实测60352/250000行错，首错行4064得[1016..1019]而期望[4064..4067]；返回码仍是成功、无日志，只有和稠密参考或梯度检查对拍时才会发现。
 - **改进措施**：检测 待定；修复 待定（issue 给出根因与修复方向，截至 2026-12-02 未见修复 PR）
 - **来源**：https://gitcode.com/cann/ops-math/issues/5594
+
+### TRN-0852 `opsnn_rmsnormgrad_arch35_small_rows_dgamma_oob` RmsNormGrad arch35 小行数 dgamma 折叠窗口越界
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-03
+
+- **原因对象**：算子/内核 / cann / RmsNormGrad dgamma 队列
+- **原因行为**：arch35 全量加载路径用固定 8 行折叠窗口，dgamma 队列却只按 rowsPerUB+1 行分配；rows=3/5/6 时窗口越界读写同一 TQue 另一 slot 的未分配 UB
+- **影响对象**：梯度；模型权重（静默错误）
+- **影响详情**：rows=3/5/6 时 dgamma 折叠窗口分别越界 256/128/64 个 float（最高 1KB），写入落到另一 slot 的未分配 UB；属静默越界读写，dgamma 与参考不符，只有逐元素对拍梯度或训练收敛异常时才暴露。
+- **改进措施**：检测 用 rows=3/5/6 等非 2 的幂小行数跑 RmsNormGrad arch35，dump dgamma 与 FP64/CPU 参考逐元素比对，并用 mssanitizer memcheck 查 UB 越界读写。；修复 修复 PR https://gitcode.com/cann/ops-nn/pull/18344 （open，2026-12-02）把 dgamma 队列缓冲补齐到 max(rowsPerUB+1, 8) 行；修复后上板 kernel ST 48/48 PASS，未合入、未发布。
+- **来源**：https://gitcode.com/cann/ops-nn/issues/11795；https://gitcode.com/cann/ops-nn/pull/18344
+
+### TRN-0853 `opsnn_embeddingdensegrad_pad255_max_index_grad_loss` EmbeddingDenseGradV2 最大索引 255 梯度丢失
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-03
+
+- **原因对象**：算子/内核 / cann / EmbeddingDenseGradV2
+- **原因行为**：DataCopyPad padding 值被 static_cast<uint8_t>(-1) 写成 255；max(indices) 恰为 255 且多核 split 时，真实索引与 padding 误判同组，丢掉该行梯度
+- **影响对象**：梯度；模型权重（静默错误）
+- **影响详情**：max(indices)=255 时该行丢 min(m,9) 个贡献（m≤8 整行全丢）；实测 row255 仅 11760/30240，M254/M300/M511/M1023 均 PASS；两段接口返回 0、无日志，只有逐元素对拍梯度或训练异常时才可见。
+- **改进措施**：检测 对 max(indices)=255 与 254/300/511 的对照输入跑 aclnnEmbeddingDenseBackward，逐行比对输出与 golden；覆盖 uint8/int32 indices、大 numWeights/小 dim 的多核 split 配置。；修复 修复 PR https://gitcode.com/cann/ops-nn/pull/18227 （open，2026-12-02）把 3 处 DataCopyPad padding 改回 (IDX_T)-1 / (int32_t)-1；打补丁后 M255 与原始 L1_081/L1_160/L1_254/L1_256 全部 PASS，未合入、未发布。
+- **来源**：https://gitcode.com/cann/ops-nn/issues/11687；https://gitcode.com/cann/ops-nn/pull/18227
+
+### TRN-0854 `opsmath_sortv2_nonsquare_slice_count_oob` SortV2 非方阵分核把切片长度当切片总数
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-03
+
+- **原因对象**：算子/内核 / cann / SortV2 tiling 分核
+- **原因行为**：CalculateCoreNum 用单条切片长度 sliceLen 代替切片总数计算每核条数；只有方阵下两者相等，非方阵 axis=1 时漏排或越界写
+- **影响对象**：数值结果；可用性/进度（静默错误）
+- **影响详情**：shape=[100,16], axis=1 时所有核合计只排前 16 行、其余 84 行未排序；shape=[16,100], axis=1 时按 100 行分核，输出 GM 越界写至 6 倍；方阵下 sliceLen 与切片总数相等，缺陷被掩盖。
+- **改进措施**：检测 用 [100,16] 与 [16,100] 非方阵、axis=1 的 SortV2 输入，与 numpy/torch sort 逐行比对，并用 mssanitizer memcheck 查输出越界写。；修复 待定（issue 给出 sliceCount=max(1,(axis==0)?dimW:dimH) 替换分核公式的修复方向，截至 2026-12-03 未见修复 PR）
+- **来源**：https://gitcode.com/cann/ops-math/issues/5634
+
+### TRN-0855 `opsnn_embeddingdensegrad_scalefreq_sum_then_scale_inf` EmbeddingDenseGradV2 频率缩放先求和致梯度 Inf
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-03
+
+- **原因对象**：算子/内核 / cann / EmbeddingDenseGradV2
+- **原因行为**：scale_grad_by_freq=True 时先在 fp32 累加 count 个 grad 再乘 1/count；grad 接近 dtype 上限且 count>1 时求和先溢出为 Inf，真值本可表示
+- **影响对象**：梯度；模型权重（数值异常）
+- **影响详情**：fp32 grad=±3.4028e38、count=512 时整行 ±Inf（期望 ±3.4028e38）；bf16 max、count≥2 的 734~786 行同样 Inf；CPU aten 先除后加为有限值；两段返回 0，非崩溃。
+- **改进措施**：检测 用 fp32/bf16 dtype 上限的 grad、count>1、scale_grad_by_freq=True 跑 aclnnEmbeddingDenseBackward，逐行对照 CPU aten；检查 kernel 是否先乘 1/count 再累加。；修复 待定（issue 给出把 1/count 并入每次 Add 的修复方向，截至 2026-12-03 未见修复 PR）
+- **来源**：https://gitcode.com/cann/ops-nn/issues/11755
 
 ## 编译器
 
@@ -4991,8 +5035,8 @@
 - **原因行为**：转置标志只从 wHigh 推导却同时决定 wLow 的读取方式；两权重内存布局不一致时 kernel 按列主序读连续的 wLow。两层形状校验只比较 view 形状，混合布局下仍相等，校验全过。
 - **影响对象**：数值结果（静默错误）
 - **影响详情**：wHigh 转置而 wLow 连续的合法输入下，y 与 fp64 参考最大相对误差 4.26（对照组 4.5e-8），两段接口返回 0；资料未声明两权重必须同布局。
-- **改进措施**：检测 wHigh/wLow 布局不一致负例对拍 fp64 参考；检查 strides 而非 view 形状；修复 待定（建议从各自 strides 推导 layoutTag，未见修复 MR）
-- **来源**：https://gitcode.com/cann/ops-nn/issues/7392
+- **改进措施**：检测 wHigh/wLow 布局不一致负例对拍 fp64 参考；检查 strides 而非 view 形状；修复 PR https://gitcode.com/cann/ops-nn/pull/13498 （merged 2026-11-19）对 wHigh permute + wLow 连续组合无效；#11711 仍 open（2026-12-02），需新的修复
+- **来源**：https://gitcode.com/cann/ops-nn/issues/7392；https://gitcode.com/cann/ops-nn/issues/11711
 - **关联**：cross:INF-2194
 
 ### TRN-0457 `weightquant_bmm_v2_l1_budget_nondet` WeightQuantBatchMatmul tiling L1 缺陷非确定错值
@@ -6143,6 +6187,17 @@
 - **改进措施**：检测 中断恢复演练：同一 seed 连续跑 1000 步 vs 500 步存盘重启，逐步比较 EMA 参数、ema_fp32 与 time_steps；导出 HF 权重与未中断基线比对。；修复 PR #1441（open，2026-11-30）：把 FP32 EMA 累积器存到 CPU 并在恢复时搬回 EMA 参数设备；未合入、未发布
 - **来源**：https://github.com/OpenRLHF/OpenRLHF/issues/1440
 
+### TRN-0856 `deepspeed_latest_universal_stale_pointer_resume_rollback` DeepSpeed universal 重启重载旧转换点跳过新 ckpt
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-03
+
+- **原因对象**：权重/检查点 / deepspeed / universal ckpt 指针
+- **原因行为**：ds_to_universal.py 另写 latest_universal 指针，save_checkpoint 只更新 latest；无 tag 重启且 load_universal 仍开启时读取旧指针，回到转换点
+- **影响对象**：模型权重；优化器状态；训练轨迹（静默错误）
+- **影响详情**：转换输出与 save 同目录、load_universal 保持开启、重启调用 load_checkpoint(root) 时，从 global_step2_universal 而非 step4 恢复；两 rank step=2、退出码 0、无警告，每次重启回到同一点。
+- **改进措施**：检测 检查 save root 下 latest 与 latest_universal 的 mtime/tag 是否一致；在 load_universal 开启时连续 save→kill→restart，记录恢复 step 与 latest 指向。；修复 待定（2026-12-02 评论称已复现并准备好修复：写 latest 时删除 latest_universal，缺失时告警并回退加载 latest；截至 2026-12-03 尚未开 PR）
+- **来源**：https://github.com/deepspeedai/DeepSpeed/issues/9218
+
 ## 数据管线
 
 ### TRN-0057 `epoch_boundary_resume_silent_skip` verl SFT 在 epoch 边界 resume 静默跳过下一 epoch
@@ -6981,7 +7036,7 @@
 
 - **原因对象**：优化器 / pytorch / NpuFusedAdamW unscale_ 拼接
 - **原因行为**：FP16 AMP 下 BN 小通道梯度 storage 容量(16)与 NPU 描述符长度(8)分叉；NpuFusedAdamW 按 storage().size() 累计 266、NPU 口径 250，首次 unscale_ 越界报错。
-- **影响对象**：可用性/进度；优化器状态（报错）
+- **影响对象**：优化器状态；可用性/进度（报错）
 - **影响详情**：首个反向后首次 GradScaler.unscale_ 抛 RuntimeError(266>250)，训练无法进入首个 optimizer step；910B2 单卡小模型可复现；报错指向 combined_tensor 越界而非 BN 梯度本身。
 - **改进措施**：检测 对每个梯度张量比对 storage().size() 与 torch_npu.get_storage_size()，不一致即预警。；修复 待定（issue 2026-10-17 报于 Ascend/pytorch #5501，open；issue 提到 --bn-format3 强制 BN 参数 format 3 时两种长度一致、不触发，可作规避参考，作者未声称已验证为通用规避）
 - **来源**：https://gitcode.com/Ascend/pytorch/issues/5501；https://gitcode.com/Ascend/pytorch/issues/6594

@@ -4,18 +4,18 @@ slug: opsnn_embeddingdensegrad_pad255_max_index_grad_loss
 aliases: []
 title: EmbeddingDenseGradV2 最大索引 255 梯度丢失
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
     stack: cann
     component: EmbeddingDenseGradV2
-  behavior: DataCopyPad padding 值被 static_cast<uint8_t>(-1) 写成 255；max(indices) 恰为 255 且多核 split 时，真实索引与 padding 误判同组，丢掉该行梯度
+  behavior: 仅ACLNN通路多核split且归一化后max(indices)恰为255时，padding值写成static_cast<uint8_t>(-1)得255，尾索引与padding误判同组致计数/偏移错位。
 effect:
   objects:
   - 梯度
   - 模型权重
-  detail: max(indices)=255 时该行丢 min(m,9) 个贡献（m≤8 整行全丢）；实测 row255 仅 11760/30240，M254/M300/M511/M1023 均 PASS；两段接口返回 0、无日志，只有逐元素对拍梯度或训练异常时才可见。
+  detail: 仅ACLNN通路多核split且归一化后max(indices)恰为255时，索引255对应行出现m次丢min(m,9)个梯度贡献，m≤8整行全丢；接口返回成功、无日志，需与golden逐行对拍梯度或发现该行长期不更新才可见。
   visibility: 静默错误
 mitigation:
   detect: 对 max(indices)=255 与 254/300/511 的对照输入跑 aclnnEmbeddingDenseBackward，逐行比对输出与 golden；覆盖 uint8/int32 indices、大 numWeights/小 dim 的多核 split 配置。
@@ -41,3 +41,13 @@ original:
 migration:
   method: scan
   scanned: '2026-12-03'
+  audit:
+    round: daily-audit-2026-12-03
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel: []
+    rewritten:
+    - behavior
+    - detail

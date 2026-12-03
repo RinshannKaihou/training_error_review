@@ -3,7 +3,7 @@
 > 本文件由 `python3 tools/catalog_tool.py build` 从 `catalog/entries/*.yaml` 生成，**不要手改**。
 > 字段说明见 `catalog/SCHEMA.md`，受控词表见 `catalog/vocab.yaml`。
 
-共 854 条；状态：active 813、merged 4、pending_audit 5、retired 32
+共 854 条；状态：active 818、merged 4、retired 32
 
 | 原因子系统 | 条数 |
 |---|---|
@@ -3294,7 +3294,7 @@
 
 ### TRN-0852 `opsnn_rmsnormgrad_arch35_small_rows_dgamma_oob` RmsNormGrad arch35 小行数 dgamma 折叠窗口越界
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-03
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-03
 
 - **原因对象**：算子/内核 / cann / RmsNormGrad dgamma 队列
 - **原因行为**：arch35 全量加载路径用固定 8 行折叠窗口，dgamma 队列却只按 rowsPerUB+1 行分配；rows=3/5/6 时窗口越界读写同一 TQue 另一 slot 的未分配 UB
@@ -3305,34 +3305,34 @@
 
 ### TRN-0853 `opsnn_embeddingdensegrad_pad255_max_index_grad_loss` EmbeddingDenseGradV2 最大索引 255 梯度丢失
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-03
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-03
 
 - **原因对象**：算子/内核 / cann / EmbeddingDenseGradV2
-- **原因行为**：DataCopyPad padding 值被 static_cast<uint8_t>(-1) 写成 255；max(indices) 恰为 255 且多核 split 时，真实索引与 padding 误判同组，丢掉该行梯度
+- **原因行为**：仅ACLNN通路多核split且归一化后max(indices)恰为255时，padding值写成static_cast<uint8_t>(-1)得255，尾索引与padding误判同组致计数/偏移错位。
 - **影响对象**：梯度；模型权重（静默错误）
-- **影响详情**：max(indices)=255 时该行丢 min(m,9) 个贡献（m≤8 整行全丢）；实测 row255 仅 11760/30240，M254/M300/M511/M1023 均 PASS；两段接口返回 0、无日志，只有逐元素对拍梯度或训练异常时才可见。
+- **影响详情**：仅ACLNN通路多核split且归一化后max(indices)恰为255时，索引255对应行出现m次丢min(m,9)个梯度贡献，m≤8整行全丢；接口返回成功、无日志，需与golden逐行对拍梯度或发现该行长期不更新才可见。
 - **改进措施**：检测 对 max(indices)=255 与 254/300/511 的对照输入跑 aclnnEmbeddingDenseBackward，逐行比对输出与 golden；覆盖 uint8/int32 indices、大 numWeights/小 dim 的多核 split 配置。；修复 修复 PR https://gitcode.com/cann/ops-nn/pull/18227 （open，2026-12-02）把 3 处 DataCopyPad padding 改回 (IDX_T)-1 / (int32_t)-1；打补丁后 M255 与原始 L1_081/L1_160/L1_254/L1_256 全部 PASS，未合入、未发布。
 - **来源**：https://gitcode.com/cann/ops-nn/issues/11687；https://gitcode.com/cann/ops-nn/pull/18227
 
 ### TRN-0854 `opsmath_sortv2_nonsquare_slice_count_oob` SortV2 非方阵分核把切片长度当切片总数
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-03
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-03
 
 - **原因对象**：算子/内核 / cann / SortV2 tiling 分核
-- **原因行为**：CalculateCoreNum 用单条切片长度 sliceLen 代替切片总数计算每核条数；只有方阵下两者相等，非方阵 axis=1 时漏排或越界写
+- **原因行为**：CalculateCoreNum 计算 smallCoreNum、bigCoreNum、smallCoreDataNum、bigCoreDataNum 时，把除数/被除数写成单条切片长度 sliceLen 而非切片总数。
 - **影响对象**：数值结果；可用性/进度（静默错误）
-- **影响详情**：shape=[100,16], axis=1 时所有核合计只排前 16 行、其余 84 行未排序；shape=[16,100], axis=1 时按 100 行分核，输出 GM 越界写至 6 倍；方阵下 sliceLen 与切片总数相等，缺陷被掩盖。
+- **影响详情**：对非方阵二维张量执行 SortV2 且 axis=1 时：shape=[100,16] 所有核合计只排前 16 行，其余 84 行未排序；shape=[16,100] kernel 尝试排 100 行，输出 GM 越界写约 6 倍。
 - **改进措施**：检测 用 [100,16] 与 [16,100] 非方阵、axis=1 的 SortV2 输入，与 numpy/torch sort 逐行比对，并用 mssanitizer memcheck 查输出越界写。；修复 待定（issue 给出 sliceCount=max(1,(axis==0)?dimW:dimH) 替换分核公式的修复方向，截至 2026-12-03 未见修复 PR）
 - **来源**：https://gitcode.com/cann/ops-math/issues/5634
 
 ### TRN-0855 `opsnn_embeddingdensegrad_scalefreq_sum_then_scale_inf` EmbeddingDenseGradV2 频率缩放先求和致梯度 Inf
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-03
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-03
 
 - **原因对象**：算子/内核 / cann / EmbeddingDenseGradV2
 - **原因行为**：scale_grad_by_freq=True 时先在 fp32 累加 count 个 grad 再乘 1/count；grad 接近 dtype 上限且 count>1 时求和先溢出为 Inf，真值本可表示
 - **影响对象**：梯度；模型权重（数值异常）
-- **影响详情**：fp32 grad=±3.4028e38、count=512 时整行 ±Inf（期望 ±3.4028e38）；bf16 max、count≥2 的 734~786 行同样 Inf；CPU aten 先除后加为有限值；两段返回 0，非崩溃。
+- **影响详情**：scale_grad_by_freq=True，fp32/bf16 梯度接近上限且同一行累积多次时，反向输出该行 ±Inf；CPU/PyTorch 为有限值。接口不报错，Inf 进入优化器和权重，仅极值输入或逐元素对拍发现。
 - **改进措施**：检测 用 fp32/bf16 dtype 上限的 grad、count>1、scale_grad_by_freq=True 跑 aclnnEmbeddingDenseBackward，逐行对照 CPU aten；检查 kernel 是否先乘 1/count 再累加。；修复 待定（issue 给出把 1/count 并入每次 Add 的修复方向，截至 2026-12-03 未见修复 PR）
 - **来源**：https://gitcode.com/cann/ops-nn/issues/11755
 
@@ -6189,7 +6189,7 @@
 
 ### TRN-0856 `deepspeed_latest_universal_stale_pointer_resume_rollback` DeepSpeed universal 重启重载旧转换点跳过新 ckpt
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-03
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-03
 
 - **原因对象**：权重/检查点 / deepspeed / universal ckpt 指针
 - **原因行为**：ds_to_universal.py 另写 latest_universal 指针，save_checkpoint 只更新 latest；无 tag 重启且 load_universal 仍开启时读取旧指针，回到转换点

@@ -4,7 +4,7 @@ slug: opsnn_embeddingdensegrad_scalefreq_sum_then_scale_inf
 aliases: []
 title: EmbeddingDenseGradV2 频率缩放先求和致梯度 Inf
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -15,7 +15,7 @@ effect:
   objects:
   - 梯度
   - 模型权重
-  detail: fp32 grad=±3.4028e38、count=512 时整行 ±Inf（期望 ±3.4028e38）；bf16 max、count≥2 的 734~786 行同样 Inf；CPU aten 先除后加为有限值；两段返回 0，非崩溃。
+  detail: scale_grad_by_freq=True，fp32/bf16 梯度接近上限且同一行累积多次时，反向输出该行 ±Inf；CPU/PyTorch 为有限值。接口不报错，Inf 进入优化器和权重，仅极值输入或逐元素对拍发现。
   visibility: 数值异常
 mitigation:
   detect: 用 fp32/bf16 dtype 上限的 grad、count>1、scale_grad_by_freq=True 跑 aclnnEmbeddingDenseBackward，逐行对照 CPU aten；检查 kernel 是否先乘 1/count 再累加。
@@ -39,3 +39,12 @@ original:
 migration:
   method: scan
   scanned: '2026-12-03'
+  audit:
+    round: daily-audit-2026-12-03
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel: []
+    rewritten:
+    - detail

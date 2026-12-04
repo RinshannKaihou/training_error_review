@@ -3,16 +3,16 @@
 > 本文件由 `python3 tools/catalog_tool.py build` 从 `catalog/entries/*.yaml` 生成，**不要手改**。
 > 字段说明见 `catalog/SCHEMA.md`，受控词表见 `catalog/vocab.yaml`。
 
-共 854 条；状态：active 818、merged 4、retired 32
+共 864 条；状态：active 818、merged 4、pending_audit 10、retired 32
 
 | 原因子系统 | 条数 |
 |---|---|
 | 硬件 | 9 |
 | 算子/内核 | 280 |
-| 编译器 | 47 |
+| 编译器 | 48 |
 | 运行时/执行 | 21 |
 | 集合通信 | 15 |
-| 并行切分 | 41 |
+| 并行切分 | 44 |
 | KV缓存 | 2 |
 | 调度/服务 | 2 |
 | 输出解析 | 2 |
@@ -21,13 +21,13 @@
 | 位置编码 | 10 |
 | 分词/模板 | 9 |
 | 模型定义 | 18 |
-| 权重/检查点 | 44 |
-| 数据管线 | 45 |
-| 优化器 | 49 |
+| 权重/检查点 | 45 |
+| 数据管线 | 46 |
+| 优化器 | 51 |
 | 损失计算 | 34 |
-| MoE路由 | 30 |
+| MoE路由 | 31 |
 | 重计算/卸载 | 22 |
-| RL训练回路 | 105 |
+| RL训练回路 | 106 |
 | 观测/评测 | 23 |
 | 配置/参数 | 4 |
 | 构建/发布 | 1 |
@@ -3143,7 +3143,7 @@
 - **影响对象**：数值结果；训练轨迹（静默错误）
 - **影响详情**：950PR 两卡两 rank，全 1 输入；output 改为 strides[62,1] 视图后两段接口 rc=0，按视图回读 33×31 仅首行 31/1023 正确，其余按连续布局错位；连续出参 1023/1023 正确。
 - **改进措施**：检测 MC2 接口用非连续出参与连续出参成对对拍，按视图 stride 回读全部元素，不能只比首行或可写区。；修复 待定（issue 建议按 output 的 stride/offset 回写，或第一段对非连续出参返回 161002；截至 2026-11-29 未见修复 PR）
-- **来源**：https://gitcode.com/cann/ops-transformer/issues/8957
+- **来源**：https://gitcode.com/cann/ops-transformer/issues/8957；https://gitcode.com/cann/ops-transformer/issues/9294
 - **关联**：var:TRN-0755
 
 ### TRN-0830 `opsnn_addbmm_beta_self_accumulated_per_batch` Addbmm beta·self 按 batch 重复累加
@@ -3878,6 +3878,18 @@
 - **改进措施**：检测 对 tl.div/exp/exp2/libdevice 数学函数用小值（次正规与最小正规边界）做逐函数对拍；检查结果是否为 0 或 NaN；修复 待定（#3322/#3323/#3349/#3356 等 issue open，2026-11-20~22；未见合并修复）
 - **来源**：https://github.com/triton-lang/triton-ascend/issues/3322；https://github.com/triton-lang/triton-ascend/issues/3323；https://github.com/triton-lang/triton-ascend/issues/3349；https://github.com/triton-lang/triton-ascend/issues/3356
 - **关联**：cross:INF-2611
+
+### TRN-0863 `npu_inductor_welford_raw_moment_cancellation` NPU Inductor Welford 原始矩相消致方差/NaN 错
+
+`故障` · `pending_audit` · `shared` · `documented` · `var` · 发现 2026-12-04
+
+- **原因对象**：编译器 / torch_npu / NPU Inductor Welford
+- **原因行为**：NPU Inductor 的 Welford 归约两条路径都用原始二阶矩 M2=Σx²-(Σx)²/N；mean²>>var 时大数相减灾难性抵消，掩码顺序还会放大 padding 污染。
+- **影响对象**：数值结果；隐状态；训练信号（数值异常）
+- **影响详情**：x≈1e4、var≈2、N=4095 时 fp32 方差误差与真值同量级；常量输入做 LayerNorm 可能把方差算成负值，rsqrt(var+eps) 得 NaN、输出越界；尾块非 2 的幂进一步放大。
+- **改进措施**：检测 大均值小方差（如 1e4±2）输入下 var/var_mean/layer_norm 与 fp64 对拍；检查生成码是否走 _acc_sum_sq 而非 _acc_m2；修复 issue 内给出两遍算法补丁并默认 TORCHINDUCTOR_WELFORD_TWO_PASS=1（未见独立 MR，未核实）
+- **来源**：https://gitcode.com/Ascend/pytorch/issues/6627
+- **关联**：var:TRN-0454
 
 ## 运行时/执行
 
@@ -4745,6 +4757,39 @@
 - **改进措施**：检测 对比 embedding 与 lm_head 权重在若干 step 后是否仍逐位相同；检查 FSDPParam 数量（tied 组应为 2 而非 3）与 padded shard 行的更新情况；修复 修复 PR https://github.com/pytorch/torchtitan/pull/6144 于 2026-11-18 closed 未合入（merged_at=None），修复未落地
 - **来源**：https://github.com/pytorch/torchtitan/pull/6144
 - **关联**：var:TRN-0237
+
+### TRN-0858 `megatron_ddp_double_reduce_multi_optimizer_instances` Megatron 多优化器实例下梯度桶每步归约两次
+
+`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-04
+
+- **原因对象**：并行切分 / megatron-lm / param_and_grad_buffer
+- **原因行为**：多优化器实例（I≥2）、overlap_grad_reduce 与 PP 的 align_grad_reduce 同开时，同一 bucket 的 reduce-scatter 与实例间 all-reduce 每步各发两次。
+- **影响对象**：梯度；模型权重；训练轨迹（静默错误）
+- **影响详情**：多优化器实例 I≥2、PP 非首 stage（VPP 为所有 stage）每步梯度归约两次；默认缩放约 (I+1)/N 倍、calculate_per_token_loss 约 I+1 倍，stage 间尺度不一致，grad norm/clip 混用不同尺度。
+- **改进措施**：检测 对比多优化器实例开关前后的 grad norm；统计每步 bucket 的 reduce-scatter/all-reduce 次数；修复 Draft PR #10059（open，未合入）加 dispatch flag 并补 2-instance 回归；#10032 在同文件加 grad_reduce_started，两者需共享同一 flag（未核实）
+- **来源**：https://github.com/NVIDIA/Megatron-LM/issues/10041；https://github.com/NVIDIA/Megatron-LM/pull/10059；https://github.com/NVIDIA/Megatron-LM/pull/10032
+
+### TRN-0860 `msswift_contiguous_cp_sequence_logp_boundary` ms-swift 连续 CP 下序列 logp 汇总串样本
+
+`故障` · `pending_audit` · `rl` · `documented` · `NEW` · 发现 2026-12-04
+
+- **原因对象**：并行切分 / ms-swift / rlhf_mixin.get_logps
+- **原因行为**：get_logps 与 DPO 的 RPO 边界用 cu_seqlens//cp_size 映射 packed 序列；该式只对 zigzag CP 成立，contiguous CP 下相邻样本 logp 互相混入。
+- **影响对象**：训练信号；梯度；模型权重（静默错误）
+- **影响详情**：padding_free + cp_partition_mode='contiguous' + CP>1 时，chosen/rejected 的序列 logp 相互混入，DPO loss 静默错误；首步 loss≈ln2 的 sanity check 因 policy/ref 同错而照样通过。
+- **改进措施**：检测 CP>1 与 CP=1（或 zigzag）的序列级 logp 对拍；检查 contiguous 模式的 cu_seqlens 映射是否用 cp_rank*local_len 偏移；修复 作者称将提 PR 增加 get_local_cu_seqlens_cp（contiguous 用 (cu_seqlens-cp_rank*local_len).clamp；未见 PR，未核实）
+- **来源**：https://github.com/modelscope/ms-swift/issues/10678
+
+### TRN-0864 `ops_transformer_moonep_combine_bwd_premultiply_grad` MoonEP 反向 combine 预乘致 grad×grad
+
+`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-04
+
+- **原因对象**：并行切分 / cann / MoonEP combine buffer
+- **原因行为**：EP≥16 的 combine 预乘分支把 hidden_nvsh 与 route_weights_nvs 相乘后再求和；反向传入的 route_weights_nvs 是梯度 gather 副车，kernel 契约应为纯 K-sum。
+- **影响对象**：梯度；模型权重；训练轨迹（静默错误）
+- **影响详情**：EP≥16（16P/32P）反向 combine 时 g_x 被写成 Σ g_h·g_w 而非 Σ g_h；g≡1 时输出从 K 变成权重行和，量级级错值，污染该 MoE 层以下所有权重梯度。
+- **改进措施**：检测 反向输入 g≡1 时检查 combine 输出是否等于 K（纯 K-sum）；跨 R=15/16 边界对拍同一调用；修复 建议删除公开 combine 与 _combine_cached 两处 EP≥16 预乘分支（issue 内建议，未见 PR）
+- **来源**：https://gitcode.com/cann/ops-transformer/issues/9290
 
 ## KV缓存
 
@@ -6198,6 +6243,17 @@
 - **改进措施**：检测 检查 save root 下 latest 与 latest_universal 的 mtime/tag 是否一致；在 load_universal 开启时连续 save→kill→restart，记录恢复 step 与 latest 指向。；修复 待定（2026-12-02 评论称已复现并准备好修复：写 latest 时删除 latest_universal，缺失时告警并回退加载 latest；截至 2026-12-03 尚未开 PR）
 - **来源**：https://github.com/deepspeedai/DeepSpeed/issues/9218
 
+### TRN-0862 `openrlhf_lora_combiner_wrong_class_drops_adapter` OpenRLHF LoRA 合并按错误模型类导出丢适配器
+
+`故障` · `pending_audit` · `sft` · `documented` · `NEW` · 发现 2026-12-04
+
+- **原因对象**：权重/检查点 / openrlhf / lora_combiner
+- **原因行为**：合并器硬编码 AutoModelForCausalLM/AutoTokenizer；SFT 策略是 Qwen3_5ForConditionalGeneration，adapter key 前缀不同，按 CausalLM 加载。
+- **影响对象**：模型权重（静默错误）
+- **影响详情**：Qwen3.5-0.8B 的 12 个 LoRA-B 均非零，合并后 12 个目标投影与基座逐位相同；架构变为 Qwen3_5ForCausalLM、153 个视觉张量清零，输出仍是“成功”。
+- **改进措施**：检测 合并后逐张量与基座比对，检查 adapter key 前缀与模型类；核对输出 config 的 architectures 与视觉张量数量；修复 待定（issue 评论指出 apply_lora 应按 is_vlm_model 分支选择 AutoModelForConditionalGeneration/AutoProcessor；未见 PR）
+- **来源**：https://github.com/OpenRLHF/OpenRLHF/issues/1465
+
 ## 数据管线
 
 ### TRN-0057 `epoch_boundary_resume_silent_skip` verl SFT 在 epoch 边界 resume 静默跳过下一 epoch
@@ -6707,6 +6763,18 @@
 - **影响详情**：qwen3_5 + enable_thinking 默认前缀下四 rank 均未调用自定义 get_loss_scale，采样 token 全按权重 1 计 loss；显式 --response_prefix= 时才回调并可按 0 加权。
 - **改进措施**：检测 自定义 loss_scale 插件打印每次回调的 rank/类型/长度；对比省略 --response_prefix 与 --response_prefix= 两步的首步回调次数与返回权重。；修复 待定（issue open，2026-11-30，无维护者回复与修复 PR）
 - **来源**：https://github.com/modelscope/ms-swift/issues/10652
+
+### TRN-0861 `openrlhf_dpo_preprocess_collapses_pair_to_identical` OpenRLHF DPO 预处理按字符切分抹掉偏好差异
+
+`故障` · `pending_audit` · `rl` · `documented` · `var` · 发现 2026-12-04
+
+- **原因对象**：数据管线 / openrlhf / RewardDataset.preprocess
+- **原因行为**：RewardDataset.preprocess_data 按 generation prompt 的字符长度切分完整对话再拼 token；Qwen3.5 模板注入空 thinking 块使 prompt 提前分叉，响应差异被覆盖。
+- **影响对象**：训练样本流；训练信号（静默错误）
+- **影响详情**：chosen/rejected 两条只在推理内容（6*7 vs 6+7）不同，预处理后 token 序列完全相同；DPO 的 pair loss 恒 ln2、偏好梯度为 0，训练照常但该 pair 无信号。
+- **改进措施**：检测 比较 RewardDataset 产出的 chosen_ids 与 rejected_ids 是否完全相同；渲染完整对话保留 6*7/6+7 作对照；修复 待定（issue 评论指出 sft_dataset.py 的 [len(prompt):] 切片有同样假设；未见 PR）
+- **来源**：https://github.com/OpenRLHF/OpenRLHF/issues/1464
+- **关联**：var:TRN-0181
 
 ## 优化器
 
@@ -7263,6 +7331,28 @@
 - **影响详情**：update(new_scale=1024 tensor) 后用户 mul_(2) 会把 scaler scale 带到 2048；一次溢出回退后 scaler 与用户张量同为 512，用户张量被原地改写，全程无异常。
 - **改进措施**：检测 update(new_scale=tensor) 后原地改该张量看 get_scale() 是否变化；再触发一次溢出回退，比较用户张量前后值；修复 待定（issue #6438 closed，2026-11-25，正文给最小修复 self._scale.copy_(new_scale) 并对照 sharded_grad_scaler.py:371，但未见关联 PR；master b707a3665 仍有缺陷）
 - **来源**：https://gitcode.com/Ascend/pytorch/issues/6438
+
+### TRN-0865 `opsnn_apply_adam_w_quant_a2_dequant_tail_zero` ApplyAdamWQuant A2 尾块反量化先清零致更新错
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-04
+
+- **原因对象**：优化器 / cann / apply_adam_w_quant
+- **原因行为**：A2 的 DeQuant 在 Cast/Gather 读 uint8 索引前先把 state 按浮点清零；末维不能被 blockSize 整除时尾块索引被抹掉，反量化为 0。
+- **影响对象**：优化器状态；模型权重；训练轨迹（静默错误）
+- **影响详情**：Ascend 910B A2 上末维 % 256 != 0 的样例精度失败：2100 例约 804 例 False，失败全集落在 rem!=0；对齐块正常，日常 256 对齐冒烟不暴露。
+- **改进措施**：检测 末维 % 256 != 0 的 ApplyAdamWQuant 精度用例与 CPU 标杆对拍；检查尾块 mRef/vRef 反量化值；修复 issue 给出把 A2 DeQuant 的 Duplicate 清零移到 Gather/Broadcast 之后、Mul 之前（未见 MR，未核实）
+- **来源**：https://gitcode.com/cann/ops-nn/issues/11905
+
+### TRN-0866 `deepspeed_torch_autocast_global_gradscaler_leak` DeepSpeed autocast 全局泄漏 GradScaler
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-04
+
+- **原因对象**：优化器 / deepspeed / torch_autocast 全局
+- **原因行为**：torch_autocast.py 把初始化状态与 dtype 存成进程级全局；一个引擎开启后，同进程后续 ZeRO 引擎无条件读取全局，误挂 GradScaler 或改写 comm_dtype。
+- **影响对象**：梯度；优化器状态；模型权重（静默错误）
+- **影响详情**：同进程先建 torch_autocast fp16 引擎，后续 fp32/bf16 引擎也被挂 GradScaler(65536)，backward 的 loss 被静默放大、梯度裁剪按缩放后范数；反向顺序则 comm_dtype 被动态改写。
+- **改进措施**：检测 同进程多引擎下检查每个引擎的 needs_scaler()/grad scale 与 get_param_comm_dtype；对比引擎创建顺序；修复 报告者 2026-12-03 称正在复现并准备 PR（未见 PR）
+- **来源**：https://github.com/deepspeedai/DeepSpeed/issues/9219
 
 ## 损失计算
 
@@ -7994,6 +8084,17 @@
 - **改进措施**：检测 混合精度（probs=fp32、grad_unpermuted_tokens=bf16）下比对 grad_probs.dtype 与 probs.dtype，并检查是否出现 nan；修复 待定（issue closed，修复 PR 未在正文给出，合入与发布状态未核实）；方向：grad_probs 的 dtype 按 probs 推导
 - **来源**：https://gitcode.com/Ascend/op-plugin/issues/193
 
+### TRN-0859 `megatron_expert_bias_counted_after_token_drop` MoE 专家 bias 在 token 丢弃后才计数致永不更新
+
+`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-04
+
+- **原因对象**：MoE路由 / megatron-lm / TopKRouter expert_bias
+- **原因行为**：TopKRouter 在 token 丢弃后才统计每专家 token 数；drop-and-pad 下每专家计数都等于 capacity，expert bias 更新恒为 0。
+- **影响对象**：模型权重；训练轨迹（静默错误）
+- **影响详情**：开 --moe-expert-capacity-factor 与 --moe-pad-expert-input-to-capacity 时 expert bias 更新恒 0、负载均衡失效；不 pad 时计数被截到 capacity，冷专家 bias 被错误压低。loss 正常、无报错。
+- **改进措施**：检测 打印 local_tokens_per_expert 与 get_updated_expert_bias 的更新量；drop-and-pad 下更新量不应全 0；修复 待定（issue open，未见修复 PR）
+- **来源**：https://github.com/NVIDIA/Megatron-LM/issues/9962
+
 ## 重计算/卸载
 
 ### TRN-0121 `zero2_lowp_master_offload_scratch_stale_poisons_next_step` ZeRO-2 offload 残留 NaN 致后续有限 step 被跳过
@@ -8300,7 +8401,7 @@
 - **影响对象**：训练样本流；训练信号；指标/日志（静默错误）
 - **影响详情**：多 EOS 模型（Phi-3.5、Gemma-3、Qwen3）以次级 EOS 结束时：终止后 token 留在 loss；正常终止被记为截断（clipped_ratio≈0.97）；开 mask_truncated_completions 时几乎全部样本被掩掉，RL 零学习信号且无报错。
 - **改进措施**：检测 待定；修复 待定
-- **来源**：https://github.com/huggingface/trl/pull/7039；https://github.com/huggingface/trl/issues/8566
+- **来源**：https://github.com/huggingface/trl/pull/7039；https://github.com/huggingface/trl/issues/8566；https://github.com/huggingface/trl/issues/8758
 - **关联**：var:TRN-0178
 
 ### TRN-0093 `minillm_advantage_mask_checks_wrong_tensor` MiniLLM 掩码查错张量，advantage 被 padding 污染
@@ -9433,6 +9534,18 @@
 - **改进措施**：检测 固定模型、纯 CPU 下对比 rollout processed_logprobs 与 trainer 全词表重算；开 top_p/top_k/min_p/repetition_penalty 时检查 rollout_correction/kl 是否脱离 0、token IS 权重是否系统性偏离 1。；修复 维护者 2026-11-30 回复：将拒绝 rollout_importance_sampling_mode/off_policy_sequence_mask_delta 与 top_k/top_p/min_p/repetition_penalty/structured_outputs 的组合（仅 metrics 时告警）并补文档；issue 仍 open，未发布
 - **来源**：https://github.com/modelscope/ms-swift/issues/10649
 - **关联**：var:TRN-0229
+
+### TRN-0857 `verl_async_weight_export_reads_preupdate` verl 异步权重导出读到优化器更新前的旧权重
+
+`故障` · `pending_audit` · `rl` · `documented` · `var` · 发现 2026-12-04
+
+- **原因对象**：RL训练回路 / verl / bucketed_weight_transfer
+- **原因行为**：async_send_weights 在 update_actor 的分布式优化器 step 尾声与 CPU offload/recall 未完成时就开始消费 export_weights 生成器，导出与优化器之间无 device 同步。
+- **影响对象**：模型权重；训练信号；训练轨迹（静默错误）
+- **影响详情**：verl 0.9.1 + Megatron PP2×EP8 + colocate_async + 参数/优化器全 offload：每轮 9841 个张量发给 rollout 的字节与上一轮逐位相同；训练 loss 降、reward 在冻结策略水平震荡，无报错。
+- **改进措施**：检测 每轮对 sender/receiver 每个张量做 sha256 清单比对；多轮间应有 ~99% 张量变化；修复 在 async_send_weights 入口加显式 torch.cuda.synchronize()（issue 内验证 500+ 轮无复发；未见 PR）
+- **来源**：https://github.com/verl-project/verl/issues/8976
+- **关联**：var:TRN-0230
 
 ## 观测/评测
 

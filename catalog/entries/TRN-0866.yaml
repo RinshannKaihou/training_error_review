@@ -4,13 +4,13 @@ slug: deepspeed_torch_autocast_global_gradscaler_leak
 aliases: []
 title: DeepSpeed autocast 全局泄漏 GradScaler
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 优化器
     stack: deepspeed
     component: torch_autocast 全局
-  behavior: torch_autocast.py 把初始化状态与 dtype 存成进程级全局；一个引擎开启后，同进程后续 ZeRO 引擎无条件读取全局，误挂 GradScaler 或改写 comm_dtype。
+  behavior: 进程级全局存状态；一个引擎以torch_autocast enabled、dtype=float16初始化后，后续同进程ZeRO-1/2/3引擎无条件实例化torch.amp.GradScaler(init_scale=65536.0)。
 effect:
   objects:
   - 梯度
@@ -41,3 +41,12 @@ original:
 migration:
   method: scan
   scanned: '2026-12-04'
+  audit:
+    round: daily-audit-2026-12-04
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel: []
+    rewritten:
+    - behavior

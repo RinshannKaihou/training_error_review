@@ -4,7 +4,7 @@ slug: openrlhf_lora_combiner_wrong_class_drops_adapter
 aliases: []
 title: OpenRLHF LoRA 合并按错误模型类导出丢适配器
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 权重/检查点
@@ -39,3 +39,10 @@ original:
 migration:
   method: scan
   scanned: '2026-12-04'
+  audit:
+    round: daily-audit-2026-12-04
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel: []

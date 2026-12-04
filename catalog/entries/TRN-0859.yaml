@@ -2,9 +2,9 @@ id: TRN-0859
 legacy_ids: []
 slug: megatron_expert_bias_counted_after_token_drop
 aliases: []
-title: MoE 专家 bias 在 token 丢弃后才计数致永不更新
+title: MoE 容量限制或填充下 expert bias 更新异常
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: MoE路由
@@ -13,6 +13,7 @@ cause:
   behavior: TopKRouter 在 token 丢弃后才统计每专家 token 数；drop-and-pad 下每专家计数都等于 capacity，expert bias 更新恒为 0。
 effect:
   objects:
+  - 数值结果
   - 模型权重
   - 训练轨迹
   detail: 开 --moe-expert-capacity-factor 与 --moe-pad-expert-input-to-capacity 时 expert bias 更新恒 0、负载均衡失效；不 pad 时计数被截到 capacity，冷专家 bias 被错误压低。loss 正常、无报错。
@@ -40,3 +41,21 @@ original:
 migration:
   method: scan
   scanned: '2026-12-04'
+  audit:
+    round: daily-audit-2026-12-04
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    corrected:
+      effect:
+        from: 模型权重
+        to: 数值结果
+    rewritten:
+    - title
+    uncertain:
+    - detail

@@ -4,7 +4,7 @@ slug: msswift_hybrid_mtp_missing_loss_mask_grad_pollution
 aliases: []
 title: HybridModel MTP 漏传 loss_mask 污染梯度
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 损失计算
@@ -13,11 +13,11 @@ cause:
   behavior: forward_step 不传 loss_mask；HybridModel 把 None 交给 process_mtp_loss 默认 ones_like，labels==-100 的掩码 token 也参与 MTP loss/反向。
 effect:
   objects:
+  - 训练信号
   - 梯度
   - 模型权重
-  - 训练轨迹
   detail: GLM-5.3-Flash LoRA SFT 631 步：mtp_1_loss 34 步内涨 303% 并停在 2.5×，grad_norm 早峰 2.94，主 loss 卡 0.72–0.74，Layer45(MTP) LoRA 权重增量最大（mean 2.35/max 4.00）。
-  visibility: 静默错误
+  visibility: 质量退化
 mitigation:
   detect: 单独检查 MTP loss 在 labels==-100 位置是否贡献 loss/梯度；对比 HybridModel 与 GPTModel 的 loss_mask 传递路径；监控 mtp_loss 与主 loss 比例。
   fix: PR https://github.com/modelscope/ms-swift/pull/10687 （merged 2026-12-04）：为 MTP 传递 loss_mask，并修正 per-token MTP loss 日志缩放
@@ -43,3 +43,20 @@ original:
 migration:
   method: scan
   scanned: '2026-12-05'
+  audit:
+    round: daily-audit-2026-12-05
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    corrected:
+      effect:
+        from: 梯度
+        to: 训练信号
+      visibility:
+        from: 静默错误
+        to: 质量退化

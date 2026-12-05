@@ -4,7 +4,7 @@ slug: ops_transformer_mhc_post_backward_uint32_gm_wrap
 aliases: []
 title: mhc_post_backward uint32 基址回绕错梯度
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -16,7 +16,7 @@ effect:
   - 梯度
   - 模型权重
   - 训练轨迹
-  detail: Ascend950 large 用例 7 例 5 例 FAIL：gradX 27.3%、gradHRes 50.0%、gradHOut 50.5%、gradHPost 50.0% 元素错；item≥2^23 的基址变成 j*512，读到下半区数据，无报错。
+  detail: Ascend950 large 用例 7 例 5 例 FAIL：输入元素总数≥2^32 时，gradX 约 27.3% 错，gradHRes/gradHOut/gradHPost 各约 50% 错；后半 item 读到下半区数据，无报错。
   visibility: 静默错误
 mitigation:
   detect: 构造 numel≥2^32 的 mhc_post_backward large 用例，与 64 位参考逐元素对拍 gradX/gradHRes；静态检查 uint32 操作数相乘后再赋 uint64 的代码。
@@ -36,6 +36,7 @@ evidence:
 relations:
 - kind: var
   target: TRN-0271
+pattern: PAT-TRN-0013
 original:
   mechanism: 'cann/ops-transformer issue #9326（2026-12-04，closed，由 !18537 修复）。mhc_post_backward 在 Ascend950（arch35/DAV_3510）上执行 large 档 aclnn 用例、输入元素总数≥2^32 时，kernel 内 GM 基址计算发生 uint32 中间结果回绕。op_kernel/arch35/mhc_post_backward_kernel.h 三处同型代码（L300 CopyInTile、L567 CopyOutGradX、L602 SetMMParaAndCompute）写 uint64_t gradOutBase = globalItemIdx * n_ * D_，但三个操作数 globalItemIdx/n_/D_ 都是 uint32_t，乘法从左到右在 32 位内完成并回绕后才赋值。以 n_×D_=4×128=512 为例：grad_output 元素总数 2^24×512=2^33>2^32，当 globalItemIdx≥2^32/512=2^23（后 50% item）时基址变成 j×512，上半区 item j 读写到下半区 item j 的数据；gradX 的写入基址同样回绕，item j 覆盖下半区 j，上半区从未写入，故 gradX 约 27.3% 错、gradHRes/gradHOut/gradHPost 各约 50% 错，hOut 用 globalItemIdx*D_（最大 2^31−512）未溢出。ATK large 用例 7 例 5 例 FAIL，报告者给出逐项数值对应。修复 !18537 把通用模板 tiling 数据 15 个 uint32 字段改 int64，并同步 kernel 侧 tiling 成员、6+1 处函数签名与循环变量；merge-batch 模板（totalItems≤49152）保持 uint32；此前 !17629 已修 #8121 的 9 处 cast。未按建议加 INT32_MAX tiling 守卫，以免拒绝修复后可正确运行的大 shape。'
   source: https://gitcode.com/cann/ops-transformer/issues/9326 （closed，2026-12-04，含 ATK large 用例与逐项根因）；修复 MR https://gitcode.com/cann/ops-transformer/merge_requests/18537
@@ -45,3 +46,19 @@ original:
 migration:
   method: scan
   scanned: '2026-12-05'
+  updates:
+  - date: '2026-12-05'
+    fields:
+    - pattern
+  audit:
+    round: daily-audit-2026-12-05
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
+    - detail

@@ -4,13 +4,13 @@ slug: triton_ascend_950pr_scalar_gate_auto_subblock
 aliases: []
 title: triton-ascend 950PR 标量门控 dv 误编译
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 编译器
     stack: triton-ascend
     component: 自动子块绑定 codegen
-  behavior: Triton-Ascend 3.2.2 在 Ascend950PR 上默认启用自动子块绑定，对 scalar-gated common-dv kernel 生成错误调度，输出 NaN/错值；关闭绑定即正确。
+  behavior: Ascend950PR 上 Triton-Ascend 3.2.2 默认自动子块绑定下，scalar-gated common-dv kernel 输出错误值或 NaN；关闭绑定即通过。
 effect:
   objects:
   - 数值结果
@@ -42,3 +42,12 @@ original:
 migration:
   method: scan
   scanned: '2026-12-05'
+  audit:
+    round: daily-audit-2026-12-05
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel: []
+    rewritten:
+    - behavior

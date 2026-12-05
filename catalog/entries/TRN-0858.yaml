@@ -4,7 +4,7 @@ slug: megatron_ddp_double_reduce_multi_optimizer_instances
 aliases: []
 title: Megatron 多优化器实例下梯度桶每步归约两次
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 并行切分
@@ -16,7 +16,7 @@ effect:
   - 梯度
   - 模型权重
   - 训练轨迹
-  detail: 多优化器实例 I≥2、PP 非首 stage（VPP 为所有 stage）每步梯度归约两次；默认缩放约 (I+1)/N 倍、calculate_per_token_loss 约 I+1 倍，stage 间尺度不一致，grad norm/clip 混用不同尺度。
+  detail: 多优化器实例I≥2、overlap_grad_reduce、PP/VPP+align_grad_reduce时，非交错调度除首stage外、VPP全stage梯度尺度错误；默认约(I+1)/N，calculate_per_token_loss约I+1倍，grad norm/clip混用不同尺度。
   visibility: 静默错误
 mitigation:
   detect: 对比多优化器实例开关前后的 grad norm；统计每步 bucket 的 reduce-scatter/all-reduce 次数
@@ -46,7 +46,7 @@ migration:
   method: scan
   scanned: '2026-12-04'
   audit:
-    round: daily-audit-2026-12-04
+    round: daily-audit-2026-12-05
     base:
     - glm-5.3-flash
     - deepseek-v4.1-flash
@@ -55,7 +55,5 @@ migration:
     - kimi-k3.1-pro
     - glm-5.3
     - qwen3.8-max
-    issue_unfixed:
+    rewritten:
     - detail
-    held:
-    - issue_unfixed

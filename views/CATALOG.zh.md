@@ -3,13 +3,13 @@
 > 本文件由 `python3 tools/catalog_tool.py build` 从 `catalog/entries/*.yaml` 生成，**不要手改**。
 > 字段说明见 `catalog/SCHEMA.md`，受控词表见 `catalog/vocab.yaml`。
 
-共 864 条；状态：active 827、merged 4、pending_audit 1、retired 32
+共 870 条；状态：active 827、merged 4、pending_audit 7、retired 32
 
 | 原因子系统 | 条数 |
 |---|---|
 | 硬件 | 9 |
-| 算子/内核 | 281 |
-| 编译器 | 48 |
+| 算子/内核 | 282 |
+| 编译器 | 50 |
 | 运行时/执行 | 21 |
 | 集合通信 | 15 |
 | 并行切分 | 43 |
@@ -21,13 +21,13 @@
 | 位置编码 | 10 |
 | 分词/模板 | 9 |
 | 模型定义 | 18 |
-| 权重/检查点 | 45 |
+| 权重/检查点 | 46 |
 | 数据管线 | 46 |
 | 优化器 | 50 |
-| 损失计算 | 34 |
+| 损失计算 | 35 |
 | MoE路由 | 31 |
 | 重计算/卸载 | 22 |
-| RL训练回路 | 106 |
+| RL训练回路 | 107 |
 | 观测/评测 | 23 |
 | 配置/参数 | 4 |
 | 构建/发布 | 1 |
@@ -1235,7 +1235,7 @@
 - **影响对象**：数值结果（静默错误）
 - **影响详情**：超长序列/超大稀疏块掩码下 block_sparse_attention 输出精度劣化，无报错；训练使用长序列稀疏注意力时前向/反向静默错。
 - **改进措施**：检测 大掩码 shape 与 golden 对拍；监控偏移量是否接近 2^32；修复 master !14632 已合入；9.2.0 同步修复 !15196 已 merged（2026-11-03）
-- **来源**：https://gitcode.com/cann/ops-transformer/issues/6766；https://gitcode.com/cann/ops-transformer/merge_requests/14632
+- **来源**：https://gitcode.com/cann/ops-transformer/issues/6766；https://gitcode.com/cann/ops-transformer/merge_requests/14632；https://gitcode.com/cann/ops-transformer/issues/9386
 - **关联**：cross:INF-2197
 
 ### TRN-0459 `acos_grad_tiling_dtype_check_and_wraparound` acos_grad tiling 混 dtype 错读与块参数回绕
@@ -2056,8 +2056,8 @@
 - **原因行为**：FP16 路径先用 half 计算 linear*dy 再转 float，中间乘积超 FP16 最大值 65504 即溢出为 ±inf，后续升精度无法恢复；而激活导数小于 1 时最终梯度本可能仍在 FP16 范围内。
 - **影响对象**：梯度（数值异常）
 - **影响详情**：linear=300、dy=300、gate=-1、approximate=1 时中间乘积 90000 超 65504，golden 返 -inf（正确约 -7468 有限）；注册 144 项中 32 项 FP16 溢出用例失败，修复后全过。
-- **改进措施**：检测 FP16 大激活（linear、dy 数百量级）+ gelu 导数 <1 的边界用例对拍 float64 autograd；kernel UT 检查非有限 FP16 输出。；修复 修复 MR https://gitcode.com/cann/ops-nn/merge_requests/13576（open）：复用已有 FP32 临时缓冲、乘法前分别转换两个输入；不增 UB、不改公开接口。设备端编译/UT/精度以 CI 为准，未发布。
-- **来源**：https://gitcode.com/cann/ops-nn/issues/8078；https://gitcode.com/cann/ops-nn/merge_requests/13576
+- **改进措施**：检测 FP16 大激活（linear、dy 数百量级）+ gelu 导数 <1 的边界用例对拍 float64 autograd；kernel UT 检查非有限 FP16 输出。；修复 修复 MR https://gitcode.com/cann/ops-nn/merge_requests/18659 （merged 2026-12-04）：四处 FP16 实现在乘法前把两个操作数转 FP32；golden 同步升精度。验证 112/144→144/144，BF16/FP32 96 项逐位不变；设备侧 UT 未本地执行。
+- **来源**：https://gitcode.com/cann/ops-nn/issues/8078；https://gitcode.com/cann/ops-nn/merge_requests/13576；https://gitcode.com/cann/ops-nn/issues/9042；https://gitcode.com/cann/ops-nn/merge_requests/18659
 - **关联**：var:TRN-0392
 
 ### TRN-0622 `opsnn_indexadd_v2_empty_index_unwritten` IndexAddV2 空 index 返回成功但输出未写
@@ -3344,8 +3344,20 @@
 - **原因行为**：EP≥16 的 combine 预乘分支把 hidden_nvsh 与 route_weights_nvs 相乘后再求和；反向传入的 route_weights_nvs 是梯度 gather 副车，kernel 契约应为纯 K-sum。
 - **影响对象**：梯度；模型权重；训练轨迹（静默错误）
 - **影响详情**：EP≥16（16P/32P）反向 combine 时 g_x 被写成 Σ g_h·g_w 而非 Σ g_h；g≡1 时输出从 K 变成权重行和，量级级错值，污染该 MoE 层以下所有权重梯度。
-- **改进措施**：检测 反向输入 g≡1 时检查 combine 输出是否等于 K（纯 K-sum）；跨 R=15/16 边界对拍同一调用；修复 建议删除公开 combine 与 _combine_cached 两处 EP≥16 预乘分支（issue 内建议，未见 PR）
-- **来源**：https://gitcode.com/cann/ops-transformer/issues/9290
+- **改进措施**：检测 反向输入 g≡1 时检查 combine 输出是否等于 K（纯 K-sum）；跨 R=15/16 边界对拍同一调用；修复 修复 MR https://gitcode.com/cann/ops-transformer/merge_requests/18272 （merged 2026-12-04）：删除 rank_size>=16 的预乘分支，combine 与 _combine_cached 改为纯 K-sum + 路由权重 gather 副车；16P 前向旧约定由调用方自乘。已验证 16P RDV 与 8P 路径。
+- **来源**：https://gitcode.com/cann/ops-transformer/issues/9290；https://gitcode.com/cann/ops-transformer/merge_requests/18272
+
+### TRN-0872 `ops_transformer_mhc_post_backward_uint32_gm_wrap` mhc_post_backward uint32 基址回绕错梯度
+
+`故障` · `pending_audit` · `shared` · `documented` · `var` · 发现 2026-12-05
+
+- **原因对象**：算子/内核 / cann / mhc_post_backward arch35
+- **原因行为**：三处 globalItemIdx*n_*D_ 的操作数均为 uint32，乘法先在 32 位内回绕再赋给 uint64；元素总数≥2^32 时后半 item 读写错位。
+- **影响对象**：梯度；模型权重；训练轨迹（静默错误）
+- **影响详情**：Ascend950 large 用例 7 例 5 例 FAIL：gradX 27.3%、gradHRes 50.0%、gradHOut 50.5%、gradHPost 50.0% 元素错；item≥2^23 的基址变成 j*512，读到下半区数据，无报错。
+- **改进措施**：检测 构造 numel≥2^32 的 mhc_post_backward large 用例，与 64 位参考逐元素对拍 gradX/gradHRes；静态检查 uint32 操作数相乘后再赋 uint64 的代码。；修复 MR https://gitcode.com/cann/ops-transformer/merge_requests/18537 （merged 2026-12-04）：通用模板 tiling 数据 15 个字段与 kernel 索引统一 int64；此前 !17629 已修 9 处 cast。9.3.0 分支同步未核实。
+- **来源**：https://gitcode.com/cann/ops-transformer/issues/9326；https://gitcode.com/cann/ops-transformer/merge_requests/18537
+- **关联**：var:TRN-0271
 
 ## 编译器
 
@@ -3901,6 +3913,29 @@
 - **改进措施**：检测 大均值小方差（如 1e4±2）输入下 var/var_mean/layer_norm 与 fp64 对拍；检查生成码是否走 _acc_sum_sq 而非 _acc_m2；修复 issue 内给出两遍算法补丁并默认 TORCHINDUCTOR_WELFORD_TWO_PASS=1（未见独立 MR，未核实）
 - **来源**：https://gitcode.com/Ascend/pytorch/issues/6627
 - **关联**：var:TRN-0454
+
+### TRN-0870 `triton_ascend_950pr_scalar_gate_auto_subblock` triton-ascend 950PR 标量门控 dv 误编译
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-05
+
+- **原因对象**：编译器 / triton-ascend / 自动子块绑定 codegen
+- **原因行为**：Triton-Ascend 3.2.2 在 Ascend950PR 上默认启用自动子块绑定，对 scalar-gated common-dv kernel 生成错误调度，输出 NaN/错值；关闭绑定即正确。
+- **影响对象**：数值结果；梯度（数值异常）
+- **影响详情**：950PR/3.2.2 默认绑定下输出非有限（NaN），K=32/48/96 相对 RMS 0.223/0.133/0.089；同 kernel 关绑定 3.76e-6，time-gate 与无门控正常；3.2.2.post2 全部通过。
+- **改进措施**：检测 同一 scalar-gated kernel 在默认 binding 与 enable_auto_bind_sub_block=False 下对拍 CPU 参考；输出以 NaN 初始化后检查是否仍非有限。；修复 升级到 Triton-Ascend 3.2.2.post2（已验证通过，非首个修复版本的结论）；规避：enable_auto_bind_sub_block=False（限 950PR + scalar gate）。
+- **来源**：https://github.com/triton-lang/triton-ascend/issues/3692
+- **关联**：cross:INF-2712
+
+### TRN-0871 `a5_dvm_gelu_sum_decomposition_loss_divergence` A5 DVM GELU/归约分解致多步 loss 偏离
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-05
+
+- **原因对象**：编译器 / torch_npu / A5 DVM GELU 与 sum 分解
+- **原因行为**：A5 FP32 下 DVM 的 GELU erf 近似与归约顺序和 eager 不同，且把含 sum 的融合组交给 DVM emitter，误差在多步 SGD 中放大。
+- **影响对象**：训练信号；梯度；训练轨迹（静默错误）
+- **影响详情**：M2M100 第 50 步 loss 绝对偏差 0.550（14.87%）；ViT DINOv2 第 24 步偏差 0.495（63.94%）、第 50 步 0.0041（0.41%）；修复后 50 步输出/loss/梯度/参数与 eager 差异 0。
+- **改进措施**：检测 同一 A5 FP32 模型 eager 与 torch.compile(DVM) 跑 50 步，逐步对拍 loss、梯度与更新后参数；对含 sum 的融合组做 DVM/ATen fallback A/B。；修复 MR https://gitcode.com/Ascend/pytorch/merge_requests/50922 （open，2026-12-03）：GELU 正反向对齐 A5 ACLNN 分段多项式与计算顺序，M2M100/DINOv2 的 sum decomposition 排除并复用 FX fallback；未合入未发布。
+- **来源**：https://gitcode.com/Ascend/pytorch/merge_requests/50922；https://gitcode.com/Ascend/pytorch/issues/6351
 
 ## 运行时/执行
 
@@ -5332,8 +5367,8 @@
 - **原因行为**：A2 的 DeQuant 在 Cast/Gather 读 uint8 索引前先把 state 按浮点清零；末维不能被 blockSize 整除时尾块索引被抹掉，反量化为 0。
 - **影响对象**：数值结果；优化器状态；模型权重（静默错误）
 - **影响详情**：Ascend 910B A2 上末维 % 256 != 0 的样例精度失败：2100 例约 804 例 False，失败全集落在 rem!=0；对齐块正常，日常 256 对齐冒烟不暴露。
-- **改进措施**：检测 末维 % 256 != 0 的 ApplyAdamWQuant 精度用例与 CPU 标杆对拍；检查尾块 mRef/vRef 反量化值；修复 issue 给出把 A2 DeQuant 的 Duplicate 清零移到 Gather/Broadcast 之后、Mul 之前（未见 MR，未核实）
-- **来源**：https://gitcode.com/cann/ops-nn/issues/11905
+- **改进措施**：检测 末维 % 256 != 0 的 ApplyAdamWQuant 精度用例与 CPU 标杆对拍；检查尾块 mRef/vRef 反量化值；修复 修复 MR https://gitcode.com/cann/ops-nn/merge_requests/18626 （merged 2026-12-04，9.3.0 回合）：A2 DeQuant 的 Duplicate 清零移到 Gather/Broadcast 之后、Mul 之前，与 arch35 对齐；修后 Accu 全量 2100 例 Pass。
+- **来源**：https://gitcode.com/cann/ops-nn/issues/11905；https://gitcode.com/cann/ops-nn/merge_requests/18626
 
 ## 位置编码
 
@@ -6229,7 +6264,7 @@
 - **影响对象**：可用性/进度；指标/日志（报错）
 - **影响详情**：0.20.1 上 tracker 为空时每次重启直接退出、11/12 次退出码 0，调度器当成功；main 上空 latest_train_state.pt 每次重启失败，--save-retain-interval 下后续保存报 ValueError。
 - **改进措施**：检测 保存后检查 tracker 与 latest_train_state.pt 的非空/可解析性；把作业退出码 0 但 step 未前进纳入健康检查；修复 draft PR #9717（open，2026-11-23）：temp+fsync+os.replace 原子写 tracker，read_metadata 不可读时 exit 1，--save-retain-interval 解析失败显式报错
-- **来源**：https://github.com/NVIDIA/Megatron-LM/issues/9713；https://github.com/NVIDIA/Megatron-LM/pull/9717
+- **来源**：https://github.com/NVIDIA/Megatron-LM/issues/9713；https://github.com/NVIDIA/Megatron-LM/pull/9717；https://github.com/NVIDIA/Megatron-LM/issues/10127；https://github.com/NVIDIA/Megatron-LM/pull/10128
 - **关联**：var:TRN-0748
 
 ### TRN-0841 `openrlhf_zero2_resume_ema_fp32_reset` OpenRLHF ZeRO-2 resume 重置 EMA 与 FP32 均值
@@ -6264,6 +6299,17 @@
 - **影响详情**：Qwen3.5-0.8B 的 12 个 LoRA-B 均非零，合并后 12 个目标投影与基座逐位相同；架构变为 Qwen3_5ForCausalLM、153 个视觉张量清零，输出仍是“成功”。
 - **改进措施**：检测 合并后逐张量与基座比对，检查 adapter key 前缀与模型类；核对输出 config 的 architectures 与视觉张量数量；修复 待定（issue 评论指出 apply_lora 应按 is_vlm_model 分支选择 AutoModelForConditionalGeneration/AutoProcessor；未见 PR）
 - **来源**：https://github.com/OpenRLHF/OpenRLHF/issues/1465
+
+### TRN-0867 `megatron_dist_ckpt_int16_remainder_as_main_weight` 分布式优化器 ckpt 存 int16 余数冒充主权重
+
+`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-05
+
+- **原因对象**：权重/检查点 / megatron-lm / DistributedOptimizer 参数保存
+- **原因行为**：get_parameter_state_dp_zero 把 TE FusedAdam 的 int16 余数当 param 收进 fp32 缓冲；fully_reshardable 等 ckpt 因此不含 fp32 主权重。
+- **影响对象**：优化器状态；模型权重；训练轨迹（静默错误）
+- **影响详情**：无余数模式加载把 int16 整数当 fp32 主权重且无报错，下一步写进模型权重；带余数模式 assert dtype；dp_reshardable 跨设置加载时 DCP 按加载侧 dtype 静默截断。
+- **改进措施**：检测 保存后检查 ckpt 中 param 状态是否为 fp32 主权重并与运行时 master weight 对拍；跨 store_param_remainders 设置加载后比对首步参数与 loss。；修复 PR https://github.com/NVIDIA/Megatron-LM/pull/10126 （open，2026-12-04，已 rebase；未合入未发布）
+- **来源**：https://github.com/NVIDIA/Megatron-LM/issues/10125；https://github.com/NVIDIA/Megatron-LM/pull/10126
 
 ## 数据管线
 
@@ -6784,7 +6830,7 @@
 - **影响对象**：训练样本流；训练信号（静默错误）
 - **影响详情**：在 Qwen3.5 模板启用 apply_chat_template 的非截断场景，chosen/rejected 仅推理内容不同，预处理后 chosen_ids 与 rejected_ids 相同，响应差异被字符长度切分覆盖，偏好对静默退化成相同输入；训练不报错、loss 照常下降。
 - **改进措施**：检测 比较 RewardDataset 产出的 chosen_ids 与 rejected_ids 是否完全相同；渲染完整对话保留 6*7/6+7 作对照；修复 待定（issue 评论指出 sft_dataset.py 的 [len(prompt):] 切片有同样假设；未见 PR）
-- **来源**：https://github.com/OpenRLHF/OpenRLHF/issues/1464
+- **来源**：https://github.com/OpenRLHF/OpenRLHF/issues/1464；https://github.com/OpenRLHF/OpenRLHF/issues/1472
 - **关联**：var:TRN-0181
 
 ## 优化器
@@ -7140,7 +7186,7 @@
 - **影响对象**：梯度；优化器状态（静默错误）
 - **影响详情**：FP16 MoE 链式优化器训练中，一侧溢出后 dense/expert 的 loss scale 静默分叉，后续步部分参数按错误 scale 反缩放（实测 64 步后 32768 vs 1048576，expert 梯度被多除 32 倍）；无报错。
 - **改进措施**：检测 监控各 scaler 的 scale 值是否始终相等；对 unscale 后梯度与 backward scale 对账。；修复 修复 PR https://github.com/NVIDIA/Megatron-LM/pull/8249 （open，未合入未发布）：推迟 scaler 更新至全部优化器完成梯度检查后按合并 overflow 结果统一更新；嵌套链同理；ckpt 格式不变。含 64 步 EP2 FP16 复现与 AdamW 参考对照（两卡 RTX 5090）。
-- **来源**：https://github.com/NVIDIA/Megatron-LM/pull/8249
+- **来源**：https://github.com/NVIDIA/Megatron-LM/pull/8249；https://github.com/NVIDIA/Megatron-LM/issues/10097
 
 ### TRN-0349 `msllm_fsdp2_epochs_lr_total_steps_default` 只填 num_train_epochs 时 LR 调度按 100000 步算
 
@@ -7742,6 +7788,17 @@
 - **影响详情**：tiny Qwen2 高 lr 后 eval_loss 1.50169=无偏移 BCE（带偏移 1.49954，论文式 0.80942）；两 reward 同加 1 时 loss 1.5017→1.7836
 - **改进措施**：检测 待定；修复 待定（issue 建议恢复 #3906 删除的 RunningMoments delta，未见修复 PR）
 - **来源**：https://github.com/huggingface/trl/issues/8720
+
+### TRN-0868 `msswift_hybrid_mtp_missing_loss_mask_grad_pollution` HybridModel MTP 漏传 loss_mask 污染梯度
+
+`故障` · `pending_audit` · `sft` · `documented` · `NEW` · 发现 2026-12-05
+
+- **原因对象**：损失计算 / ms-swift / Megatron SFT MTP 掩码
+- **原因行为**：forward_step 不传 loss_mask；HybridModel 把 None 交给 process_mtp_loss 默认 ones_like，labels==-100 的掩码 token 也参与 MTP loss/反向。
+- **影响对象**：梯度；模型权重；训练轨迹（静默错误）
+- **影响详情**：GLM-5.3-Flash LoRA SFT 631 步：mtp_1_loss 34 步内涨 303% 并停在 2.5×，grad_norm 早峰 2.94，主 loss 卡 0.72–0.74，Layer45(MTP) LoRA 权重增量最大（mean 2.35/max 4.00）。
+- **改进措施**：检测 单独检查 MTP loss 在 labels==-100 位置是否贡献 loss/梯度；对比 HybridModel 与 GPTModel 的 loss_mask 传递路径；监控 mtp_loss 与主 loss 比例。；修复 PR https://github.com/modelscope/ms-swift/pull/10687 （merged 2026-12-04）：为 MTP 传递 loss_mask，并修正 per-token MTP loss 日志缩放
+- **来源**：https://github.com/modelscope/ms-swift/issues/10686；https://github.com/modelscope/ms-swift/pull/10687
 
 ## MoE路由
 
@@ -9546,6 +9603,17 @@
 - **改进措施**：检测 每轮对 sender/receiver 每个张量做 sha256 清单比对；多轮间应有 ~99% 张量变化；修复 在 async_send_weights 入口加显式 torch.cuda.synchronize()（issue 内验证 500+ 轮无复发；未见 PR）
 - **来源**：https://github.com/verl-project/verl/issues/8976
 - **关联**：var:TRN-0230
+
+### TRN-0869 `verl_kl_in_reward_non_k1_wrong_policy_gradient` verl KL 奖励惩罚非 k1 估计器梯度方向错
+
+`故障` · `pending_audit` · `rl` · `documented` · `NEW` · 发现 2026-12-05
+
+- **原因对象**：RL训练回路 / verl / apply_kl_penalty 奖励惩罚
+- **原因行为**：use_kl_in_reward 把 abs/mse/low_var_kl 的 KL 估计值当 token 奖励惩罚，但只有 k1 的期望 REINFORCE 梯度等于 -∇KL；其余估计器梯度方向系统性偏离且无校验。
+- **影响对象**：训练信号；梯度；模型权重（静默错误）
+- **影响详情**：200 组随机策略对：low_var_kl(k3) median cos 0.388、min -0.867，56/200 精确更新反而增大 KL；近参考 eps=0.1 时 cos 0.051、范数比 0.211；abs/mse 也有 6–8/200 反向。
+- **改进措施**：检测 用单 token、小词表精确枚举 Σπ(y)r(y)∇logπ(y) 与 -∇KL 的余弦；近参考策略检查 KL 是否被拉回；监控 use_kl_in_reward 下的实际 KL 漂移。；修复 PR https://github.com/verl-project/verl/pull/9034 （open，2026-12-04，BREAKING：in-reward KL 只接受 k1；未合入未发布）
+- **来源**：https://github.com/verl-project/verl/issues/9032；https://github.com/verl-project/verl/pull/9034
 
 ## 观测/评测
 

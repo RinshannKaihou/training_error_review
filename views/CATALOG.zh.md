@@ -3,13 +3,13 @@
 > 本文件由 `python3 tools/catalog_tool.py build` 从 `catalog/entries/*.yaml` 生成，**不要手改**。
 > 字段说明见 `catalog/SCHEMA.md`，受控词表见 `catalog/vocab.yaml`。
 
-共 870 条；状态：active 834、merged 4、retired 32
+共 874 条；状态：active 834、merged 4、pending_audit 4、retired 32
 
 | 原因子系统 | 条数 |
 |---|---|
 | 硬件 | 9 |
-| 算子/内核 | 282 |
-| 编译器 | 50 |
+| 算子/内核 | 284 |
+| 编译器 | 51 |
 | 运行时/执行 | 21 |
 | 集合通信 | 15 |
 | 并行切分 | 43 |
@@ -27,7 +27,7 @@
 | 损失计算 | 35 |
 | MoE路由 | 31 |
 | 重计算/卸载 | 22 |
-| RL训练回路 | 107 |
+| RL训练回路 | 108 |
 | 观测/评测 | 23 |
 | 配置/参数 | 4 |
 | 构建/发布 | 1 |
@@ -429,7 +429,7 @@
 - **影响对象**：数值结果（静默错误）
 - **影响详情**：F.gelu(none) 与 F.gelu(tanh) 在 NPU 逐位相同；4096 点 fp32 统计 |NPU(none)−CPU_erf|max=4.735e-4（vs CPU_tanh 仅 2.9e-7 噪声级）；fp16/bf16 同样按 tanh 式计算；无任何告警
 - **改进措施**：检测 对比 F.gelu(x, approximate='none') 与 F.gelu(x, approximate='tanh') 是否逐位相同（相同即中招）；x=2.0 处 erf 期望 1.9544998；修复 用户侧 workaround 已核实：torch_npu.npu_gelu(x, approximate='none') 走正确 erf 路径（vs CPU erf 4.8e-7）；根治=ATen gelu 分发按 approximate 路由到 aclnnGeluV2 TPL_NONE（未实施，闭源二进制分发无法直接落 PR）
-- **来源**：https://gitcode.com/cann/ops-nn/issues/6841；https://gitcode.com/cann/ops-nn/issues/8962
+- **来源**：https://gitcode.com/cann/ops-nn/issues/6841；https://gitcode.com/cann/ops-nn/issues/8962；https://gitcode.com/Ascend/pytorch/issues/6158
 - **关联**：cross:INF-1439
 
 ### TRN-0314 `op_plugin_conv_family_hf32_silent_precision_loss` op-plugin fp32 conv 全族静默 HF32 降精度且污染梯度
@@ -3359,6 +3359,29 @@
 - **来源**：https://gitcode.com/cann/ops-transformer/issues/9326；https://gitcode.com/cann/ops-transformer/merge_requests/18537
 - **关联**：var:TRN-0271
 
+### TRN-0874 `gbsa_union_tnd_epilogue_srcstride_units` BSA UNION TND epilogue 源步长单位错致 O 错位
+
+`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-06
+
+- **原因对象**：算子/内核 / cann / BSA CopyOToGm
+- **原因行为**：epilogue CopyOToGm 多行批量搬运把 srcGap 按字节计算，而 DataCopyPad 的 srcStride 以 32 字节数据块为单位；headDim 非 16 对齐时 DMA 跨行寻址错位。
+- **影响对象**：数值结果（静默错误）
+- **影响详情**：UNION 模式、blockShapeX=8、Q 布局 TND、KV head=1 且 headDim 为 80/96/112 等非 16 倍数时，除每块首行外 attention 输出整行错位；其他布局或非 UNION 路径不触发，无报错。
+- **改进措施**：检测 固定 commit 对比 aclnnGenericBlockSparseAttention 与参考实现的 attentionOut，覆盖 headDim 非 16 对齐的 UNION TND 形状。；修复 issue 正文给出修复：srcGap 改为 (embedRound - embed)/(32U/sizeof(ElementOutput))；同目录低精度特化存在同型旧公式（当前 REDtype 恒为 float，暂不可达）。issue 于 2026-12-05 closed，合入版本与 PR 号未核实。
+- **来源**：https://gitcode.com/cann/ops-transformer/issues/9399
+- **关联**：cross:INF-2720
+
+### TRN-0875 `cann_moe_distribute_wild_oob_write` MoeDistribute Dispatch/Combine 野指针写越界
+
+`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-06
+
+- **原因对象**：算子/内核 / cann / MoeDistribute kernel
+- **原因行为**：aclnnMoeDistributeDispatch 与 Combine V2/V3 在 2 rank、EP=1 的被接受参数下，kernel 向所有入参缓冲区之外 ≥362KB/441KB 的 GM 地址批量写，基址或偏移计算错误。
+- **影响对象**：数值结果；可用性/进度（静默错误）
+- **影响详情**：MoE EP dispatch/combine 每次调用越界写 14336B×18（dispatch）与 15360B×6（combine），落点在入参末端之外 362~626KB；无 sanitizer 时静默破坏相邻分配，可表现为无关算子结果漂移或后续崩溃。
+- **改进措施**：检测 用 mssanitizer memcheck 跑 2 rank 的 dispatch/combine 两段式调用；或在所有入参后加 guard 区并检查被改写。；修复 待定（#9409、#9410 均 open，2026-12-05；未见修复 PR）
+- **来源**：https://gitcode.com/cann/ops-transformer/issues/9409；https://gitcode.com/cann/ops-transformer/issues/9410
+
 ## 编译器
 
 ### TRN-0016 `triton_autotune_rank_divergent_tiling` Triton autotune 使各 rank 归约 tiling 分叉
@@ -3703,7 +3726,7 @@
 - **影响对象**：数值结果（静默错误）
 - **影响详情**：torch.compile 下普通大尺寸 sum 实测 1048576.0 得 3625399.0（偏差 3.5 倍）、外轴 sum 4/4 元素错；无报错，仅数值对账可见。
 - **改进措施**：检测 编译结果与 eager 对账（sum/softmax 后求和定点检查）；watch 分核 rsplit 候选的尾块 mask 保留。；修复 修复 PR https://gitcode.com/Ascend/pytorch/merge_requests/49242（open 2026-11-07）：load 生成前识别分核候选保留 reduction mask、partial-body 改写限定单未映射归约轴；修复后 G02 20 方法/24 参数化实例 + 28 项专项回归全 PASS（910B3 实测）。未发布。
-- **来源**：https://gitcode.com/Ascend/pytorch/issues/5938；https://gitcode.com/Ascend/pytorch/merge_requests/49242；https://gitcode.com/Ascend/pytorch/issues/6570
+- **来源**：https://gitcode.com/Ascend/pytorch/issues/5938；https://gitcode.com/Ascend/pytorch/merge_requests/49242；https://gitcode.com/Ascend/pytorch/issues/6570；https://gitcode.com/Ascend/pytorch/issues/6337
 - **关联**：var:TRN-0280；cross:INF-2450
 
 ### TRN-0654 `pad_lane_divf_nan_grad` pad-lane 格缺除法族传播反向梯度 NaN
@@ -3832,7 +3855,7 @@
 - **影响对象**：数值结果（静默错误）
 - **影响详情**：910B4/CANN 9.2.0/torch_npu 2.16.0/triton-ascend 3.6.0 上用 torch.compile 跑训练代码触发：abs 输入 8589934599 编译输出 7；eager 模式全部正确，仅编译后错且不报错，需逐样本对拍才能发现。
 - **改进措施**：检测 待定；修复 待定（合并单跟踪 4 机制，未见独立修复 PR）
-- **来源**：https://github.com/triton-lang/triton-ascend/issues/3076
+- **来源**：https://github.com/triton-lang/triton-ascend/issues/3076；https://gitcode.com/Ascend/pytorch/issues/6367；https://gitcode.com/Ascend/pytorch/merge_requests/50182
 - **关联**：cross:INF-2489
 
 ### TRN-0753 `ascend_pytorch_dvm_batchnorm_backward_mismatch` DVM 编译 BatchNorm 训练反向梯度与 eager 不一致
@@ -3899,7 +3922,7 @@
 - **影响对象**：数值结果；隐状态（静默错误）
 - **影响详情**：exp(-88)=0（应 6.05e-39）、exp2(-126)=0（应 1.175e-38 最小正规数）、1e-30/1e10=0（应 1e-40）、sqrt(±最小次正规)=[0,nan]；正常范围输入正确。
 - **改进措施**：检测 对 tl.div/exp/exp2/libdevice 数学函数用小值（次正规与最小正规边界）做逐函数对拍；检查结果是否为 0 或 NaN；修复 待定（#3322/#3323/#3349/#3356 等 issue open，2026-11-20~22；未见合并修复）
-- **来源**：https://github.com/triton-lang/triton-ascend/issues/3322；https://github.com/triton-lang/triton-ascend/issues/3323；https://github.com/triton-lang/triton-ascend/issues/3349；https://github.com/triton-lang/triton-ascend/issues/3356
+- **来源**：https://github.com/triton-lang/triton-ascend/issues/3322；https://github.com/triton-lang/triton-ascend/issues/3323；https://github.com/triton-lang/triton-ascend/issues/3349；https://github.com/triton-lang/triton-ascend/issues/3356；https://github.com/triton-lang/triton-ascend/issues/3598
 - **关联**：cross:INF-2611
 
 ### TRN-0863 `npu_inductor_welford_raw_moment_cancellation` NPU Inductor Welford 原始矩相消致方差/NaN 错
@@ -3936,6 +3959,18 @@
 - **影响详情**：M2M100 第 50 步 loss 绝对偏差 0.550（14.87%）；ViT DINOv2 第 24 步偏差 0.495（63.94%）、第 50 步 0.0041（0.41%）；修复后 50 步输出/loss/梯度/参数与 eager 差异 0。
 - **改进措施**：检测 同一 A5 FP32 模型 eager 与 torch.compile(DVM) 跑 50 步，逐步对拍 loss、梯度与更新后参数；对含 sum 的融合组做 DVM/ATen fallback A/B。；修复 MR https://gitcode.com/Ascend/pytorch/merge_requests/50922 （open，2026-12-03）：GELU 正反向对齐 A5 ACLNN 分段多项式与计算顺序，M2M100/DINOv2 的 sum decomposition 排除并复用 FX fallback；未合入未发布。
 - **来源**：https://gitcode.com/Ascend/pytorch/merge_requests/50922；https://gitcode.com/Ascend/pytorch/issues/6351
+
+### TRN-0876 `te_select_lane_extract_slice_stride_gt2` TE select-lane 切片 stride>2 静默错值
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-06
+
+- **原因对象**：编译器 / triton-ascend / TE extract_slice lowering
+- **原因行为**：triton-ascend 3.2.x 把 extract_slice 的 strides>2 当成 1，返回连续 lane；torch_npu 将 x[:, ::k] 改写后 k=4/8 取错元素。
+- **影响对象**：数值结果（静默错误）
+- **影响详情**：torch.compile(npu_backend=triton_experimental) 下 x[:, ::4]/x[:, ::8] 的切片结果静默错误（k=2 正确）：27 个用例中 18 个 BAD、diff 21~441，同一源码不同编译结果还可不一致。
+- **改进措施**：检测 对含跨步切片（x[:, ::k]，k=4/8）的 torch.compile 图与 eager 逐元素对拍，并固定 TORCHINDUCTOR_CACHE_DIR 复跑检查编译结果一致性。；修复 torch_npu 侧按后端能力门控：triton-ascend 3.2.x 只放行 k=2，k=4/8 退回普通 stride-k gather（正确但慢）；3.6.0 上同一份生成源码已正确。issue open，未核实修复补丁号。
+- **来源**：https://gitcode.com/Ascend/pytorch/issues/6659
+- **关联**：cross:INF-2724
 
 ## 运行时/执行
 
@@ -9614,6 +9649,17 @@
 - **影响详情**：200 个随机 (π,π_ref)：low_var_kl 0.388/-0.867，56/200 使 KL 上升；abs 6/200、mse 8/200 使 KL 上升；k3+ 同 low_var_kl；近参考 eps=0.1 时 low_var_kl 0.051/0.211。
 - **改进措施**：检测 用单 token、小词表精确枚举 Σπ(y)r(y)∇logπ(y) 与 -∇KL 的余弦；近参考策略检查 KL 是否被拉回；监控 use_kl_in_reward 下的实际 KL 漂移。；修复 PR https://github.com/verl-project/verl/pull/9034 （open，2026-12-04，BREAKING：in-reward KL 只接受 k1；未合入未发布）
 - **来源**：https://github.com/verl-project/verl/issues/9032；https://github.com/verl-project/verl/pull/9034
+
+### TRN-0873 `msswift_grpo_real_loss_invalid_group_denominator` ms-swift GRPO REAL loss 分母计无效组
+
+`故障` · `pending_audit` · `rl` · `documented` · `NEW` · 发现 2026-12-06
+
+- **原因对象**：RL训练回路 / ms-swift / grpo_trainer real loss
+- **原因行为**：loss_type='real' 先用 valid_mask 过滤掉全对/全错组，分母却仍用 group_rewards.size(0) 的总组数，无效组不贡献分子但继续占分母。
+- **影响对象**：训练信号；梯度（静默错误）
+- **影响详情**：混合 batch 中有效组比例变化时，loss 与梯度被静默乘 n_valid/n_total（2 有效/4 组实测 0.5 倍），等效学习率随 batch 组成漂移；无报错、无 NaN。
+- **改进措施**：检测 构造含全对/全错组的 batch，比较 loss_type='real' 的 loss 与 valid_mask.sum() 归一化的参考值；监控有效组比例与 loss 量级的联动。；修复 待定（issue open 2026-12-05；建议分母改为 valid_mask.sum().clamp(min=1)，作者指出竞争 refactor PR #10683 仍用总组数）
+- **来源**：https://github.com/modelscope/ms-swift/issues/10688
 
 ## 观测/评测
 

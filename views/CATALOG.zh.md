@@ -3,7 +3,7 @@
 > 本文件由 `python3 tools/catalog_tool.py build` 从 `catalog/entries/*.yaml` 生成，**不要手改**。
 > 字段说明见 `catalog/SCHEMA.md`，受控词表见 `catalog/vocab.yaml`。
 
-共 874 条；状态：active 834、merged 4、pending_audit 4、retired 32
+共 874 条；状态：active 838、merged 4、retired 32
 
 | 原因子系统 | 条数 |
 |---|---|
@@ -24,10 +24,10 @@
 | 权重/检查点 | 46 |
 | 数据管线 | 46 |
 | 优化器 | 50 |
-| 损失计算 | 35 |
+| 损失计算 | 36 |
 | MoE路由 | 31 |
 | 重计算/卸载 | 22 |
-| RL训练回路 | 108 |
+| RL训练回路 | 107 |
 | 观测/评测 | 23 |
 | 配置/参数 | 4 |
 | 构建/发布 | 1 |
@@ -3361,7 +3361,7 @@
 
 ### TRN-0874 `gbsa_union_tnd_epilogue_srcstride_units` BSA UNION TND epilogue 源步长单位错致 O 错位
 
-`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-06
+`故障` · `active` · `pretrain` · `documented` · `NEW` · 发现 2026-12-06
 
 - **原因对象**：算子/内核 / cann / BSA CopyOToGm
 - **原因行为**：epilogue CopyOToGm 多行批量搬运把 srcGap 按字节计算，而 DataCopyPad 的 srcStride 以 32 字节数据块为单位；headDim 非 16 对齐时 DMA 跨行寻址错位。
@@ -3373,10 +3373,10 @@
 
 ### TRN-0875 `cann_moe_distribute_wild_oob_write` MoeDistribute Dispatch/Combine 野指针写越界
 
-`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-06
+`故障` · `active` · `pretrain` · `documented` · `NEW` · 发现 2026-12-06
 
 - **原因对象**：算子/内核 / cann / MoeDistribute kernel
-- **原因行为**：aclnnMoeDistributeDispatch 与 Combine V2/V3 在 2 rank、EP=1 的被接受参数下，kernel 向所有入参缓冲区之外 ≥362KB/441KB 的 GM 地址批量写，基址或偏移计算错误。
+- **原因行为**：aclnnMoeDistributeDispatch与CombineV2/V3在2 rank、EP=1的合法参数下，kernel每次调用都向所有具名入参缓冲区之外的GM地址批量越界写。
 - **影响对象**：数值结果；可用性/进度（静默错误）
 - **影响详情**：MoE EP dispatch/combine 每次调用越界写 14336B×18（dispatch）与 15360B×6（combine），落点在入参末端之外 362~626KB；无 sanitizer 时静默破坏相邻分配，可表现为无关算子结果漂移或后续崩溃。
 - **改进措施**：检测 用 mssanitizer memcheck 跑 2 rank 的 dispatch/combine 两段式调用；或在所有入参后加 guard 区并检查被改写。；修复 待定（#9409、#9410 均 open，2026-12-05；未见修复 PR）
@@ -3962,7 +3962,7 @@
 
 ### TRN-0876 `te_select_lane_extract_slice_stride_gt2` TE select-lane 切片 stride>2 静默错值
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-06
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-06
 
 - **原因对象**：编译器 / triton-ascend / TE extract_slice lowering
 - **原因行为**：triton-ascend 3.2.x 把 extract_slice 的 strides>2 当成 1，返回连续 lane；torch_npu 将 x[:, ::k] 改写后 k=4/8 取错元素。
@@ -7835,6 +7835,17 @@
 - **改进措施**：检测 单独检查 MTP loss 在 labels==-100 位置是否贡献 loss/梯度；对比 HybridModel 与 GPTModel 的 loss_mask 传递路径；监控 mtp_loss 与主 loss 比例。；修复 PR https://github.com/modelscope/ms-swift/pull/10687 （merged 2026-12-04）：为 MTP 传递 loss_mask，并修正 per-token MTP loss 日志缩放
 - **来源**：https://github.com/modelscope/ms-swift/issues/10686；https://github.com/modelscope/ms-swift/pull/10687
 
+### TRN-0873 `msswift_grpo_real_loss_invalid_group_denominator` ms-swift GRPO REAL loss 分母计无效组
+
+`故障` · `active` · `rl` · `documented` · `NEW` · 发现 2026-12-06
+
+- **原因对象**：损失计算 / ms-swift / grpo_trainer real loss
+- **原因行为**：loss_type='real' 先用 valid_mask 过滤掉全对/全错组，分母却仍用 group_rewards.size(0) 的总组数，无效组不贡献分子但继续占分母。
+- **影响对象**：训练信号；梯度（静默错误）
+- **影响详情**：混合 batch 中有效组比例变化时，loss 与梯度被静默乘 n_valid/n_total（2 有效/4 组实测 0.5 倍），等效学习率随 batch 组成漂移；无报错、无 NaN。
+- **改进措施**：检测 构造含全对/全错组的 batch，比较 loss_type='real' 的 loss 与 valid_mask.sum() 归一化的参考值；监控有效组比例与 loss 量级的联动。；修复 待定（issue open 2026-12-05；建议分母改为 valid_mask.sum().clamp(min=1)，作者指出竞争 refactor PR #10683 仍用总组数）
+- **来源**：https://github.com/modelscope/ms-swift/issues/10688
+
 ## MoE路由
 
 ### TRN-0017 `bf16_token_count_rounding_flips_bias_sign` BF16 token 计数舍入翻转 MoE 路由 bias 更新方向
@@ -9649,17 +9660,6 @@
 - **影响详情**：200 个随机 (π,π_ref)：low_var_kl 0.388/-0.867，56/200 使 KL 上升；abs 6/200、mse 8/200 使 KL 上升；k3+ 同 low_var_kl；近参考 eps=0.1 时 low_var_kl 0.051/0.211。
 - **改进措施**：检测 用单 token、小词表精确枚举 Σπ(y)r(y)∇logπ(y) 与 -∇KL 的余弦；近参考策略检查 KL 是否被拉回；监控 use_kl_in_reward 下的实际 KL 漂移。；修复 PR https://github.com/verl-project/verl/pull/9034 （open，2026-12-04，BREAKING：in-reward KL 只接受 k1；未合入未发布）
 - **来源**：https://github.com/verl-project/verl/issues/9032；https://github.com/verl-project/verl/pull/9034
-
-### TRN-0873 `msswift_grpo_real_loss_invalid_group_denominator` ms-swift GRPO REAL loss 分母计无效组
-
-`故障` · `pending_audit` · `rl` · `documented` · `NEW` · 发现 2026-12-06
-
-- **原因对象**：RL训练回路 / ms-swift / grpo_trainer real loss
-- **原因行为**：loss_type='real' 先用 valid_mask 过滤掉全对/全错组，分母却仍用 group_rewards.size(0) 的总组数，无效组不贡献分子但继续占分母。
-- **影响对象**：训练信号；梯度（静默错误）
-- **影响详情**：混合 batch 中有效组比例变化时，loss 与梯度被静默乘 n_valid/n_total（2 有效/4 组实测 0.5 倍），等效学习率随 batch 组成漂移；无报错、无 NaN。
-- **改进措施**：检测 构造含全对/全错组的 batch，比较 loss_type='real' 的 loss 与 valid_mask.sum() 归一化的参考值；监控有效组比例与 loss 量级的联动。；修复 待定（issue open 2026-12-05；建议分母改为 valid_mask.sum().clamp(min=1)，作者指出竞争 refactor PR #10683 仍用总组数）
-- **来源**：https://github.com/modelscope/ms-swift/issues/10688
 
 ## 观测/评测
 

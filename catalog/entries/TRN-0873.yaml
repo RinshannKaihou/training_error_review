@@ -4,10 +4,10 @@ slug: msswift_grpo_real_loss_invalid_group_denominator
 aliases: []
 title: ms-swift GRPO REAL loss 分母计无效组
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
-  - subsystem: RL训练回路
+  - subsystem: 损失计算
     stack: ms-swift
     component: grpo_trainer real loss
   behavior: loss_type='real' 先用 valid_mask 过滤掉全对/全错组，分母却仍用 group_rewards.size(0) 的总组数，无效组不贡献分子但继续占分母。
@@ -40,3 +40,17 @@ original:
 migration:
   method: scan
   scanned: '2026-12-06'
+  audit:
+    round: daily-audit-2026-12-06
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    corrected:
+      subsystem:
+        from: RL训练回路
+        to: 损失计算

@@ -4,7 +4,7 @@ slug: te_select_lane_extract_slice_stride_gt2
 aliases: []
 title: TE select-lane 切片 stride>2 静默错值
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 编译器
@@ -45,3 +45,15 @@ migration:
   - date: '2026-12-06'
     fields:
     - effect.objects
+  audit:
+    round: daily-audit-2026-12-06
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    uncertain:
+    - behavior

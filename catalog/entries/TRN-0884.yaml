@@ -4,13 +4,13 @@ slug: triton_experimental_randn_wrong_std_1m
 aliases: []
 title: triton_experimental 1M 元素 rand/randn 分布错
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 编译器
     stack: pytorch
     component: triton_experimental RNG
-  behavior: prims.inductor_random/seeds/lookup_seed 留在 fallback 名单时，1M 元素分块下 RNG 被重复求值或缓冲区复用，rand_like 与 randn_like 的分布本身错
+  behavior: triton_experimental 后端默认保留三条 RNG prim 于 fallback 名单时，1M 元素 rand/randn 产出的随机数本身错值、分布偏离。
 effect:
   objects:
   - 数值结果
@@ -40,3 +40,15 @@ original:
 migration:
   method: scan
   scanned: '2026-12-07'
+  audit:
+    round: daily-audit-2026-12-07
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
+    - behavior

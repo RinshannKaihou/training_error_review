@@ -3,7 +3,7 @@
 > 本文件由 `python3 tools/catalog_tool.py build` 从 `catalog/entries/*.yaml` 生成，**不要手改**。
 > 字段说明见 `catalog/SCHEMA.md`，受控词表见 `catalog/vocab.yaml`。
 
-共 883 条；状态：active 838、merged 4、pending_audit 9、retired 32
+共 883 条；状态：active 847、merged 4、retired 32
 
 | 原因子系统 | 条数 |
 |---|---|
@@ -21,13 +21,13 @@
 | 位置编码 | 10 |
 | 分词/模板 | 10 |
 | 模型定义 | 18 |
-| 权重/检查点 | 48 |
+| 权重/检查点 | 47 |
 | 数据管线 | 46 |
 | 优化器 | 50 |
 | 损失计算 | 38 |
 | MoE路由 | 31 |
 | 重计算/卸载 | 22 |
-| RL训练回路 | 108 |
+| RL训练回路 | 109 |
 | 观测/评测 | 23 |
 | 配置/参数 | 4 |
 | 构建/发布 | 1 |
@@ -3974,7 +3974,7 @@
 
 ### TRN-0880 `dvm_spec_reduce_overwrites_aliased_accumulator` DVM spec 归约覆盖别名累加器输入
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-07
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-07
 
 - **原因对象**：编译器 / pytorch / DVM spec 归约融合
 - **原因行为**：spec 两阶段归约把第一阶段中间值写进输出 buffer，而输出与第二阶段仍需读旧值的 accumulator 是同一 primals_6，旧值被覆盖后重复累加
@@ -3986,10 +3986,10 @@
 
 ### TRN-0884 `triton_experimental_randn_wrong_std_1m` triton_experimental 1M 元素 rand/randn 分布错
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-07
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-07
 
 - **原因对象**：编译器 / pytorch / triton_experimental RNG
-- **原因行为**：prims.inductor_random/seeds/lookup_seed 留在 fallback 名单时，1M 元素分块下 RNG 被重复求值或缓冲区复用，rand_like 与 randn_like 的分布本身错
+- **原因行为**：triton_experimental 后端默认保留三条 RNG prim 于 fallback 名单时，1M 元素 rand/randn 产出的随机数本身错值、分布偏离。
 - **影响对象**：数值结果；训练轨迹（静默错误）
 - **影响详情**：1M 元素 rand std 1.3482（应 1.0408）、randn std 1.6513（应 1.4145），rand.exp max 595；16K/262K 正常，randint/dropout 不受影响，无报错
 - **改进措施**：检测 对 2^20 元素 rand/randn 统计 std/mean 并与理论值比对；A/B 摘除三条 RNG fallback 条目；修复 短期从 fallback 名单摘除 prims.inductor_random/inductor_seeds/inductor_lookup_seed（实测修复 4 用例）；根因待查，issue open
@@ -5430,7 +5430,7 @@
 
 ### TRN-0885 `opsnn_dynamic_quant_arch35_pos_neg_row_scale` DynamicQuant arch35 全正/全负行 scale 错
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-07
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-07
 
 - **原因对象**：量化 / cann / dynamic_quant pertoken
 - **原因行为**：尾块 Max/Min 用默认 ZEROING 掩码把掩码外 lane 清零；随后全 lane Reduce 时 0 参与比较，全负行 max 被抬到 0、全正行 min 被压到 0
@@ -5658,7 +5658,7 @@
 
 ### TRN-0879 `qwen3_base_im_end_untrained_tied_row_lora` Qwen3-Base 终止符与起始符共享未训练嵌入行
 
-`故障` · `pending_audit` · `sft` · `documented` · `NEW` · 发现 2026-12-07
+`故障` · `active` · `sft` · `documented` · `NEW` · 发现 2026-12-07
 
 - **原因对象**：分词/模板 / transformers / Qwen3-Base 特殊 token 嵌入
 - **原因行为**：<|im_end|> 与 <|im_start|> 共用同一条未训练的 tied embedding 行（norm 0.35），LoRA 冻结该行，两 logit 恒等，贪心解码总选低 id 的 <|im_start|>
@@ -6393,7 +6393,7 @@
 
 ### TRN-0877 `msswift_ckpt_double_language_model_prefix` ms-swift 全参 ckpt 键名双重 language_model 前缀
 
-`故障` · `pending_audit` · `sft；rl` · `documented` · `NEW` · 发现 2026-12-07
+`故障` · `active` · `sft；rl` · `documented` · `NEW` · 发现 2026-12-07
 
 - **原因对象**：权重/检查点 / ms-swift / checkpoint state_dict 键名
 - **原因行为**：全参保存直接 state_dict() 运行时 patched 模块树，多模态模型键名多出 model.language_model. 一层；config 仍写标准架构
@@ -6401,17 +6401,6 @@
 - **影响详情**：safetensors 键与 config 架构不匹配；swift infer/deploy 可加载，原生 transformers/vLLM 报数百权重未初始化，外部评测与部署失败
 - **改进措施**：检测 保存后按 config 架构用原生 transformers/vLLM 加载；比对 checkpoint 键名前缀与 expected_keys；修复 待定（issue open，main 4.7.0.dev0；维护者问 vLLM/transformers 版本，尚无修复 PR）
 - **来源**：https://github.com/modelscope/ms-swift/issues/10702
-
-### TRN-0878 `msswift_weight_sync_invents_param_names` ms-swift 权重同步反向改名虚构参数名
-
-`故障` · `pending_audit` · `rl` · `documented` · `NEW` · 发现 2026-12-07
-
-- **原因对象**：权重/检查点 / ms-swift / _build_reverse_renamings
-- **原因行为**：别名表先于 model._weight_conversions 生效，空列表又被当无转换而落到 get_model_conversion_mapping；反向改名给视觉塔/text-only 键硬加 language_model 前缀
-- **影响对象**：模型权重；训练信号（静默错误）
-- **影响详情**：Qwen3.5-0.8B 多模态 153 键被改成模型不存在的名字（tiny 21/35）；vLLM 权重同步缺视觉权重，rollout 与训练权重不一致且无报错
-- **改进措施**：检测 对 revert_runtime_names_to_checkpoint 输出与 model.state_dict() 键集合做双向差集；重点检查 _weight_conversions 为空的多模态模型；修复 issue 2026-12-06 以 completed 关闭；修复提交/PR 未在正文给出，未核实
-- **来源**：https://github.com/modelscope/ms-swift/issues/10709
 
 ## 数据管线
 
@@ -7915,7 +7904,7 @@
 
 ### TRN-0881 `opsnn_kl_div_loss_grad_broadcast_scaling` kl_div_loss_grad 广播时 mean 缩放取错 shape
 
-`故障` · `pending_audit` · `sft；rl` · `documented` · `NEW` · 发现 2026-12-07
+`故障` · `active` · `sft；rl` · `documented` · `NEW` · 发现 2026-12-07
 
 - **原因对象**：损失计算 / cann / kl_div_loss_grad tiling
 - **原因行为**：reduction=mean/batchmean 的除数按 input(self) shape 计算而非 broadcast 后输出 shape；self 被 target 放大时梯度缩放系数偏大
@@ -7926,12 +7915,12 @@
 
 ### TRN-0883 `verl_triton_lce_ignore_index_uninit` verl Triton LCE 对 -100 读未初始化并产生伪梯度
 
-`故障` · `pending_audit` · `rl；sft` · `documented` · `NEW` · 发现 2026-12-07
+`故障` · `active` · `rl；sft` · `documented` · `NEW` · 发现 2026-12-07
 
 - **原因对象**：损失计算 / verl / linear CE triton 后端
 - **原因行为**：triton 后端不把 labels<0 并入 mask；_logprobs 用 empty 分配且掩码位置从不写入，_store_selected_logprobs 无条件 load，反向对 -100 注入 probs 梯度
 - **影响对象**：训练信号；梯度（静默错误）
-- **影响详情**：labels=-100 的 prompt/padding token 得到 NaN/陈旧 logprob，reduction=sum/mean 可为 NaN；none 下每个掩码位产生 -lse 与约 30.7 的 hidden.grad，无报错
+- **影响详情**：labels=-100 时：sum/mean loss 可能 NaN 或看似有限；reduction='none' 时 logprob 为 -lse 或未初始化垃圾，2D labels 下可写入 -lse；反向仍注入非零梯度，实测 hidden.grad norm 30.7。
 - **改进措施**：检测 对含 -100 的 labels 用 triton 后端与 liger/F.cross_entropy 对拍 logprob 与梯度；出参预填 poison 内存检测未写位置；修复 待定（issue open，2026-12-06；liger 后端已正确传 ignore_index=-100，triton 后端尚未修）
 - **来源**：https://github.com/verl-project/verl/issues/9064
 
@@ -9750,9 +9739,20 @@
 - **改进措施**：检测 用单 token、小词表精确枚举 Σπ(y)r(y)∇logπ(y) 与 -∇KL 的余弦；近参考策略检查 KL 是否被拉回；监控 use_kl_in_reward 下的实际 KL 漂移。；修复 PR https://github.com/verl-project/verl/pull/9034 （open，2026-12-04，BREAKING：in-reward KL 只接受 k1；未合入未发布）
 - **来源**：https://github.com/verl-project/verl/issues/9032；https://github.com/verl-project/verl/pull/9034
 
+### TRN-0878 `msswift_weight_sync_invents_param_names` ms-swift 权重同步反向改名虚构参数名
+
+`故障` · `active` · `rl` · `documented` · `NEW` · 发现 2026-12-07
+
+- **原因对象**：RL训练回路 / ms-swift / _build_reverse_renamings
+- **原因行为**：别名表先于 model._weight_conversions 生效，空列表又被当无转换而落到 get_model_conversion_mapping；反向改名给视觉塔/text-only 键硬加 language_model 前缀
+- **影响对象**：模型权重；训练信号（静默错误）
+- **影响详情**：Qwen3.5-0.8B 多模态 153 键被改成模型不存在的名字（tiny 21/35）；vLLM 权重同步缺视觉权重，rollout 与训练权重不一致且无报错
+- **改进措施**：检测 对 revert_runtime_names_to_checkpoint 输出与 model.state_dict() 键集合做双向差集；重点检查 _weight_conversions 为空的多模态模型；修复 issue 2026-12-06 以 completed 关闭；修复提交/PR 未在正文给出，未核实
+- **来源**：https://github.com/modelscope/ms-swift/issues/10709
+
 ### TRN-0882 `verl_v1_ppo_ignores_legacy_reward_overrides` verl V1 PPO 静默忽略旧版 reward 配置
 
-`故障` · `pending_audit` · `rl` · `documented` · `NEW` · 发现 2026-12-07
+`故障` · `active` · `rl` · `documented` · `NEW` · 发现 2026-12-07
 
 - **原因对象**：RL训练回路 / verl / reward 配置迁移
 - **原因行为**：V1 只读 reward 嵌套段，migrate_legacy_reward_impl 已无调用；reward_model.* 的 manager/kwargs 与顶层自定义 reward 路径组合成功但不生效

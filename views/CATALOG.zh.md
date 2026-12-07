@@ -3,13 +3,13 @@
 > 本文件由 `python3 tools/catalog_tool.py build` 从 `catalog/entries/*.yaml` 生成，**不要手改**。
 > 字段说明见 `catalog/SCHEMA.md`，受控词表见 `catalog/vocab.yaml`。
 
-共 874 条；状态：active 838、merged 4、retired 32
+共 883 条；状态：active 838、merged 4、pending_audit 9、retired 32
 
 | 原因子系统 | 条数 |
 |---|---|
 | 硬件 | 9 |
 | 算子/内核 | 284 |
-| 编译器 | 51 |
+| 编译器 | 53 |
 | 运行时/执行 | 21 |
 | 集合通信 | 15 |
 | 并行切分 | 43 |
@@ -17,17 +17,17 @@
 | 调度/服务 | 2 |
 | 输出解析 | 2 |
 | 解码/采样 | 3 |
-| 量化 | 38 |
+| 量化 | 39 |
 | 位置编码 | 10 |
-| 分词/模板 | 9 |
+| 分词/模板 | 10 |
 | 模型定义 | 18 |
-| 权重/检查点 | 46 |
+| 权重/检查点 | 48 |
 | 数据管线 | 46 |
 | 优化器 | 50 |
-| 损失计算 | 36 |
+| 损失计算 | 38 |
 | MoE路由 | 31 |
 | 重计算/卸载 | 22 |
-| RL训练回路 | 107 |
+| RL训练回路 | 108 |
 | 观测/评测 | 23 |
 | 配置/参数 | 4 |
 | 构建/发布 | 1 |
@@ -2420,7 +2420,7 @@
 - **影响对象**：梯度（静默错误）
 - **影响详情**：前向逐位一致、反向约 310k/311k 元素超差（max_abs 0.68~4.75）；dropout_p=0 或 910B3 恢复一致
 - **改进措施**：检测 保存/恢复 npu RNG 状态后编译与 eager 梯度对拍（aot_eager/inductor × dynamic）；950 上 SDPA+dropout 训练加梯度抽检；修复 修复 MR https://gitcode.com/Ascend/op-plugin/merge_requests/6179 （open 2026-11-09）：新增 npu_fusion_attention_tensor_rng/_grad_tensor_rng 把 int RNG 状态以 int64 Tensor 暴露；Python 同语义原型验证 4 组合 max_abs=0，未合入
-- **来源**：https://gitcode.com/Ascend/op-plugin/issues/694；https://gitcode.com/Ascend/pytorch/merge_requests/49537
+- **来源**：https://gitcode.com/Ascend/op-plugin/issues/694；https://gitcode.com/Ascend/pytorch/merge_requests/49537；https://gitcode.com/Ascend/pytorch/issues/6435
 
 ### TRN-0693 `msda_grad_bilinear_neighbor_oob_write` MultiScaleDeformableAttentionGrad 越界邻点写
 
@@ -3972,6 +3972,29 @@
 - **来源**：https://gitcode.com/Ascend/pytorch/issues/6659
 - **关联**：cross:INF-2724
 
+### TRN-0880 `dvm_spec_reduce_overwrites_aliased_accumulator` DVM spec 归约覆盖别名累加器输入
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-07
+
+- **原因对象**：编译器 / pytorch / DVM spec 归约融合
+- **原因行为**：spec 两阶段归约把第一阶段中间值写进输出 buffer，而输出与第二阶段仍需读旧值的 accumulator 是同一 primals_6，旧值被覆盖后重复累加
+- **影响对象**：数值结果；指标/日志（静默错误）
+- **影响详情**：辅助损失累加器 eager 2.2566e-4→DVM 0.6538；单独损失仍为 2.2566e-4；同 buffer 对照 0.54419416→128.04419；无报错
+- **改进措施**：检测 对 out 与旧 accumulator 同 buffer 的归约图做 A/B；禁止 reduction 与 mutation 垂直融合后对比数值；修复 报告者本地在 NpuDvmScheduling.can_fuse_vertical 拦截「mutation 目标是仍需读旧值的实际输入」的 reduction+mutation 融合；issue open，master 5148ffb 未见同样保护
+- **来源**：https://gitcode.com/Ascend/pytorch/issues/4958
+- **关联**：cross:INF-1522
+
+### TRN-0884 `triton_experimental_randn_wrong_std_1m` triton_experimental 1M 元素 rand/randn 分布错
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-07
+
+- **原因对象**：编译器 / pytorch / triton_experimental RNG
+- **原因行为**：prims.inductor_random/seeds/lookup_seed 留在 fallback 名单时，1M 元素分块下 RNG 被重复求值或缓冲区复用，rand_like 与 randn_like 的分布本身错
+- **影响对象**：数值结果；训练轨迹（静默错误）
+- **影响详情**：1M 元素 rand std 1.3482（应 1.0408）、randn std 1.6513（应 1.4145），rand.exp max 595；16K/262K 正常，randint/dropout 不受影响，无报错
+- **改进措施**：检测 对 2^20 元素 rand/randn 统计 std/mean 并与理论值比对；A/B 摘除三条 RNG fallback 条目；修复 短期从 fallback 名单摘除 prims.inductor_random/inductor_seeds/inductor_lookup_seed（实测修复 4 用例）；根因待查，issue open
+- **来源**：https://gitcode.com/Ascend/pytorch/issues/6333
+
 ## 运行时/执行
 
 ### TRN-0020 `fsdp_cpu_offload_rng_tracker_device_mismatch` CPU offload 下 RNG tracker 设备错配致随机值重复
@@ -5405,6 +5428,17 @@
 - **改进措施**：检测 末维 % 256 != 0 的 ApplyAdamWQuant 精度用例与 CPU 标杆对拍；检查尾块 mRef/vRef 反量化值；修复 修复 MR https://gitcode.com/cann/ops-nn/merge_requests/18626 （merged 2026-12-04，9.3.0 回合）：A2 DeQuant 的 Duplicate 清零移到 Gather/Broadcast 之后、Mul 之前，与 arch35 对齐；修后 Accu 全量 2100 例 Pass。
 - **来源**：https://gitcode.com/cann/ops-nn/issues/11905；https://gitcode.com/cann/ops-nn/merge_requests/18626
 
+### TRN-0885 `opsnn_dynamic_quant_arch35_pos_neg_row_scale` DynamicQuant arch35 全正/全负行 scale 错
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-07
+
+- **原因对象**：量化 / cann / dynamic_quant pertoken
+- **原因行为**：尾块 Max/Min 用默认 ZEROING 掩码把掩码外 lane 清零；随后全 lane Reduce 时 0 参与比较，全负行 max 被抬到 0、全正行 min 被压到 0
+- **影响对象**：数值结果；隐状态（静默错误）
+- **影响详情**：全正/全负行的 scale/offset 错，量化 y 整体偏移；950PR 定向验证 [2,100000] fp16 pertoken 修复后与参考一致，原实现无报错
+- **改进措施**：检测 构造全正/全负行（如 [2,100000] fp16 pertoken）与参考 scale/offset 及反量化 y 对拍，覆盖尾块与多核；修复 修复 MR !18883（open，2026-12-05）：Max/Min 改 MaskMergeMode::MERGING 保住已累积值；host UT 118/118，NPU 定向验证通过，待全量泛化
+- **来源**：https://gitcode.com/cann/ops-nn/merge_requests/18883
+
 ## 位置编码
 
 ### TRN-0055 `config_default_swallows_cli_override` Megatron VLM 入口漏传 --rotary-base
@@ -5621,6 +5655,17 @@
 - **改进措施**：检测 训练编码与发布 chat_template 渲染逐 token 对拍（修复 PR 以 384 行 GSM8K 对比验证）；修复 修复 PR https://github.com/modelscope/ms-swift/pull/10507（closed 未合入）；第二载体 !10509（merged 2026-11-04）：set reasoning_effort_needs_thinking=False 对齐发布模板，已合入 master，发布版本未核实
 - **来源**：https://github.com/modelscope/ms-swift/issues/10506；https://github.com/modelscope/ms-swift/pull/10507；https://github.com/modelscope/ms-swift/pull/10509
 - **关联**：var:TRN-0178
+
+### TRN-0879 `qwen3_base_im_end_untrained_tied_row_lora` Qwen3-Base 终止符与起始符共享未训练嵌入行
+
+`故障` · `pending_audit` · `sft` · `documented` · `NEW` · 发现 2026-12-07
+
+- **原因对象**：分词/模板 / transformers / Qwen3-Base 特殊 token 嵌入
+- **原因行为**：<|im_end|> 与 <|im_start|> 共用同一条未训练的 tied embedding 行（norm 0.35），LoRA 冻结该行，两 logit 恒等，贪心解码总选低 id 的 <|im_start|>
+- **影响对象**：输出内容；训练轨迹（质量退化）
+- **影响详情**：LoRA SFT 后 1319 题仅 0.9% 回答能结束回合，strict 1.0%/lenient 39.7%；全参需足够步数才拆开 tie；将 im_end 行初始化为 endoftext 后 98% 正常结束
+- **改进措施**：检测 训练前检查特殊 token 嵌入行范数与 tie；用 stop 条件统计结束率，不要只看 loss；修复 规避：训练前 weight[im_end]=weight[endoftext]（实测 LoRA 51.0% strict、98% 结束）；TRL/模型侧修复未见 PR
+- **来源**：https://github.com/huggingface/trl/issues/8827
 
 ## 模型定义
 
@@ -6345,6 +6390,28 @@
 - **影响详情**：无余数模式加载把 int16 整数当 fp32 主权重且无报错，下一步写进模型权重；带余数模式 assert dtype；dp_reshardable 跨设置加载时 DCP 按加载侧 dtype 静默截断。
 - **改进措施**：检测 保存后检查 ckpt 中 param 状态是否为 fp32 主权重并与运行时 master weight 对拍；跨 store_param_remainders 设置加载后比对首步参数与 loss。；修复 PR https://github.com/NVIDIA/Megatron-LM/pull/10126 （open，2026-12-04，已 rebase；未合入未发布）
 - **来源**：https://github.com/NVIDIA/Megatron-LM/issues/10125；https://github.com/NVIDIA/Megatron-LM/pull/10126
+
+### TRN-0877 `msswift_ckpt_double_language_model_prefix` ms-swift 全参 ckpt 键名双重 language_model 前缀
+
+`故障` · `pending_audit` · `sft；rl` · `documented` · `NEW` · 发现 2026-12-07
+
+- **原因对象**：权重/检查点 / ms-swift / checkpoint state_dict 键名
+- **原因行为**：全参保存直接 state_dict() 运行时 patched 模块树，多模态模型键名多出 model.language_model. 一层；config 仍写标准架构
+- **影响对象**：模型权重（静默错误）
+- **影响详情**：safetensors 键与 config 架构不匹配；swift infer/deploy 可加载，原生 transformers/vLLM 报数百权重未初始化，外部评测与部署失败
+- **改进措施**：检测 保存后按 config 架构用原生 transformers/vLLM 加载；比对 checkpoint 键名前缀与 expected_keys；修复 待定（issue open，main 4.7.0.dev0；维护者问 vLLM/transformers 版本，尚无修复 PR）
+- **来源**：https://github.com/modelscope/ms-swift/issues/10702
+
+### TRN-0878 `msswift_weight_sync_invents_param_names` ms-swift 权重同步反向改名虚构参数名
+
+`故障` · `pending_audit` · `rl` · `documented` · `NEW` · 发现 2026-12-07
+
+- **原因对象**：权重/检查点 / ms-swift / _build_reverse_renamings
+- **原因行为**：别名表先于 model._weight_conversions 生效，空列表又被当无转换而落到 get_model_conversion_mapping；反向改名给视觉塔/text-only 键硬加 language_model 前缀
+- **影响对象**：模型权重；训练信号（静默错误）
+- **影响详情**：Qwen3.5-0.8B 多模态 153 键被改成模型不存在的名字（tiny 21/35）；vLLM 权重同步缺视觉权重，rollout 与训练权重不一致且无报错
+- **改进措施**：检测 对 revert_runtime_names_to_checkpoint 输出与 model.state_dict() 键集合做双向差集；重点检查 _weight_conversions 为空的多模态模型；修复 issue 2026-12-06 以 completed 关闭；修复提交/PR 未在正文给出，未核实
+- **来源**：https://github.com/modelscope/ms-swift/issues/10709
 
 ## 数据管线
 
@@ -7845,6 +7912,28 @@
 - **影响详情**：混合 batch 中有效组比例变化时，loss 与梯度被静默乘 n_valid/n_total（2 有效/4 组实测 0.5 倍），等效学习率随 batch 组成漂移；无报错、无 NaN。
 - **改进措施**：检测 构造含全对/全错组的 batch，比较 loss_type='real' 的 loss 与 valid_mask.sum() 归一化的参考值；监控有效组比例与 loss 量级的联动。；修复 待定（issue open 2026-12-05；建议分母改为 valid_mask.sum().clamp(min=1)，作者指出竞争 refactor PR #10683 仍用总组数）
 - **来源**：https://github.com/modelscope/ms-swift/issues/10688
+
+### TRN-0881 `opsnn_kl_div_loss_grad_broadcast_scaling` kl_div_loss_grad 广播时 mean 缩放取错 shape
+
+`故障` · `pending_audit` · `sft；rl` · `documented` · `NEW` · 发现 2026-12-07
+
+- **原因对象**：损失计算 / cann / kl_div_loss_grad tiling
+- **原因行为**：reduction=mean/batchmean 的除数按 input(self) shape 计算而非 broadcast 后输出 shape；self 被 target 放大时梯度缩放系数偏大
+- **影响对象**：梯度；训练轨迹（静默错误）
+- **影响详情**：self 与 target 广播后，KL 反向梯度按 self 元素数而非输出元素数归一，短 self 场景梯度被放大；正向 loss 正常、无报错
+- **改进措施**：检测 构造 self broadcast 到 target 的 KLDivLoss(reduction='mean'/'batchmean')，与 fp64 手算梯度对拍；检查 out=broadcast(self,target)；修复 修复 MR !18293（open，2026-12-02）：缩放系数改按输出 y shape，输出契约改为 broadcast(self,target)，UT 108/108
+- **来源**：https://gitcode.com/cann/ops-nn/merge_requests/18293
+
+### TRN-0883 `verl_triton_lce_ignore_index_uninit` verl Triton LCE 对 -100 读未初始化并产生伪梯度
+
+`故障` · `pending_audit` · `rl；sft` · `documented` · `NEW` · 发现 2026-12-07
+
+- **原因对象**：损失计算 / verl / linear CE triton 后端
+- **原因行为**：triton 后端不把 labels<0 并入 mask；_logprobs 用 empty 分配且掩码位置从不写入，_store_selected_logprobs 无条件 load，反向对 -100 注入 probs 梯度
+- **影响对象**：训练信号；梯度（静默错误）
+- **影响详情**：labels=-100 的 prompt/padding token 得到 NaN/陈旧 logprob，reduction=sum/mean 可为 NaN；none 下每个掩码位产生 -lse 与约 30.7 的 hidden.grad，无报错
+- **改进措施**：检测 对含 -100 的 labels 用 triton 后端与 liger/F.cross_entropy 对拍 logprob 与梯度；出参预填 poison 内存检测未写位置；修复 待定（issue open，2026-12-06；liger 后端已正确传 ignore_index=-100，triton 后端尚未修）
+- **来源**：https://github.com/verl-project/verl/issues/9064
 
 ## MoE路由
 
@@ -9660,6 +9749,17 @@
 - **影响详情**：200 个随机 (π,π_ref)：low_var_kl 0.388/-0.867，56/200 使 KL 上升；abs 6/200、mse 8/200 使 KL 上升；k3+ 同 low_var_kl；近参考 eps=0.1 时 low_var_kl 0.051/0.211。
 - **改进措施**：检测 用单 token、小词表精确枚举 Σπ(y)r(y)∇logπ(y) 与 -∇KL 的余弦；近参考策略检查 KL 是否被拉回；监控 use_kl_in_reward 下的实际 KL 漂移。；修复 PR https://github.com/verl-project/verl/pull/9034 （open，2026-12-04，BREAKING：in-reward KL 只接受 k1；未合入未发布）
 - **来源**：https://github.com/verl-project/verl/issues/9032；https://github.com/verl-project/verl/pull/9034
+
+### TRN-0882 `verl_v1_ppo_ignores_legacy_reward_overrides` verl V1 PPO 静默忽略旧版 reward 配置
+
+`故障` · `pending_audit` · `rl` · `documented` · `NEW` · 发现 2026-12-07
+
+- **原因对象**：RL训练回路 / verl / reward 配置迁移
+- **原因行为**：V1 只读 reward 嵌套段，migrate_legacy_reward_impl 已无调用；reward_model.* 的 manager/kwargs 与顶层自定义 reward 路径组合成功但不生效
+- **影响对象**：训练信号；训练轨迹（静默错误）
+- **影响详情**：DAPO overlong penalty 与自定义 reward 静默丢失，仓库自带 launcher 直接跑成 naive reward；reward 曲线与策略优化目标偏离，无报错
+- **改进措施**：检测 对比 --cfg job 输出与运行时实际 reward manager；在 launcher 中打印或断言 reward.reward_manager.name；修复 待定（issue open；维护者待选兼容迁移/启动报错/改 launcher，贡献者称将提 PR，未核实）
+- **来源**：https://github.com/verl-project/verl/issues/9059
 
 ## 观测/评测
 

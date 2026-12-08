@@ -3,13 +3,13 @@
 > 本文件由 `python3 tools/catalog_tool.py build` 从 `catalog/entries/*.yaml` 生成，**不要手改**。
 > 字段说明见 `catalog/SCHEMA.md`，受控词表见 `catalog/vocab.yaml`。
 
-共 883 条；状态：active 847、merged 4、retired 32
+共 890 条；状态：active 847、merged 4、pending_audit 7、retired 32
 
 | 原因子系统 | 条数 |
 |---|---|
 | 硬件 | 9 |
-| 算子/内核 | 284 |
-| 编译器 | 53 |
+| 算子/内核 | 286 |
+| 编译器 | 55 |
 | 运行时/执行 | 21 |
 | 集合通信 | 15 |
 | 并行切分 | 43 |
@@ -21,9 +21,9 @@
 | 位置编码 | 10 |
 | 分词/模板 | 10 |
 | 模型定义 | 18 |
-| 权重/检查点 | 47 |
-| 数据管线 | 46 |
-| 优化器 | 50 |
+| 权重/检查点 | 48 |
+| 数据管线 | 47 |
+| 优化器 | 51 |
 | 损失计算 | 38 |
 | MoE路由 | 31 |
 | 重计算/卸载 | 22 |
@@ -2795,7 +2795,7 @@
 - **影响对象**：输出分布；训练信号（静默错误）
 - **影响详情**：T=0.7 时 logprob 与 rollout 采样器公式最大差 0.054（修复后 3.8e-6），entropy 仍以 bf16 返回；旧策略 logprob 偏差直接进入 importance ratio
 - **改进措施**：检测 同 batch 用 fused 与未融合路径（fp32 logits/T）对拍 logprob 与 entropy；temperature≠1 时差异随 bf16 量化步长放大；修复 修复 PR https://github.com/verl-project/verl/pull/8684（open，未合入）：先升 fp32 再除温度；H100 T=0.7 实测 logprob 与采样器公式差 3.8e-6（原 0.054）
-- **来源**：https://github.com/verl-project/verl/pull/8684
+- **来源**：https://github.com/verl-project/verl/pull/8684；https://github.com/verl-project/verl/issues/9086
 
 ### TRN-0772 `lightning_indexer_grad_empty_query_leaves_dkout_unwritten` LightningIndexerGrad 空 query 早退不写 dkOut
 
@@ -3381,6 +3381,30 @@
 - **影响详情**：MoE EP dispatch/combine 每次调用越界写 14336B×18（dispatch）与 15360B×6（combine），落点在入参末端之外 362~626KB；无 sanitizer 时静默破坏相邻分配，可表现为无关算子结果漂移或后续崩溃。
 - **改进措施**：检测 用 mssanitizer memcheck 跑 2 rank 的 dispatch/combine 两段式调用；或在所有入参后加 guard 区并检查被改写。；修复 待定（#9409、#9410 均 open，2026-12-05；未见修复 PR）
 - **来源**：https://gitcode.com/cann/ops-transformer/issues/9409；https://gitcode.com/cann/ops-transformer/issues/9410
+
+### TRN-0886 `matmul_fma_bias_next_tile_race` mat_mul_v3 FMA 模板 bias 被下一 tile 覆盖
+
+`故障` · `pending_audit` · `pretrain；sft；rl` · `documented` · `NEW` · 发现 2026-12-08
+
+- **原因对象**：算子/内核 / cann / block_mmad_fma_mul bias
+- **原因行为**：bias 行只有一份 UB 缓冲且缺少 V→MTE2 反依赖，同核下一 tile 的 CopyInBias 会覆盖当前 tile 尚未被 BiasFillVfT 读完的 bias 行
+- **影响对象**：数值结果；训练轨迹（静默错误）
+- **影响详情**：Ascend950 fp32 高精度模式（opImplMode=0x20）带 bias 时，同核首 tile 正确、后续 tile 使用下一 tile 的 bias，实测误差约 25.5%；rc=0、无 NaN，训练前反向数值静默偏离。
+- **改进措施**：检测 待定；修复 待定（issue 仅给出修复方向：为 bias 行补 V→MTE2 反依赖，使用独立事件 V_MTE2(0x3)，仅 hasBias 路径生效；未核实对应修复 PR 已合入）
+- **来源**：https://gitcode.com/cann/ops-nn/issues/12097
+- **关联**：cross:INF-2740
+
+### TRN-0887 `gmm_a16w4_msd_skew_a2_offset` GMM A16W4 MSD 偏斜分组第二块 a2 读错行
+
+`故障` · `pending_audit` · `pretrain；rl` · `documented` · `NEW` · 发现 2026-12-08
+
+- **原因对象**：算子/内核 / cann / GMM A16W4 MSD
+- **原因行为**：a2 第二块 DataCopy 的源偏移用 mL1Size 而不是该组实际 mSize；当组内 mSize>32 时 mL1Size 被钳到 32，读到的行与第一块不匹配，C1/C2 配对错乱
+- **影响对象**：数值结果；训练信号（静默错误）
+- **影响详情**：Atlas A3/CANN 9.2.1 上 groupList={64,8,...} 的首组 64 行全部偏离参考、其余组正确，balanced 每组 15 行全对；rc=0、无 ACL 错误、无 NaN，MoE 路由偏斜时专家输出静默错 logits。
+- **改进措施**：检测 待定；修复 待定（issue 建议第二块 a2 偏移改用该组 mSize 或与写侧 UnfoldAMatrix 布局一致，并补 {64,8,...} 回归用例；未核实修复 PR）
+- **来源**：https://gitcode.com/cann/ops-transformer/issues/9447
+- **关联**：cross:INF-2737
 
 ## 编译器
 
@@ -3994,6 +4018,29 @@
 - **影响详情**：1M 元素 rand std 1.3482（应 1.0408）、randn std 1.6513（应 1.4145），rand.exp max 595；16K/262K 正常，randint/dropout 不受影响，无报错
 - **改进措施**：检测 对 2^20 元素 rand/randn 统计 std/mean 并与理论值比对；A/B 摘除三条 RNG fallback 条目；修复 短期从 fallback 名单摘除 prims.inductor_random/inductor_seeds/inductor_lookup_seed（实测修复 4 用例）；根因待查，issue open
 - **来源**：https://gitcode.com/Ascend/pytorch/issues/6333
+
+### TRN-0888 `expm1_decomp_exp_minus_one_cancellation` expm1 分解为 exp(x)-1 使小值恒为 0
+
+`故障` · `pending_audit` · `pretrain；sft；rl` · `documented` · `NEW` · 发现 2026-12-08
+
+- **原因对象**：编译器 / torch_npu / inductor expm1 分解
+- **原因行为**：为 aten.expm1 注册 exp(x)-1 分解；fp32 下 |x|<=1e-8 时 exp(x) 舍入为 1，相减精确得 0，与仓库自身「不要分解 expm1」的排除清单直接矛盾
+- **影响对象**：数值结果；梯度（静默错误）
+- **影响详情**：A5 三 backend 实测 x=1e-8 时 compiled=0、eager=1e-8（相对误差 100%）；log(expm1(x)) 变 -inf、1/expm1(x) 变 inf、x/expm1(x) 变 NaN，反传梯度同步错。
+- **改进措施**：检测 待定；修复 issue 附带 patch（新增 _expm1_stable helper，3 文件 36 插入；A5 三 backend allclose，max_rel 9.2e-8），未核实合入状态
+- **来源**：https://gitcode.com/Ascend/pytorch/issues/6675
+
+### TRN-0890 `safe_softmax_all_masked_rows_nan` triton_experimental 全掩码行 softmax 变 NaN
+
+`故障` · `pending_audit` · `pretrain；sft；rl` · `documented` · `NEW` · 发现 2026-12-08
+
+- **原因对象**：编译器 / torch_npu / inductor safe_softmax 分解
+- **原因行为**：_override_safe_softmax_decomp 把 aten._safe_softmax 注册成普通 aten._softmax，丢掉「整行 -inf 返回 0」的守卫，整行 -inf 时得 0/0
+- **影响对象**：隐状态；训练轨迹（数值异常）
+- **影响详情**：A5/Ascend950DT、torch_npu 2.15.0、triton_experimental 默认开：x=[[-inf,-inf,-inf],[1,2,3]] 时 eager 首行全 0、compiled 全 NaN；NaN 沿 attention 污染后续 LayerNorm/残差。
+- **改进措施**：检测 待定；修复 待定（issue 建议恢复 where 守卫或改为默认关闭的显式 opt-in safe_softmax_skip_infinite_guard；未核实修复已合入）
+- **来源**：https://gitcode.com/Ascend/pytorch/issues/6681
+- **关联**：cross:INF-2739
 
 ## 运行时/执行
 
@@ -6402,6 +6449,17 @@
 - **改进措施**：检测 保存后按 config 架构用原生 transformers/vLLM 加载；比对 checkpoint 键名前缀与 expected_keys；修复 待定（issue open，main 4.7.0.dev0；维护者问 vLLM/transformers 版本，尚无修复 PR）
 - **来源**：https://github.com/modelscope/ms-swift/issues/10702
 
+### TRN-0892 `verl_delta_loader_nested_exp_mamba` verl delta 同步把 Mamba A 反复套 exp
+
+`故障` · `pending_audit` · `rl` · `documented` · `NEW` · 发现 2026-12-08
+
+- **原因对象**：权重/检查点 / verl / sglang delta_loader
+- **原因行为**：_masked_copy 只按 NaN 掩码更新，变换 loader 的第二段 copy_(-exp(param)) 全程无 NaN，导致整张量被再次变换，A=-exp(A_log) 变成 -exp(-exp(A_log))
+- **影响对象**：模型权重；训练信号（静默错误）
+- **影响详情**：稀疏 delta 同步（encoding=indices）每步把未更新的 Mamba head 再套一层 -exp；rollout 权重与训练侧分叉，logprob/reward 逐步漂移，无报错。
+- **改进措施**：检测 待定；修复 待定（issue 未给出修复 PR；建议 _masked_copy 区分原始 checkpoint 加载与变换后写入）
+- **来源**：https://github.com/verl-project/verl/issues/9065
+
 ## 数据管线
 
 ### TRN-0057 `epoch_boundary_resume_silent_skip` verl SFT 在 epoch 边界 resume 静默跳过下一 epoch
@@ -6923,6 +6981,17 @@
 - **改进措施**：检测 比较 RewardDataset 产出的 chosen_ids 与 rejected_ids 是否完全相同；渲染完整对话保留 6*7/6+7 作对照；修复 待定（issue 评论指出 sft_dataset.py 的 [len(prompt):] 切片有同样假设；未见 PR）
 - **来源**：https://github.com/OpenRLHF/OpenRLHF/issues/1464；https://github.com/OpenRLHF/OpenRLHF/issues/1472
 - **关联**：var:TRN-0181
+
+### TRN-0889 `swift_nonassistant_toolcalls_silently_dropped` ms-swift 预处理静默丢弃非 assistant tool_calls
+
+`故障` · `pending_audit` · `sft` · `documented` · `NEW` · 发现 2026-12-08
+
+- **原因对象**：数据管线 / ms-swift / MessagesPreprocessor
+- **原因行为**：MessagesPreprocessor 只归一 assistant 消息的 tool_calls，后续字段清理把非 assistant 消息上的 tool_calls 删除；strict=True 时也不报错
+- **影响对象**：训练样本流；训练轨迹（静默错误）
+- **影响详情**：CPU 复现（ece3bcc6）：user 消息携带 tool_calls 的 agent 数据被接受并静默抹掉工具轮，对话语义与监督目标改变；严格模式同样不报错。
+- **改进措施**：检测 待定；修复 待定（issue 期望 strict 模式抛 ValueError、非 strict 走 invalid-row 处理；未核实修复）
+- **来源**：https://github.com/modelscope/ms-swift/issues/10718
 
 ## 优化器
 
@@ -7491,6 +7560,17 @@
 - **改进措施**：检测 同进程多引擎下检查每个引擎的 needs_scaler()/grad scale 与 get_param_comm_dtype；对比引擎创建顺序；修复 报告者 2026-12-03 称正在复现并准备 PR（未见 PR）
 - **来源**：https://github.com/deepspeedai/DeepSpeed/issues/9219
 
+### TRN-0891 `onlinedpo_loss_scaled_after_backward` OnlineDPO 在 backward 后才除梯度累积步数
+
+`故障` · `pending_audit` · `rl` · `documented` · `NEW` · 发现 2026-12-08
+
+- **原因对象**：优化器 / trl / OnlineDPOTrainer
+- **原因行为**：training_step 用原始 loss 反传，只对返回的 detached loss 除以 gradient_accumulation_steps；梯度从未归一，Trainer 侧 GAS 又固定为 1
+- **影响对象**：梯度；训练轨迹（静默错误）
+- **影响详情**：gradient_accumulation_steps=N>1 时 N 个 micro-batch 梯度未归一带权相加，等效学习率放大 N 倍、max_grad_norm 裁剪同步放松；日志 loss 仍被除过、看起来正常。
+- **改进措施**：检测 待定；修复 修复 PR #8772（closed，未 merge；issue 记录回归测试：未除 backward ratio 1.0、正确 0.5、二次除 0.25）
+- **来源**：https://github.com/huggingface/trl/issues/8842
+
 ## 损失计算
 
 ### TRN-0015 `low_precision_absorption_slingshot` 低精度浮点吸收使正确类梯度归零，引发 Slingshot loss spike
@@ -7591,7 +7671,7 @@
 - **原因行为**：dapo/cispo/fipo loss 已按整个梯度累积窗口的 completion token 数归一，Trainer.training_step 在 backward 前又除以梯度累积步数且无补偿，形成二次缩放。
 - **影响对象**：梯度；训练信号（静默错误）
 - **影响详情**：loss_type=dapo 且梯度累积步数 G>1 时 loss 与梯度被缩小 G 倍（G=4 时更新量为 G=1 的 1/4），有效学习率随 G 漂移、日志 loss 也被除以 G；无 crash、无 NaN。grpo/bnpo/dr_grpo 不受影响。
-- **改进措施**：检测 待定；修复 待定
+- **改进措施**：检测 待定；修复 修复 PR #10116（merged 2026-09-15，issue 2026-09-28 closed completed）：撤销 DAPO/CISPO/FIPO loss 在梯度累积下的额外缩放
 - **来源**：https://github.com/modelscope/ms-swift/issues/10117
 - **关联**：var:TRN-0172
 
@@ -9011,7 +9091,7 @@
 - **影响对象**：训练信号（静默错误）
 - **影响详情**：无 NaN、无 clip 迹象，IS ratio 带逐 token 恒负偏置，off-policy 校正系统性失真；AsyncGRPO 中策略未动时 coef_1 即等于幸存质量（top_p=0.7→0.7），负优势 token 的 clip 每步误触发。
 - **改进措施**：检测 待定；修复 AsyncGRPO 修复方向（PR #7627，open 未 merge）：trainer 侧按与 sampler 相同的 top-k/top-p 候选集重归一化 log-probs（vLLM --return-sampling-mask 返回候选集，keep-sampling-mask 策略，DeepSeek-V3.2/prime-rl 同路线）。https://github.com/huggingface/trl/pull/7627
-- **来源**：https://github.com/huggingface/trl/issues/6789；https://github.com/huggingface/trl/issues/6945；https://github.com/huggingface/trl/pull/7627；https://github.com/huggingface/trl/issues/7865；https://github.com/huggingface/trl/issues/7914；https://github.com/huggingface/trl/issues/7936；https://github.com/huggingface/trl/issues/7954；https://github.com/huggingface/trl/pull/8145；https://github.com/huggingface/trl/pull/8139；https://github.com/huggingface/trl/issues/7915
+- **来源**：https://github.com/huggingface/trl/issues/6789；https://github.com/huggingface/trl/issues/6945；https://github.com/huggingface/trl/pull/7627；https://github.com/huggingface/trl/issues/7865；https://github.com/huggingface/trl/issues/7914；https://github.com/huggingface/trl/issues/7936；https://github.com/huggingface/trl/issues/7954；https://github.com/huggingface/trl/pull/8145；https://github.com/huggingface/trl/pull/8139；https://github.com/huggingface/trl/issues/7915；https://github.com/huggingface/trl/issues/8835
 
 ### TRN-0230 `adapter_omitted_from_weight_sync` verl 异步 RL 的 LoRA adapter 从不进入权重同步
 

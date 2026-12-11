@@ -4,7 +4,7 @@ slug: triton_ascend_950_loop_carried_state_tile_nan
 aliases: []
 title: 950 循环携带状态 tile 被编译器破坏
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 编译器
@@ -13,9 +13,10 @@ cause:
   behavior: 16-bit 输入 + gate decay + 动态循环跨≥2 chunk 且 T 非 chunk 整数倍、≥2 program 时，循环内正确的 fp32 状态 tile 在循环后读出 NaN。
 effect:
   objects:
+  - KV状态
   - 数值结果
   - 隐状态
-  detail: 950PR + triton-ascend 3.6.0.post2：T=65、fp16、BT=64、2 programs 时 ht NaN 数 4975~6120/8192；循环内快照正常、循环后读同一 b_h 为 NaN；fp32 或 T=64 不触发，无报错。
+  detail: 950PR + triton-ascend 3.6.0.post2：最小复现 H=2、K=64、BT=64、T=65，ht 中 NaN 数 4975~6120/8192；循环内快照干净，循环后读同一 b_h 为 NaN；fp32 输入、无 gate、T 整除、单 program 不触发，无报错。
   visibility: 数值异常
 mitigation:
   detect: 在 950 上构造 16-bit 输入 + gate + 动态循环 + partial tail chunk（如 T=65/BT=64）+ ≥2 programs 的 state-recurrence kernel，检查循环前/中/后 b_h 与最终 ht 的 NaN 数；与 fp32 / T 整除对照。
@@ -46,3 +47,19 @@ migration:
   - date: '2026-12-11'
     fields:
     - relations
+  audit:
+    round: daily-audit-2026-12-11
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    corrected:
+      effect:
+        from: 数值结果
+        to: KV状态
+    rewritten:
+    - detail

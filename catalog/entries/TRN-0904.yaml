@@ -4,7 +4,7 @@ slug: megatron_optimizer_cuda_graph_lr_wd_frozen
 aliases: []
 title: 优化器 CUDA graph 固化 lr 与 weight decay
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 优化器
@@ -13,6 +13,7 @@ cause:
   behavior: torch optimizer + optimizer_cuda_graph 下 lr/weight_decay 仍是 float 传参；capture 后 graph 永远重放 warmup 常量。
 effect:
   objects:
+  - 模型权重
   - 优化器状态
   - 训练轨迹
   detail: 最小复现：warmup 后 lr 从 0 调到 0.5、wd 从 0 调到 0.5，replay 后参数仍为 10.0（应 <10）；loss 正常下降但学习率/衰减实际不生效，无报错。
@@ -42,3 +43,14 @@ original:
 migration:
   method: scan
   scanned: '2026-12-11'
+  audit:
+    round: daily-audit-2026-12-11
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel: []
+    corrected:
+      effect:
+        from: 优化器状态
+        to: 模型权重

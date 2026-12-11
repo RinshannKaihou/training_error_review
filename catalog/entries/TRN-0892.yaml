@@ -4,10 +4,10 @@ slug: verl_delta_loader_nested_exp_mamba
 aliases: []
 title: verl delta 同步把 Mamba A 反复套 exp
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
-  - subsystem: 权重/检查点
+  - subsystem: RL训练回路
     stack: verl
     component: sglang delta_loader
   behavior: _masked_copy 只按 NaN 掩码更新，变换 loader 的第二段 copy_(-exp(param)) 全程无 NaN，导致整张量被再次变换，A=-exp(A_log) 变成 -exp(-exp(A_log))
@@ -40,3 +40,17 @@ original:
 migration:
   method: scan
   scanned: '2026-12-08'
+  audit:
+    round: daily-audit-2026-12-11
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    corrected:
+      subsystem:
+        from: 权重/检查点
+        to: RL训练回路

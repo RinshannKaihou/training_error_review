@@ -4,7 +4,7 @@ slug: triton_ascend_950_fp16_load_to_dot_operand_corrupt
 aliases: []
 title: triton-ascend 950 fp16 load 入 dot 操作数损坏
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 编译器
@@ -13,8 +13,8 @@ cause:
   behavior: fp16/bf16 tl.load 后 .to(tl.float32) 的 tile 直接作为 tl.dot 操作数时，融合的 16→32 位转换与 UB→cube staging 破坏操作数；先 host 升 fp32 则位精确。
 effect:
   objects:
-  - 数值结果
   - 梯度
+  - 数值结果
   detail: 950PR + triton-ascend 3.6.0.post2：FLA GKA 反向 fp32 输入 reldiff=0，fp16 输入 0.904475（逐位稳定），bf16 同样触发；A3/910 与 GPU 不复现，无报错/NaN。
   visibility: 静默错误
 mitigation:
@@ -42,3 +42,17 @@ original:
 migration:
   method: scan
   scanned: '2026-12-11'
+  audit:
+    round: daily-audit-2026-12-11
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    corrected:
+      effect:
+        from: 数值结果
+        to: 梯度

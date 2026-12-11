@@ -4,7 +4,7 @@ slug: trl_online_trainers_pad_tokens_prompt_mask
 aliases: []
 title: 在线 trainer 把 prompt padding 当真实 token
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 数据管线
@@ -13,6 +13,7 @@ cause:
   behavior: Gemma4Processor 默认左 padding；online trainer 直接取 input_ids 作为每条 prompt，忽略 attention_mask，pad 被计入 prompt_mask。
 effect:
   objects:
+  - 输入编码
   - 训练样本流
   - 训练轨迹
   detail: 两个 77/73 token prompt 同批时，73-token prompt 前 4 个 pad(0) 被标记为真实 prompt；标准 prompt 同样受影响；GRPO/RLOO/Distillation/GOLD/SDFT/SDPO 共用该代码，无报错。
@@ -40,3 +41,14 @@ original:
 migration:
   method: scan
   scanned: '2026-12-11'
+  audit:
+    round: daily-audit-2026-12-11
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel: []
+    corrected:
+      effect:
+        from: 训练样本流
+        to: 输入编码

@@ -4,7 +4,7 @@ slug: cann_embedding_dense_grad_v2_cross_core_merge_tail_columns
 aliases: []
 title: EmbeddingDenseGradV2 核间合并漏尾部列
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -15,7 +15,7 @@ effect:
   objects:
   - 梯度
   - 模型权重
-  detail: Ascend950PR/CANN 9.3.0：grad 9918×656、indices 全 1074 时第 1074 行应为 -99.18，第 296–655 列仅 -1.92（1/52）；4096×1024/256 对照正确，aclnn 与 e2e-torch 均复现，无报错。
+  detail: Ascend950PR/CANN 9.3.0，列不分块且同一索引跨多核、656 列超过 UB 单次搬运量时，尾部列梯度偏小；9918×656、indices 全 1074 应为 -99.18，第 296–655 列仅 -1.92；1024/256 列对照正常，无报错。
   visibility: 静默错误
 mitigation:
   detect: 同一索引重复多次、列数跨过 elewiseDimLastPerUbProcessNum（如 656 列）时，逐列比较 aclnnEmbeddingDenseBackward 输出与 float64 golden；与 1024/256 列对照。
@@ -40,3 +40,12 @@ original:
 migration:
   method: scan
   scanned: '2026-12-11'
+  audit:
+    round: daily-audit-2026-12-11
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel: []
+    rewritten:
+    - detail

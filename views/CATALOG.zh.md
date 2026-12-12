@@ -3,13 +3,13 @@
 > 本文件由 `python3 tools/catalog_tool.py build` 从 `catalog/entries/*.yaml` 生成，**不要手改**。
 > 字段说明见 `catalog/SCHEMA.md`，受控词表见 `catalog/vocab.yaml`。
 
-共 903 条；状态：active 864、merged 4、pending_audit 3、retired 32
+共 916 条；状态：active 864、merged 4、pending_audit 16、retired 32
 
 | 原因子系统 | 条数 |
 |---|---|
 | 硬件 | 9 |
-| 算子/内核 | 289 |
-| 编译器 | 57 |
+| 算子/内核 | 290 |
+| 编译器 | 61 |
 | 运行时/执行 | 21 |
 | 集合通信 | 15 |
 | 并行切分 | 43 |
@@ -19,15 +19,15 @@
 | 解码/采样 | 3 |
 | 量化 | 40 |
 | 位置编码 | 10 |
-| 分词/模板 | 10 |
+| 分词/模板 | 11 |
 | 模型定义 | 19 |
-| 权重/检查点 | 48 |
-| 数据管线 | 48 |
+| 权重/检查点 | 51 |
+| 数据管线 | 49 |
 | 优化器 | 53 |
-| 损失计算 | 38 |
+| 损失计算 | 39 |
 | MoE路由 | 32 |
 | 重计算/卸载 | 22 |
-| RL训练回路 | 111 |
+| RL训练回路 | 113 |
 | 观测/评测 | 23 |
 | 配置/参数 | 4 |
 | 构建/发布 | 1 |
@@ -3424,7 +3424,7 @@
 - **原因对象**：算子/内核 / torch_npu / FlexAttention 反向 lowering
 - **原因行为**：flex_attention 早于 torch_npu wrapper import，反向丢 _NPU_EXPLICIT_SCORE_MOD；非 identity score_mod+BlockMask 误走 mask-out。
 - **影响对象**：梯度；训练轨迹（静默错误）
-- **影响详情**：Ascend950PR/torch_npu2.17，flex_attention早于wrapper导入；非identity score_mod+BlockMask+torch.compile反向，dQ/dK/dV与eager差0.4~0.8，无报错；改eager或wrapper后误差1e-7量级。
+- **影响详情**：950PR/torch_npu2.17，flex_attention早于wrapper导入；注意力自定义评分+BlockMask+torch.compile 后梯度不对，dQ/dK/dV与eager差0.4~0.8，无报错；改eager或wrapper后误差1e-7。
 - **改进措施**：检测 torch.compile(flex_attention) 与 eager 在非 identity score_mod + BlockMask 下对拍 dQ/dK/dV；确认 flex_attention 的 import 早于 torch_npu wrapper 时仍保留 score_mod 标记。；修复 issue 给出根因与修复后对拍：has_score_mod 应按 score_mod 是否 identity 判定，而不是仅看 _NPU_EXPLICIT_SCORE_MOD；未核实对应 MR 是否合入。
 - **来源**：https://gitcode.com/Ascend/pytorch/issues/6741
 
@@ -3439,6 +3439,18 @@
 - **改进措施**：检测 在 useSort 阈值两侧（99999/100000 updates，var=20000）用 var=0、updates 常量 2^-7、固定种子均匀 indices 做 A/B，逐元素比较输出与 golden；L0 用例都在 useSort<5，必须专门覆盖跨阈值配置。；修复 issue 给出阈值扫描与 ttk 回归用例；未见修复 PR，未核实发布版本。
 - **来源**：https://gitcode.com/cann/ops-nn/issues/12320
 - **关联**：cross:INF-2744
+
+### TRN-0918 `moe_combine_rstd_noncontig_silent_write` MoE CombineAddRmsNorm 非连续 rstdOut 静默错写
+
+`故障` · `pending_audit` · `pretrain` · `documented` · `var` · 发现 2026-12-12
+
+- **原因对象**：算子/内核 / cann / MoE combine rstdOut 写入
+- **原因行为**：aclnn 层不校验 rstdOut 连续性、不转连续；各 arch kernel 只按 tokenIndex 线性写，忽略 view strides，也不给 gap 兜底。
+- **影响对象**：数值结果；模型权重（静默错误）
+- **影响详情**：A3 双卡 EP=2、CANN 9.2.1：rstdOut view {8,1,1}/strides {2,1,1} 时两段 rc=0，view 后 4 个元素仍是哨兵、gap 4 处被覆盖；连续对照全对。
+- **改进措施**：检测 以非连续 rstdOut 视图调用并回读 view 与 backing gap；检查 aclnn 首段是否拒绝非连续。；修复 issue 建议首段对非连续 rstdOut 返回 161002，或分配连续临时区后 ViewCopy；未核实修复 PR（issue open）。
+- **来源**：https://gitcode.com/cann/ops-transformer/issues/9738
+- **关联**：var:TRN-0524；cross:INF-2779
 
 ## 编译器
 
@@ -4099,6 +4111,52 @@
 - **改进措施**：检测 在 950 上构造 16-bit 输入 + gate + 动态循环 + partial tail chunk（如 T=65/BT=64）+ ≥2 programs 的 state-recurrence kernel，检查循环前/中/后 b_h 与最终 ht 的 NaN 数；与 fp32 / T 整除对照。；修复 规避：b_h+0.0、tl.debug_barrier、把 store 移入循环、num_stages=1、workspace_multibuffer 均无效；issue open，无修复。
 - **来源**：https://github.com/triton-lang/triton-ascend/issues/3807
 - **关联**：cross:INF-2768
+
+### TRN-0914 `npu_patch_fixed_indexer_te_suffix_oob` import 顺序触发 TE 后缀参数越界读，fp8 GEMM 静默错值
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-12
+
+- **原因对象**：编译器 / torch_npu / patch_fixed_indexer
+- **原因行为**：import torch_npu._inductor 会激活 default 后端并 patch 掉 _fixed_indexer 的 sz!=1 优化；TE 把 1 元素 scale 当 2D 后缀参数越界读。
+- **影响对象**：数值结果；梯度（静默错误）
+- **影响详情**：950DT/torch 2.15/torch_npu git1634501：先 import torch_npu._inductor.config 后，_scaled_mm tensorwise scale maxdiff 5.9~7.2；不 import 则 0.0。
+- **改进措施**：检测 对 fp8 _scaled_mm 的 tensorwise scale 路径与 eager/AclNN 对拍；分别在 import 与不 import torch_npu._inductor 两种顺序下编译。；修复 issue 给出 !51367 缓解：adjust_kernel_inputs 把 tensorwise scale expand 成 [m,n] stride-0 视图，两种 import 顺序 maxdiff 0.0；另建议恢复上游 _fixed_indexer 或收窄 patch 到 store 路径。未核实合入状态。
+- **来源**：https://gitcode.com/Ascend/pytorch/issues/6788
+
+### TRN-0915 `torchair_lazy_ascendc_hf32_cache_not_isolated` torchair 延迟加载 AscendC 时 HF32 配置未进缓存
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-12
+
+- **原因对象**：编译器 / torchair / AscendC 延迟初始化缓存
+- **原因行为**：首次 compile wrapper 先创建、AscendC 初始化补丁后安装；首次旧 __call__ 绕过新 compile_model，HF32/math type 未写入缓存配置，也没有精度快照 Guard。
+- **影响对象**：数值结果；模型权重（静默错误）
+- **影响详情**：FP32 abs(matmul(a,b))+d，256×4096 等：先开 HF32 跑一次并保留缓存目录，新进程关 HF32 仍返回开启时结果；max|diff| 0.10478，49,849/65,536 元素超 1e-4。
+- **改进措施**：检测 同一 TORCHINDUCTOR_CACHE_DIR 下切换 torch.npu.matmul.allow_hf32 重跑并对比输出；检查首次延迟 import AscendC 时是否安装精度快照/Guard。；修复 issue 报告本地修复后 xfusion 四轮 on/off_cached/off_fresh/off_repeat 均通过（off 三结果逐 bit 相同）；未核实上游 PR/合入。
+- **来源**：https://gitcode.com/Ascend/torchair/issues/1124
+- **关联**：cross:INF-2765；cross:INF-2775
+
+### TRN-0916 `npu_default_autotune_sub1_wrong_value` NPU default 后端 autotune 选中错值 config 间歇出错
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-12
+
+- **原因对象**：编译器 / torch_npu / default 后端 autotune
+- **原因行为**：autotune 候选池含 simd_simt_template + X0BLOCK_SUB=1 的错误 config；该 config 计时更快，按 min 选型被选中即静默错值，未选中即正确。
+- **影响对象**：数值结果；梯度（静默错误）
+- **影响详情**：default 后端编译 fused amax/exp/sum/gather（log-softmax 损失）时，30 次重编译 8 次选中 SUB=1，126/128 行错、max_abs 7.28845；SUB=2 或 simt_only 全对，无报错。
+- **改进措施**：检测 固定输入对拍 torch.compile 输出与 eager；打印 autotune winner，过滤/断言 simd_simt_template 下 X0BLOCK_SUB=1；清缓存多次重编译复现。；修复 issue 给出两方案：候选生成器过滤 SUB=1 的 simd_simt_template（2-5 行止血），或修模板的 SUB=1 行 mask/累加路径；issue open，未核实修复 PR。
+- **来源**：https://gitcode.com/Ascend/pytorch/issues/6812
+
+### TRN-0917 `npu_te_scalar_accum_non2d_row_wrong_softmax` TE 标量累加器非 2D-row 形态静默错值
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-12
+
+- **原因对象**：编译器 / torch_npu / TE 标量累加器布局态槽位迁移
+- **原因行为**：!49178 布局态机制只建模 2D-row 槽位迁移；3D strided 输入 finalize 槽位不完整导致 sum 重绑定错误，1-row unmasked/宽 tie 形态形状不一致或全部 tiling 不可编译。
+- **影响对象**：数值结果；隐状态（静默错误）
+- **影响详情**：950DT/TE：3D strided (32,8,8193) softmax 输出 max 8.79（上限 1.0）、0.2% 元素越值域；1-row (1,65536) amax 类型错，宽 tie (2,8193) 全部 tiling 编译失败。
+- **改进措施**：检测 对 TE 后端含 3D strided/1-row/宽 tie 的 softmax、amax 图与 eager 对拍；检查 scalar_accumulators 开关下的输出值域与编译结果。；修复 issue 建议修布局态槽位推导并覆盖非 2D-row 形态；缺陷二在 split_reductions=True 时触发调度断言；未核实修复 PR（issue open）。
+- **来源**：https://gitcode.com/Ascend/pytorch/issues/6811
+- **关联**：cross:INF-2428
 
 ## 运行时/执行
 
@@ -5784,6 +5842,17 @@
 - **改进措施**：检测 训练前检查特殊 token 嵌入行范数与 tie；用 stop 条件统计结束率，不要只看 loss；修复 规避：训练前 weight[im_end]=weight[endoftext]（实测 LoRA 51.0% strict、98% 结束）；TRL/模型侧修复未见 PR
 - **来源**：https://github.com/huggingface/trl/issues/8827
 
+### TRN-0909 `trl_chat_template_shrink_embedding_lora_lmhead` chat_template 缩 embedding 误训整个 lm_head
+
+`故障` · `pending_audit` · `sft` · `documented` · `NEW` · 发现 2026-12-12
+
+- **原因对象**：分词/模板 / trl / chat_template 扩容判定
+- **原因行为**：clone_chat_template 把 embedding resize 到 64 倍数，可缩小带 padding 的 embedding；filler 被当新 token，lm_head 进入 modules_to_save。
+- **影响对象**：模型权重；训练轨迹（静默错误）
+- **影响详情**：Qwen2.5-0.5B+Instruct 模板：embedding 151936→151680 行、tokenizer 补 15 个 filler；LoRA 可训练参数 540,672→136,459,392（21.65%），adapter 带完整 lm_head，无报错。
+- **改进措施**：检测 设置 chat_template_path 后比较 embedding 行数、tokenizer 长度与可训练参数清单；断言 resize 只增不减、且没有新增 filler token。；修复 待定（issue open，2026-12-11；期望仅在新 token 超出已有行时扩容，否则保持原模型与 tokenizer）
+- **来源**：https://github.com/huggingface/trl/issues/8926
+
 ## 模型定义
 
 ### TRN-0097 `sparse_attn_window_crosses_packed_document_boundary` torchtitan DSV4 稀疏注意力窗口跨越 packed 文档边界
@@ -6541,6 +6610,40 @@
 - **改进措施**：检测 训练前后逐位比较 conv1d.weight 与 q_proj.weight；打印参数 dtype，bf16 的 conv1d 在 lr≤1e-6 下应怀疑未更新。；修复 规避：加载后把 conv1d 权重转 fp32，或提高学习率到能跨过 bf16 间距；上游 transformers issue #51885 未修，未见 TRL PR。
 - **来源**：https://github.com/huggingface/trl/issues/8873；https://github.com/huggingface/transformers/issues/51885
 
+### TRN-0906 `mindspeed_llm_ha_recovery_missing_expert_bias` MindSpeed-LLM HA 恢复漏搬 expert_bias buffer
+
+`故障` · `pending_audit` · `pretrain` · `documented` · `var` · 发现 2026-12-12
+
+- **原因对象**：权重/检查点 / mindspeed-llm / TFT 内存恢复状态迁移
+- **原因行为**：TFT 进程级恢复只迁参数和优化器矩，不包含注册 buffer；重启 rank 的六个路由 expert_bias 收完内存修复数据后仍为零，首个重放步按零偏置路由。
+- **影响对象**：隐状态；训练信号（静默错误）
+- **影响详情**：DeepSeek-V4 16×950DT 确定性训练：隔离掩码后 forward/local loss 各 2/32 份差异，均来自重启 rank 8；恢复原始 FP32 bias 后 160/160 匹配，BF16 往返仍 159/160 差异。
+- **改进措施**：检测 恢复后逐 rank 对比 expert_bias 与基线；对重放步做逐 microbatch forward/local loss 对拍，并检查注册 buffer 是否随参数/优化器状态一起迁移。；修复 待定（issue open，2026-12-11；期望恢复时带上回滚安全点的原始 FP32 偏置，不把 BF16 往返值当等价）
+- **来源**：https://gitcode.com/Ascend/MindSpeed-LLM/issues/2018
+- **关联**：var:TRN-0749
+
+### TRN-0907 `megatron_upcycling_nonsilu_glu_corrupt` MoE upcycling 非 SiLU GLU 权重错分且丢 bias
+
+`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-12
+
+- **原因对象**：权重/检查点 / megatron-lm / upcycling_utils 状态字典转换
+- **原因行为**：dense→MoE 上采样只按 SiLU 拆 [gate;up]：非 SiLU GLU 按 granularity 直切而非逐对分组；Squared-ReGLU 缩放用 1/3 而非 1/4；TE 分支漏转 bias。
+- **影响对象**：模型权重；隐状态（静默错误）
+- **影响详情**：upcycle 后 step 0 即偏离 dense 函数保持：GEGLU granularity=2 rel-L2 1.316、Squared-ReGLU 1.556、GELU g=1 0.252；TEGroupedMLP fc1/fc2 bias 全 0；无报错。
+- **改进措施**：检测 upcycle 后对 step 0 的 MoE 与 dense MLP 输出做 rel-L2/逐元素对拍；检查 TEGroupedMLP 的 fc1/fc2 bias 是否全零、router.bias 是否按组复制。；修复 待定（issue open，2026-12-11，未给出修复 PR）
+- **来源**：https://github.com/NVIDIA/Megatron-LM/issues/10486
+
+### TRN-0910 `msswift_megatron_rng_shard_dp_cp_collapse` ms-swift Megatron ckpt 按 DP×CP 折叠 RNG 状态
+
+`故障` · `pending_audit` · `sft` · `documented` · `NEW` · 发现 2026-12-12
+
+- **原因对象**：权重/检查点 / ms-swift / _get_rng_state 分片
+- **原因行为**：非 FSDP MCore ckpt 把 rng_state 包成 (PP,TP) ShardedObject，replica_id 含 CP；所有 DP×CP rank 被当副本，存档丢弃其余 RNG，恢复时全被 rank0 覆盖。
+- **影响对象**：训练样本流；训练轨迹（静默错误）
+- **影响详情**：32×B300 TP1/PP1/CP4/DP8 恢复首步 grad_norm +1.519、max|Δloss| 6.89e-4（8×H800）；dp_cp_rank>0 的 RNG 被 rank0 覆盖，无报错。
+- **改进措施**：检测 恢复前后逐 rank 比较 CUDA RNG state；CP>1 或变长 packing、开 --save_rng/--load_rng 时对拍恢复步 loss/grad_norm。；修复 issue 作者给出向后兼容修复：rng_state 按 (PP,TP,DP×CP) 三维分片、replica_id=0，并在 common.pt 记录 swift_rng_sharding/dp_size/cp_size；未核实是否合入（issue open）。
+- **来源**：https://github.com/modelscope/ms-swift/issues/10767
+
 ## 数据管线
 
 ### TRN-0057 `epoch_boundary_resume_silent_skip` verl SFT 在 epoch 边界 resume 静默跳过下一 epoch
@@ -7084,6 +7187,17 @@
 - **影响详情**：两个 77/73 token prompt 同批时，73-token prompt 前 4 个 pad(0) 被标记为真实 prompt；标准 prompt 同样受影响；GRPO/RLOO/Distillation/GOLD/SDFT/SDPO 共用该代码，无报错。
 - **改进措施**：检测 构造长短不一的 prompt 批，检查 _generate_and_score_completions 输出的 prompt_ids/prompt_mask：短 prompt 是否含前导 pad id 且 mask=1。；修复 规避：按 attention_mask 去掉 padding 后再组 batch；issue 建议恢复对 processors 默认 padding 的 unpadding；未见修复 PR。
 - **来源**：https://github.com/huggingface/trl/issues/8871
+
+### TRN-0913 `mindspeed_llm_gptdataset_mask_reuse_padding_pollution` GPTDataset 复用掩码被 padding 污染，样本依赖访问顺序
+
+`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-12
+
+- **原因对象**：数据管线 / mindspeed-llm / GPTDataset loss_mask 缓冲复用
+- **原因行为**：GPTDataset 复用同一块 loss_mask 缓冲，逐样本 padding 直接写入；前序样本的 padding 残留到后续样本，使同一样本的结果依赖它在 batch 中的访问顺序。
+- **影响对象**：训练样本流；训练信号（静默错误）
+- **影响详情**：DeepSeek-V4 进程恢复重放步 32/32 份 batch 的 loss_mask 与基线不同；隔离掩码后 forward/local loss 差异从 32/32 降到 2/32，剩余差异来自 expert_bias。
+- **改进措施**：检测 固定样本集合按不同访问顺序重放，逐样本比较 loss_mask；检查 padding 是否写入复用的掩码缓冲而非每样本新分配。；修复 待定（issue open，2026-12-11；已定位到逐样本 padding 写入复用掩码，未见修复 PR）
+- **来源**：https://gitcode.com/Ascend/MindSpeed-LLM/issues/2018
 
 ## 优化器
 
@@ -7924,7 +8038,7 @@
 
 - **原因对象**：损失计算 / verl / logprobs_from_logits
 - **原因行为**：logp_t=z_t-logsumexp(z) 把标签自身 exp(0)=1 计入和式：margin 超 ~16.6 后 fp32 的 1+exp(-m) 舍入为 1，logprob 与标签梯度变精确 0，其余梯度保留。
-- **影响对象**：梯度；训练信号（静默错误）
+- **影响对象**：训练信号；梯度（静默错误）
 - **影响详情**：30.0 margin 下 logprob=0、label_grad=0、other_grads_sum=-2.994e-09（fp64 参考 -2.994e-09）；bf16 分支 margin~5.5 即触发；Triton fused linear CE 同病。
 - **改进措施**：检测 大 margin 标签（如 30.0）单元对拍 fp64；检查梯度逐元素和是否为零。；修复 待定（issue open，未见修复 PR）。
 - **来源**：https://github.com/verl-project/verl/issues/8376；https://github.com/verl-project/verl/issues/9087
@@ -8119,6 +8233,17 @@
 - **影响详情**：labels=-100 时：sum/mean loss 可能 NaN 或看似有限；reduction='none' 时 logprob 为 -lse 或未初始化垃圾，2D labels 下可写入 -lse；反向仍注入非零梯度，实测 hidden.grad norm 30.7。
 - **改进措施**：检测 对含 -100 的 labels 用 triton 后端与 liger/F.cross_entropy 对拍 logprob 与梯度；出参预填 poison 内存检测未写位置；修复 待定（issue open，2026-12-06；liger 后端已正确传 ignore_index=-100，triton 后端尚未修）
 - **来源**：https://github.com/verl-project/verl/issues/9064
+
+### TRN-0912 `openrlhf_kl_entropy_ignore_loss_agg_mode` OpenRLHF KL/entropy 未跟随 loss_agg_mode 聚合
+
+`故障` · `pending_audit` · `rl` · `documented` · `NEW` · 发现 2026-12-12
+
+- **原因对象**：损失计算 / openrlhf / ppo_actor 损失聚合
+- **原因行为**：PolicyLoss 按 loss_agg_mode 传 token_level_loss，KL/entropy 的 aggregate_loss 未传该参数、默认 token-mean；两项仍按 token 加权。
+- **影响对象**：训练信号；梯度（静默错误）
+- **影响详情**：1 token 与 3 token 两条响应：策略项每响应权重 [0.5,0.5]，KL 项 [0.25,0.75]；长响应被 KL 过度正则、短响应不足，loss 与报错均正常。
+- **改进措施**：检测 固定两条不同长度响应，比较 policy/KL/entropy 三项的每响应梯度权重；断言三项都遵循同一个 loss_agg_mode。；修复 issue 给出改法：两处 aggregate_loss 传入 token_level_loss=self.args.actor.loss_agg_mode == 'token-mean'；未核实 PR/合入状态（issue open）。
+- **来源**：https://github.com/OpenRLHF/OpenRLHF/issues/1475
 
 ## MoE路由
 
@@ -8470,7 +8595,7 @@
 - **影响对象**：数值结果；模型权重；训练轨迹（静默错误）
 - **影响详情**：开 --moe-expert-capacity-factor 与 --moe-pad-expert-input-to-capacity 时 expert bias 更新恒 0、负载均衡失效；不 pad 时计数被截到 capacity，冷专家 bias 被错误压低。loss 正常、无报错。
 - **改进措施**：检测 打印 local_tokens_per_expert 与 get_updated_expert_bias 的更新量；drop-and-pad 下更新量不应全 0；修复 待定（issue open，未见修复 PR）
-- **来源**：https://github.com/NVIDIA/Megatron-LM/issues/9962
+- **来源**：https://github.com/NVIDIA/Megatron-LM/issues/9962；https://github.com/NVIDIA/Megatron-LM/issues/10462
 
 ### TRN-0903 `deepspeed_zero_empty_expert_grad_inplace_mutation` 空专家清零就地改写共享梯度
 
@@ -9975,7 +10100,7 @@
 - **原因对象**：RL训练回路 / verl / sglang delta_loader
 - **原因行为**：_masked_copy 只按 NaN 掩码更新，变换 loader 的第二段 copy_(-exp(param)) 全程无 NaN，导致整张量被再次变换，A=-exp(A_log) 变成 -exp(-exp(A_log))
 - **影响对象**：模型权重；训练信号（静默错误）
-- **影响详情**：稀疏 delta 同步（encoding=indices）每步把未更新的 Mamba head 再套一层 -exp；rollout 权重与训练侧分叉，logprob/reward 逐步漂移，无报错。
+- **影响详情**：增量/稀疏 delta 同步（encoding=indices）每步把未更新的 Mamba head 再套一层 -exp；推理侧（rollout）参数与训练侧悄悄不一致、权重对不上，logprob/reward 逐步漂移，无报错。
 - **改进措施**：检测 待定；修复 待定（issue 未给出修复 PR；建议 _masked_copy 区分原始 checkpoint 加载与变换后写入）
 - **来源**：https://github.com/verl-project/verl/issues/9065
 
@@ -9989,6 +10114,29 @@
 - **影响详情**：IS ratio 变成 exp(actor_logprob-0)，等于 actor 自身概率而非约 1；Qwen2.5-0.5B/GSM8K 实测 token 级 10.6% 被丢、保留 token loss 按自身概率缩放（均值 0.96），seq 级几何均值 0.54–0.92；无报错。
 - **改进措施**：检测 开 --algo.advantage.is_correction_level 时打印 rollout_log_probs 与 actor logprob；若前者恒 0 而后者非 0，检查 agent 请求是否带 logprobs=True。；修复 规避：在自定义 run_agent 的 chat.completions.create 中显式传 logprobs=True；issue 建议 executor 无条件向 vLLM 请求 logprobs、仅按 client 需求决定是否返回；未见修复 PR。
 - **来源**：https://github.com/OpenRLHF/OpenRLHF/issues/1477
+
+### TRN-0908 `torchtitan_rollout_cap_exceeds_context_silent_drop` rollout 上限超生成上下文，长多轮样本静默丢弃
+
+`故障` · `pending_audit` · `rl` · `documented` · `NEW` · 发现 2026-12-12
+
+- **原因对象**：RL训练回路 / torchtitan / TokenEnv rollout 上限
+- **原因行为**：TokenEnv 只用 max_rollout_tokens 判 prompt 过长，vLLM 用模型 max_context_length 拒绝；两个上限无交叉校验，超长多轮 rollout 被标 error_infra 后不进训练。
+- **影响对象**：训练样本流；训练轨迹（静默错误）
+- **影响详情**：max_rollout_tokens=2048、seq_len=256 的 alphabet-sort GRPO 5 步：error_infra 0.09→0.50，累计 164 条长多轮 rollout 未训练；exit 0，训练分布偏向短回合。
+- **改进措施**：检测 启动时断言 max_rollout_tokens ≤ 生成模型 max_context_length；监控 rollout/status_rate/error_infra 与 training_sample_builder/num_rollouts_dropped/untrainable。；修复 待定（issue open，2026-12-10；Controller.Config.__post_init__ 已有 TODO，未给修复 PR）
+- **来源**：https://github.com/pytorch/torchtitan/issues/6699
+
+### TRN-0911 `msswift_gdpo_constant_reward_noise_advantage` ms-swift gdpo 同酬组浮点残差放大 advantage
+
+`故障` · `pending_audit` · `rl` · `documented` · `var` · 发现 2026-12-12
+
+- **原因对象**：RL训练回路 / ms-swift / gdpo 组内归一化
+- **原因行为**：gdpo 对每个 reward 做 (r-mean)/(std+1e-8) 组内归一化；常数 reward 的 fp32 mean 有 ~1e-8 残差，std 同量级，epsilon 压不住，归一化后得到 ±0.5~0.7。
+- **影响对象**：训练信号；训练轨迹（静默错误）
+- **影响详情**：组内常数 reward（0.3/0.7/0.9）在 K=6/7/12 等组大小下 advantage 应 0，实测 +0.724/+0.728/−0.509；符号随组大小与常数变化，HF/Megatron/Ray 共用。
+- **改进措施**：检测 对组内 max==min 的 reward 断言归一化后 advantage 全零；监控同酬组的 advantage 分布，而不是只看 reward 均值。；修复 issue 建议在除以 std 前把 max==min 组的中心化 reward 置零（忽略 NaN）；issue 已 closed，未核实修复 PR 与发布版本。
+- **来源**：https://github.com/modelscope/ms-swift/issues/10763
+- **关联**：var:TRN-0509
 
 ## 观测/评测
 

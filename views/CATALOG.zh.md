@@ -3,7 +3,7 @@
 > 本文件由 `python3 tools/catalog_tool.py build` 从 `catalog/entries/*.yaml` 生成，**不要手改**。
 > 字段说明见 `catalog/SCHEMA.md`，受控词表见 `catalog/vocab.yaml`。
 
-共 916 条；状态：active 864、merged 4、pending_audit 16、retired 32
+共 916 条；状态：active 880、merged 4、retired 32
 
 | 原因子系统 | 条数 |
 |---|---|
@@ -3246,6 +3246,7 @@
 - **影响详情**：A3/A2 上 mat2 n=65536 时两段 rc=0/0，out 整块保持调用前金丝雀（0xADAD 等 4 种图案全保留）；n=65535 与同 shape 的 ND 入口结果正确。
 - **改进措施**：检测 对 NZ 权重矩阵乘在 n=65535/65536 边界预填金丝雀，执行后检查 out 是否被写；同时查 plog 是否出现 AI Core exception 507015 而未返回错误码。；修复 待定（issue open，2026-11-30，无修复 PR；根因锚 batch_mat_mul_v3_base_tiling.cpp:50 的 65535 上限与 :419 的 DoUnAlignCommonTiling）
 - **来源**：https://gitcode.com/cann/ops-nn/issues/10784
+- **关联**：cross:INF-2778
 
 ### TRN-0845 `opsnn_rmsnormgrad_dgamma_u32_u31_narrowing` RmsNormGrad dgamma 大行数 32 位字段收窄
 
@@ -3430,10 +3431,10 @@
 
 ### TRN-0898 `cann_inplace_index_add_simt_sort_loses_updates` inplace_index_add 排序模板丢失几乎全部更新
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-11
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-11
 
 - **原因对象**：算子/内核 / cann / IndexAdd SimtSort 模板
-- **原因行为**：useSort=updatesInAxis/varInAxis≥5 切到 SimtSort（tiling key 500000）；排序与 NoSort 两分支均未完成原子累加，kernel 正常返回但输出保持 var 初值。
+- **原因行为**：useSort=updatesInAxis/varInAxis≥5切SimtSort（tiling key 500000）；排序与NoSort分支原子加更新丢失约99.9%，执行无报错、perf正常，输出几乎等于var初值。
 - **影响对象**：数值结果；模型权重（静默错误）
 - **影响详情**：Ascend950PR/CANN9.3.0，varInAxis=20000、afterAxis=63、fp16、均匀随机indices：99999非排序100%通过；100000排序匹配0.685%，134500为0.105%，670000/2000000约0%；无报错，输出几乎等于var初值。
 - **改进措施**：检测 在 useSort 阈值两侧（99999/100000 updates，var=20000）用 var=0、updates 常量 2^-7、固定种子均匀 indices 做 A/B，逐元素比较输出与 golden；L0 用例都在 useSort<5，必须专门覆盖跨阈值配置。；修复 issue 给出阈值扫描与 ttk 回归用例；未见修复 PR，未核实发布版本。
@@ -3442,7 +3443,7 @@
 
 ### TRN-0918 `moe_combine_rstd_noncontig_silent_write` MoE CombineAddRmsNorm 非连续 rstdOut 静默错写
 
-`故障` · `pending_audit` · `pretrain` · `documented` · `var` · 发现 2026-12-12
+`故障` · `active` · `pretrain` · `documented` · `var` · 发现 2026-12-12
 
 - **原因对象**：算子/内核 / cann / MoE combine rstdOut 写入
 - **原因行为**：aclnn 层不校验 rstdOut 连续性、不转连续；各 arch kernel 只按 tokenIndex 线性写，忽略 view strides，也不给 gap 兜底。
@@ -4114,7 +4115,7 @@
 
 ### TRN-0914 `npu_patch_fixed_indexer_te_suffix_oob` import 顺序触发 TE 后缀参数越界读，fp8 GEMM 静默错值
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-12
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-12
 
 - **原因对象**：编译器 / torch_npu / patch_fixed_indexer
 - **原因行为**：import torch_npu._inductor 会激活 default 后端并 patch 掉 _fixed_indexer 的 sz!=1 优化；TE 把 1 元素 scale 当 2D 后缀参数越界读。
@@ -4125,7 +4126,7 @@
 
 ### TRN-0915 `torchair_lazy_ascendc_hf32_cache_not_isolated` torchair 延迟加载 AscendC 时 HF32 配置未进缓存
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-12
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-12
 
 - **原因对象**：编译器 / torchair / AscendC 延迟初始化缓存
 - **原因行为**：首次 compile wrapper 先创建、AscendC 初始化补丁后安装；首次旧 __call__ 绕过新 compile_model，HF32/math type 未写入缓存配置，也没有精度快照 Guard。
@@ -4137,18 +4138,18 @@
 
 ### TRN-0916 `npu_default_autotune_sub1_wrong_value` NPU default 后端 autotune 选中错值 config 间歇出错
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-12
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-12
 
 - **原因对象**：编译器 / torch_npu / default 后端 autotune
 - **原因行为**：autotune 候选池含 simd_simt_template + X0BLOCK_SUB=1 的错误 config；该 config 计时更快，按 min 选型被选中即静默错值，未选中即正确。
-- **影响对象**：数值结果；梯度（静默错误）
+- **影响对象**：数值结果；梯度（不可复现）
 - **影响详情**：default 后端编译 fused amax/exp/sum/gather（log-softmax 损失）时，30 次重编译 8 次选中 SUB=1，126/128 行错、max_abs 7.28845；SUB=2 或 simt_only 全对，无报错。
 - **改进措施**：检测 固定输入对拍 torch.compile 输出与 eager；打印 autotune winner，过滤/断言 simd_simt_template 下 X0BLOCK_SUB=1；清缓存多次重编译复现。；修复 issue 给出两方案：候选生成器过滤 SUB=1 的 simd_simt_template（2-5 行止血），或修模板的 SUB=1 行 mask/累加路径；issue open，未核实修复 PR。
 - **来源**：https://gitcode.com/Ascend/pytorch/issues/6812
 
 ### TRN-0917 `npu_te_scalar_accum_non2d_row_wrong_softmax` TE 标量累加器非 2D-row 形态静默错值
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-12
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-12
 
 - **原因对象**：编译器 / torch_npu / TE 标量累加器布局态槽位迁移
 - **原因行为**：!49178 布局态机制只建模 2D-row 槽位迁移；3D strided 输入 finalize 槽位不完整导致 sum 重绑定错误，1-row unmasked/宽 tie 形态形状不一致或全部 tiling 不可编译。
@@ -5844,7 +5845,7 @@
 
 ### TRN-0909 `trl_chat_template_shrink_embedding_lora_lmhead` chat_template 缩 embedding 误训整个 lm_head
 
-`故障` · `pending_audit` · `sft` · `documented` · `NEW` · 发现 2026-12-12
+`故障` · `active` · `sft` · `documented` · `NEW` · 发现 2026-12-12
 
 - **原因对象**：分词/模板 / trl / chat_template 扩容判定
 - **原因行为**：clone_chat_template 把 embedding resize 到 64 倍数，可缩小带 padding 的 embedding；filler 被当新 token，lm_head 进入 modules_to_save。
@@ -6058,10 +6059,10 @@
 
 ### TRN-0902 `trl_gemma_image_attention_mask_dropped_flash_attn` Gemma 图文训练静默丢图像注意力掩码
 
-`故障` · `pending_audit` · `sft；rl` · `documented` · `NEW` · 发现 2026-12-11
+`故障` · `active` · `sft；rl` · `documented` · `NEW` · 发现 2026-12-11
 
 - **原因对象**：模型定义 / trl / Gemma FlashAttention 检查
-- **原因行为**：把 Flash Attention 只设在 text_config 时绕过 TRL 的整模型检查；Gemma 3/4 26B-A4B 等图像 token 需要双向注意力，实际以 causal 掩码训练。
+- **原因行为**：TRL main 在 transformers≥5.24.0 或 TRL≤1.19 下未拦截 text_config/语言模型层设 Flash Attention，Gemma 视觉 token 双向掩码被丢，按 causal 训练。
 - **影响对象**：隐状态；训练轨迹（静默错误）
 - **影响详情**：H100/transformers 5.25.1：SFT 正常训练无报错，图像 batch logits 与 sdpa 最大差 0.397（Gemma 4）、0.372（Gemma 3），与强制 causal mask 的 sdpa 完全一致；TRL ≤1.19 全版本静默。
 - **改进措施**：检测 图文 batch 分别用 sdpa 与 text_config=flash-attn 前向，比较 logits；检查 get_text_config()._attn_implementation 是否被 TRL 的 Flash Attention 门控读取。；修复 修复 PR https://github.com/huggingface/trl/pull/8865 （merged 2026-12-09）：按是否会丢图像 mask 决定拒绝 Flash Attention，text_config 路由也覆盖；issue #8862 closed completed。
@@ -6612,11 +6613,11 @@
 
 ### TRN-0906 `mindspeed_llm_ha_recovery_missing_expert_bias` MindSpeed-LLM HA 恢复漏搬 expert_bias buffer
 
-`故障` · `pending_audit` · `pretrain` · `documented` · `var` · 发现 2026-12-12
+`故障` · `active` · `pretrain` · `documented` · `var` · 发现 2026-12-12
 
 - **原因对象**：权重/检查点 / mindspeed-llm / TFT 内存恢复状态迁移
 - **原因行为**：TFT 进程级恢复只迁参数和优化器矩，不包含注册 buffer；重启 rank 的六个路由 expert_bias 收完内存修复数据后仍为零，首个重放步按零偏置路由。
-- **影响对象**：隐状态；训练信号（静默错误）
+- **影响对象**：模型权重；隐状态；训练信号（静默错误）
 - **影响详情**：DeepSeek-V4 16×950DT 确定性训练：隔离掩码后 forward/local loss 各 2/32 份差异，均来自重启 rank 8；恢复原始 FP32 bias 后 160/160 匹配，BF16 往返仍 159/160 差异。
 - **改进措施**：检测 恢复后逐 rank 对比 expert_bias 与基线；对重放步做逐 microbatch forward/local loss 对拍，并检查注册 buffer 是否随参数/优化器状态一起迁移。；修复 待定（issue open，2026-12-11；期望恢复时带上回滚安全点的原始 FP32 偏置，不把 BF16 往返值当等价）
 - **来源**：https://gitcode.com/Ascend/MindSpeed-LLM/issues/2018
@@ -6624,7 +6625,7 @@
 
 ### TRN-0907 `megatron_upcycling_nonsilu_glu_corrupt` MoE upcycling 非 SiLU GLU 权重错分且丢 bias
 
-`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-12
+`故障` · `active` · `pretrain` · `documented` · `NEW` · 发现 2026-12-12
 
 - **原因对象**：权重/检查点 / megatron-lm / upcycling_utils 状态字典转换
 - **原因行为**：dense→MoE 上采样只按 SiLU 拆 [gate;up]：非 SiLU GLU 按 granularity 直切而非逐对分组；Squared-ReGLU 缩放用 1/3 而非 1/4；TE 分支漏转 bias。
@@ -6635,7 +6636,7 @@
 
 ### TRN-0910 `msswift_megatron_rng_shard_dp_cp_collapse` ms-swift Megatron ckpt 按 DP×CP 折叠 RNG 状态
 
-`故障` · `pending_audit` · `sft` · `documented` · `NEW` · 发现 2026-12-12
+`故障` · `active` · `sft` · `documented` · `NEW` · 发现 2026-12-12
 
 - **原因对象**：权重/检查点 / ms-swift / _get_rng_state 分片
 - **原因行为**：非 FSDP MCore ckpt 把 rng_state 包成 (PP,TP) ShardedObject，replica_id 含 CP；所有 DP×CP rank 被当副本，存档丢弃其余 RNG，恢复时全被 rank0 覆盖。
@@ -7190,7 +7191,7 @@
 
 ### TRN-0913 `mindspeed_llm_gptdataset_mask_reuse_padding_pollution` GPTDataset 复用掩码被 padding 污染，样本依赖访问顺序
 
-`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-12
+`故障` · `active` · `pretrain` · `documented` · `NEW` · 发现 2026-12-12
 
 - **原因对象**：数据管线 / mindspeed-llm / GPTDataset loss_mask 缓冲复用
 - **原因行为**：GPTDataset 复用同一块 loss_mask 缓冲，逐样本 padding 直接写入；前序样本的 padding 残留到后续样本，使同一样本的结果依赖它在 batch 中的访问顺序。
@@ -8236,12 +8237,12 @@
 
 ### TRN-0912 `openrlhf_kl_entropy_ignore_loss_agg_mode` OpenRLHF KL/entropy 未跟随 loss_agg_mode 聚合
 
-`故障` · `pending_audit` · `rl` · `documented` · `NEW` · 发现 2026-12-12
+`故障` · `active` · `rl` · `documented` · `NEW` · 发现 2026-12-12
 
 - **原因对象**：损失计算 / openrlhf / ppo_actor 损失聚合
 - **原因行为**：PolicyLoss 按 loss_agg_mode 传 token_level_loss，KL/entropy 的 aggregate_loss 未传该参数、默认 token-mean；两项仍按 token 加权。
 - **影响对象**：训练信号；梯度（静默错误）
-- **影响详情**：1 token 与 3 token 两条响应：策略项每响应权重 [0.5,0.5]，KL 项 [0.25,0.75]；长响应被 KL 过度正则、短响应不足，loss 与报错均正常。
+- **影响详情**：PPO/GRPO 中 --actor.loss_agg_mode=seq-mean-token-mean 且开启 KL 或 entropy loss、batch 响应长度不一时，长响应 KL/entropy 权重约按长度放大、短响应少正则；loss 曲线、KL 指标正常，只有拆开每项权重才发现
 - **改进措施**：检测 固定两条不同长度响应，比较 policy/KL/entropy 三项的每响应梯度权重；断言三项都遵循同一个 loss_agg_mode。；修复 issue 给出改法：两处 aggregate_loss 传入 token_level_loss=self.args.actor.loss_agg_mode == 'token-mean'；未核实 PR/合入状态（issue open）。
 - **来源**：https://github.com/OpenRLHF/OpenRLHF/issues/1475
 
@@ -10106,7 +10107,7 @@
 
 ### TRN-0899 `openrlhf_agent_executor_zero_rollout_logprobs` Agent executor 缺省 rollout logprob 为 0
 
-`故障` · `pending_audit` · `rl` · `documented` · `NEW` · 发现 2026-12-11
+`故障` · `active` · `rl` · `documented` · `NEW` · 发现 2026-12-11
 
 - **原因对象**：RL训练回路 / openrlhf / agent executor 会话拼接
 - **原因行为**：_stitch_session 把 rollout_log_probs 初始化为全 0.0，只有 client 带 logprobs=True 的 trace 才回填；外部 agent 覆写未传时整段保持 0。
@@ -10117,10 +10118,10 @@
 
 ### TRN-0908 `torchtitan_rollout_cap_exceeds_context_silent_drop` rollout 上限超生成上下文，长多轮样本静默丢弃
 
-`故障` · `pending_audit` · `rl` · `documented` · `NEW` · 发现 2026-12-12
+`故障` · `active` · `rl` · `documented` · `NEW` · 发现 2026-12-12
 
 - **原因对象**：RL训练回路 / torchtitan / TokenEnv rollout 上限
-- **原因行为**：TokenEnv 只用 max_rollout_tokens 判 prompt 过长，vLLM 用模型 max_context_length 拒绝；两个上限无交叉校验，超长多轮 rollout 被标 error_infra 后不进训练。
+- **原因行为**：TokenEnv 仅以 max_rollout_tokens 判断 prompt 过长，未与生成侧 vLLM 的 max_model_len/max_context_length 交叉校验。
 - **影响对象**：训练样本流；训练轨迹（静默错误）
 - **影响详情**：max_rollout_tokens=2048、seq_len=256 的 alphabet-sort GRPO 5 步：error_infra 0.09→0.50，累计 164 条长多轮 rollout 未训练；exit 0，训练分布偏向短回合。
 - **改进措施**：检测 启动时断言 max_rollout_tokens ≤ 生成模型 max_context_length；监控 rollout/status_rate/error_infra 与 training_sample_builder/num_rollouts_dropped/untrainable。；修复 待定（issue open，2026-12-10；Controller.Config.__post_init__ 已有 TODO，未给修复 PR）
@@ -10128,12 +10129,12 @@
 
 ### TRN-0911 `msswift_gdpo_constant_reward_noise_advantage` ms-swift gdpo 同酬组浮点残差放大 advantage
 
-`故障` · `pending_audit` · `rl` · `documented` · `var` · 发现 2026-12-12
+`故障` · `active` · `rl` · `documented` · `var` · 发现 2026-12-12
 
 - **原因对象**：RL训练回路 / ms-swift / gdpo 组内归一化
 - **原因行为**：gdpo 对每个 reward 做 (r-mean)/(std+1e-8) 组内归一化；常数 reward 的 fp32 mean 有 ~1e-8 残差，std 同量级，epsilon 压不住，归一化后得到 ±0.5~0.7。
 - **影响对象**：训练信号；训练轨迹（静默错误）
-- **影响详情**：组内常数 reward（0.3/0.7/0.9）在 K=6/7/12 等组大小下 advantage 应 0，实测 +0.724/+0.728/−0.509；符号随组大小与常数变化，HF/Megatron/Ray 共用。
+- **影响详情**：scale_rewards='gdpo' 且某 reward 组内常数时，K=6/7/12 的 advantage 应 0，实测 +0.724/+0.728/−0.509，K=8 为 0；0.1..0.9 扫描部分 K 有 |advantage|>0.01。
 - **改进措施**：检测 对组内 max==min 的 reward 断言归一化后 advantage 全零；监控同酬组的 advantage 分布，而不是只看 reward 均值。；修复 issue 建议在除以 std 前把 max==min 组的中心化 reward 置零（忽略 NaN）；issue 已 closed，未核实修复 PR 与发布版本。
 - **来源**：https://github.com/modelscope/ms-swift/issues/10763
 - **关联**：var:TRN-0509

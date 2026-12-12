@@ -4,7 +4,7 @@ slug: npu_default_autotune_sub1_wrong_value
 aliases: []
 title: NPU default 后端 autotune 选中错值 config 间歇出错
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 编译器
@@ -16,7 +16,7 @@ effect:
   - 数值结果
   - 梯度
   detail: default 后端编译 fused amax/exp/sum/gather（log-softmax 损失）时，30 次重编译 8 次选中 SUB=1，126/128 行错、max_abs 7.28845；SUB=2 或 simt_only 全对，无报错。
-  visibility: 静默错误
+  visibility: 不可复现
 mitigation:
   detect: 固定输入对拍 torch.compile 输出与 eager；打印 autotune winner，过滤/断言 simd_simt_template 下 X0BLOCK_SUB=1；清缓存多次重编译复现。
   fix: issue 给出两方案：候选生成器过滤 SUB=1 的 simd_simt_template（2-5 行止血），或修模板的 SUB=1 行 mask/累加路径；issue open，未核实修复 PR。
@@ -40,3 +40,17 @@ original:
 migration:
   method: scan
   scanned: '2026-12-12'
+  audit:
+    round: daily-audit-2026-12-12
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    corrected:
+      visibility:
+        from: 静默错误
+        to: 不可复现

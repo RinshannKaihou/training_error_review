@@ -4,10 +4,10 @@ slug: triton_ascend_libdevice_large_input_reduction
 aliases: []
 title: triton-ascend libdevice 大输入归约与 erfc 抵消
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
-  - subsystem: 编译器
+  - subsystem: 算子/内核
     stack: triton-ascend
     component: libdevice __hmf_*_fp32 内建
   behavior: A5 上 libdevice 的 sin/cos/tan 与 fmod 走 __hmf_*_fp32 内建，FP32 大参数归约失效；erfc 用 1-erf(x) 相减，x≥3.95 抵消为 0，均未报错。
@@ -15,8 +15,8 @@ effect:
   objects:
   - 数值结果
   - 隐状态
-  detail: sin(1e10) 返回 -1.015e24（应 -0.4875）、cos(1e10) 5.707e25（应 0.8731）、fmod(1e9,3) -26（应 1）、erfc(4.0)=0（应 1.54e-8）；3.6.0 nightly 独有，3.2.0 正确。
-  visibility: 静默错误
+  detail: sin(1e10)=-1.015e24（应-0.4875）、cos(1e10)=5.707e25（应0.8731）、fmod(1e9,3)=-26（应1）、erfc(4.0)=0（应1.54e-8）；3.2.0计算sin(1e10)/cos(1e10)正确，3.6.0切换内建引入回归。
+  visibility: 数值异常
 mitigation:
   detect: 用 |x|=1e8~1e12 的 sin/cos/tan、1e9~1e38 的 fmod、3.9~5 的 erfc 与 torch CPU 对拍；同时对照 tl.sin/tl.cos 以区分 libdevice 内建路径。
   fix: 待定（#3848/#3850/#3852 均 open，2026-12-12；#3848 指出 3.6.0 切换 __hmf_*_fp32 引入，可用 3.2.0 对照；未见修复 PR）
@@ -44,3 +44,22 @@ original:
 migration:
   method: scan
   scanned: '2026-12-13'
+  audit:
+    round: daily-audit-2026-12-13
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    corrected:
+      subsystem:
+        from: 编译器
+        to: 算子/内核
+      visibility:
+        from: 静默错误
+        to: 数值异常
+    rewritten:
+    - detail

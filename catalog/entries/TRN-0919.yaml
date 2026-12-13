@@ -4,7 +4,7 @@ slug: npu_fused_optimizer_stale_grad_buffer
 aliases: []
 title: 融合优化器换梯度后仍更新旧缓冲
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 优化器
@@ -16,7 +16,7 @@ effect:
   - 模型权重
   - 优化器状态
   - 训练轨迹
-  detail: SGD 复现：grad=3 的第二步仍按首次 grad=1 更新，参数 -1.0（应 -3），zero_grad 后旧 grad 仍为 3；AdamW/BertAdam 断点恢复步数可到 3（标准 2），预热恢复逐参数步数仍 0。
+  detail: SGD首次step后改p.grad=3再step，仍按首次grad=1更新，得-1.0非-3.0；zero_grad只清旧缓冲，新p.grad仍为3。标准AdamW张量型step=1载入融合实例再step，步数可达3（标准2）；BertAdam预热存档重建恢复与连续执行不一致，逐参数步数可能仍为0。
   visibility: 静默错误
 mitigation:
   detect: 替换 p.grad / zero_grad 后检查优化器实际消费的梯度：单参数 SGD 两次不同梯度 step 与解析解对拍；加载标准 AdamW/BertAdam 状态后核对逐参数 step 与动量。
@@ -34,6 +34,7 @@ evidence:
 relations:
 - kind: var
   target: TRN-0317
+pattern: PAT-TRN-0094
 original:
   mechanism: 'Ascend 910B2（CANN 9.2.0、PyTorch/torch_npu 2.15.0、master 530ca48d）上，NpuFusedSGD 首次 step 后把梯度合并进内部缓冲区；之后执行 p.grad = torch.full_like(p, 3.) 再 step，参数仍按第一次的 grad=1 更新：两次更新后 p=-1.0，而按 1-1-3 应为 -3.0；opt.zero_grad() 也只清旧缓冲，新的 p.grad 仍为 3。融合优化器对梯度从 None 切换到张量、混合精度分组、共享梯度视图的处理同样不刷新。断点恢复场景：把标准 AdamW 的张量型 step=1 状态加载到已有融合实例，再更新一次步数可达 3（标准实现为 2）；BertAdam 预热期间存档后重建优化器，恢复结果与连续执行不一致，逐参数步数可能仍为 0。issue 关联 #6124（AdamW 梯度出现/消失）与 #6594（共享梯度视图）。'
   source: 'Ascend/pytorch issue #6827（open，2026-12-12，910B2 / CANN 9.2.0 / torch_npu 2.15.0 / master 530ca48d，含最小 SGD 复现与断点恢复场景）https://gitcode.com/Ascend/pytorch/issues/6827'
@@ -43,3 +44,19 @@ original:
 migration:
   method: scan
   scanned: '2026-12-13'
+  updates:
+  - date: '2026-12-13'
+    fields:
+    - pattern
+  audit:
+    round: daily-audit-2026-12-13
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
+    - detail

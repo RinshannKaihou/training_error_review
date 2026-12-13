@@ -4,7 +4,7 @@ slug: megatron_build_sample_idx_float_rounding_off_by_one
 aliases: []
 title: Megatron 样本索引 float 舍入差一
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 数据管线
@@ -15,7 +15,7 @@ effect:
   objects:
   - 训练样本流
   - 训练轨迹
-  detail: 81,920,002 token 的 split 期望 20001 样本，索引只给 20000；134,223,001 token 时多出 1 个只含 1 真 token 的样本。deferred-mmap 下 len(dataset) 与索引差 1，末样本 IndexError。
+  detail: 保留尾部partial且split超2^24token时，样本数差一，丢末尾样本或多出仅1真token样本；defer_npy_index_mmap=True且len(dataset)比索引大1时，取最后一个索引会从shuffle_index抛IndexError。
   visibility: 静默错误
 mitigation:
   detect: 构造 >2^24 token 的 split，比较 build_sample_idx 返回行数与 ceil((tokens-1)/seq_length)；在 defer_npy_index_mmap=True 下核对 len(dataset) 与 sample_index/shuffle_index 长度。
@@ -40,3 +40,17 @@ original:
 migration:
   method: scan
   scanned: '2026-12-13'
+  audit:
+    round: daily-audit-2026-12-13
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
+    - detail
+    uncertain:
+    - behavior

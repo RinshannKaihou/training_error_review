@@ -4,10 +4,10 @@ slug: op_plugin_foreach_copy_host_queue_wrong_value
 aliases: []
 title: _foreach_copy_ 主机队列未同步偶发错值
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
-  - subsystem: 运行时/执行
+  - subsystem: 算子/内核
     stack: torch_npu
     component: ForeachCopy 拷贝队列
   behavior: 阻塞拷贝直接取设备流而未等待主机队列前序写下发；异步队列只持地址不跟踪主机缓冲生命周期；按源 dtype 分组还会改变跨组读写顺序。
@@ -16,7 +16,7 @@ effect:
   - 数值结果
   - 优化器状态
   detail: 默认队列 200 次阻塞 D2H 有 1 次读回错值；上一项目标作为下一项来源时，混合精度列表按组重排可让后续项读到旧值；异步主机视图复用也可损坏数据。
-  visibility: 不可复现
+  visibility: 静默错误
 mitigation:
   detect: 固定时序重复跑阻塞 D2H 拷贝并断言目标全 1；用前一项输出作下一项来源的列表检测跨组重排；异步路径持主机视图反复复用后同步校验 NPU 内容。
   fix: 待定（issue open，2026-12-12；期望阻塞路径同步传输设备流、异步队列跟踪主机缓冲、分组保持逐项语义；未见 PR）
@@ -40,3 +40,20 @@ original:
 migration:
   method: scan
   scanned: '2026-12-13'
+  audit:
+    round: daily-audit-2026-12-13
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    corrected:
+      subsystem:
+        from: 运行时/执行
+        to: 算子/内核
+      visibility:
+        from: 不可复现
+        to: 静默错误

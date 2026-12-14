@@ -4,13 +4,13 @@ slug: thnn_fused_lstm_cell_grad_one_minus_g2
 aliases: []
 title: LSTM cell 反向 1-g² 相消放大梯度误差
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
     stack: cann
     component: thnn_fused_lstm_cell_grad
-  behavior: dg 用 1-g² 计算，g≈±1 时两个接近 1 的数相减在 fp32 发生灾难性相消，相对误差随 1/|1-|g|| 放大；g∈(0.9,1) 的用例原 FAIL。
+  behavior: dg 用 1-g² 计算 tanh 导数，g 接近 ±1 时两个接近 1 的数相减在 fp32 下发生灾难性相消，相对误差随 1/|1-|g|| 放大。
 effect:
   objects:
   - 梯度
@@ -41,3 +41,15 @@ original:
 migration:
   method: scan
   scanned: '2026-12-14'
+  audit:
+    round: daily-audit-2026-12-14
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
+    - behavior

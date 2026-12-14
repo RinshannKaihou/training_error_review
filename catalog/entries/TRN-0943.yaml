@@ -4,7 +4,7 @@ slug: aclnn_normal_broadcast_random_reuse
 aliases: []
 title: aclnnNormal 广播时复用同一随机样本
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -41,3 +41,10 @@ original:
 migration:
   method: scan
   scanned: '2026-12-14'
+  audit:
+    round: daily-audit-2026-12-14
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel: []

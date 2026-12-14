@@ -4,7 +4,7 @@ slug: bmm_expand_broadcast_collapse_stride
 aliases: []
 title: bmm expand 广播折叠破坏转置/slice stride
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -47,3 +47,10 @@ migration:
   - date: '2026-12-14'
     fields:
     - relations
+  audit:
+    round: daily-audit-2026-12-14
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel: []

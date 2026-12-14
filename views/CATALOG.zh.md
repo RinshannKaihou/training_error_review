@@ -3,7 +3,7 @@
 > 本文件由 `python3 tools/catalog_tool.py build` 从 `catalog/entries/*.yaml` 生成，**不要手改**。
 > 字段说明见 `catalog/SCHEMA.md`，受控词表见 `catalog/vocab.yaml`。
 
-共 944 条；状态：active 895、merged 4、pending_audit 13、retired 32
+共 944 条；状态：active 907、merged 4、pending_audit 1、retired 32
 
 | 原因子系统 | 条数 |
 |---|---|
@@ -20,12 +20,12 @@
 | 量化 | 40 |
 | 位置编码 | 11 |
 | 分词/模板 | 11 |
-| 模型定义 | 21 |
+| 模型定义 | 20 |
 | 权重/检查点 | 52 |
 | 数据管线 | 50 |
 | 优化器 | 57 |
 | 损失计算 | 40 |
-| MoE路由 | 33 |
+| MoE路由 | 34 |
 | 重计算/卸载 | 22 |
 | RL训练回路 | 115 |
 | 观测/评测 | 23 |
@@ -3511,11 +3511,11 @@
 
 ### TRN-0929 `ascend950_activation_grad_extreme_overflow_family` Ascend 950 激活与梯度极值中间溢出族
 
-`故障` · `pending_audit` · `shared` · `documented` · `var` · 发现 2026-12-13
+`故障` · `active` · `shared` · `documented` · `var` · 发现 2026-12-13
 
 - **原因对象**：算子/内核 / cann / arch35 激活/梯度实现
-- **原因行为**：arch35 多个激活与反向实现先算易溢出的中间量（平方、beta*x、x*clamp、exp 分母），有限输入下中间量溢出为 Inf/NaN 或直接置零，未用代数等价的有界形式。
-- **影响对象**：数值结果；梯度；隐状态（数值异常）
+- **原因行为**：arch35 多个激活与反向实现对有限输入先乘、先平方或先取指数，计算易溢出中间量，未改用代数等价、中间量有界形式。
+- **影响对象**：梯度；数值结果；隐状态（数值异常）
 - **影响详情**：MishGrad/SoftsignGrad/SoftplusGrad/LogSigmoidGrad 对有限大输入返回 0；SwishGrad 返回 NaN；Softplus beta=±2^-128、Elu alpha*scale=1 时前向变 Inf；AtanGrad 有限大输入梯度为 0。
 - **改进措施**：检测 对 950 arch35 的 Mish/Softsign/Softplus/Swish/LogSigmoid/Atan/Elu 用大幅值有限输入与上游梯度扫描，与 CPU fp64 参考对拍梯度，特别检查返回 0 或 NaN 的样本。；修复 待定（#12613/#12615/#12622/#12623/#12624/#12625/#12646 与 ops-math #6114 均 open，2026-12-12；多数给出有界重排方向，未见合并 PR）
 - **来源**：https://gitcode.com/cann/ops-nn/issues/12613；https://gitcode.com/cann/ops-nn/issues/12615；https://gitcode.com/cann/ops-nn/issues/12622；https://gitcode.com/cann/ops-nn/issues/12623；https://gitcode.com/cann/ops-nn/issues/12624；https://gitcode.com/cann/ops-nn/issues/12625；https://gitcode.com/cann/ops-nn/issues/12646；https://gitcode.com/cann/ops-math/issues/6114
@@ -3523,18 +3523,18 @@
 
 ### TRN-0935 `aclnn_randperm_seed_offset_ignored` aclnnRandperm offset>0 忽略 seed 致排列相同
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-14
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-14
 
 - **原因对象**：算子/内核 / cann / aclnnRandperm AICPU 路径
 - **原因行为**：A2/A3 AICPU 路径在 offset!=0 时把流起点取为 offset、未把 seed 并入 Philox key，改 seed 输出逐元素不变；seed=-1 且 offset=0 时同参多次调用不确定。
-- **影响对象**：训练样本流（静默错误）
+- **影响对象**：数值结果；训练样本流（静默错误）
 - **影响详情**：分布式训练用 seed=base+rank、offset=step 时，offset>0 后所有 rank 得到同一排列，采样/打乱被对冲；seed=-1 结果不可复现、训练无法回放。两段返回均为 0。
 - **改进措施**：检测 同一 offset 换两个 seed 比较排列是否相同；同参重复调用比较逐位一致性，覆盖 n=8/32/1000/100000 与 seed=-1、offset>0。；修复 待定（issue open，2026-12-13；未见修复 MR）。
 - **来源**：https://gitcode.com/cann/ops-math/issues/6125
 
 ### TRN-0943 `aclnn_normal_broadcast_random_reuse` aclnnNormal 广播时复用同一随机样本
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-14
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-14
 
 - **原因对象**：算子/内核 / cann / aclnnNormalTensorTensor
 - **原因行为**：A2/A3 V2 分支用 mean 副本作形状模板生成一份随机数 z，元素数等于 mean；mean 小于 out 时同一 z 被 broadcast 复制到所有输出位置，缺少 950 V3 的 self 预广播。
@@ -3545,10 +3545,10 @@
 
 ### TRN-0944 `thnn_fused_lstm_cell_grad_one_minus_g2` LSTM cell 反向 1-g² 相消放大梯度误差
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-14
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-14
 
 - **原因对象**：算子/内核 / cann / thnn_fused_lstm_cell_grad
-- **原因行为**：dg 用 1-g² 计算，g≈±1 时两个接近 1 的数相减在 fp32 发生灾难性相消，相对误差随 1/|1-|g|| 放大；g∈(0.9,1) 的用例原 FAIL。
+- **原因行为**：dg 用 1-g² 计算 tanh 导数，g 接近 ±1 时两个接近 1 的数相减在 fp32 下发生灾难性相消，相对误差随 1/|1-|g|| 放大。
 - **影响对象**：梯度（静默错误）
 - **影响详情**：Ascend950PR aclnn 三方 cross_check：storage∈(0.9,1) 用例由 FAIL 转 PASS，修复后 L0-013/L0-030 连跑 10/20 次 MD5 一致；误差在 loss 曲线与日志上不可见。
 - **改进措施**：检测 对 g∈(0.9,1) 与负侧 -1 附近构造 thnn_fused_lstm_cell_grad 用例，与 fp64 参考比 dg；检查 g≈±1 时相对误差是否突增。；修复 修复 PR https://gitcode.com/cann/ops-nn/merge_requests/20063 （merged）与 !20064：dg 改为 (1-g)(1+g)，1-g 在 g∈[0.5,2] 按 Sterbenz 精确、1+g 良态，乘积全域无相消。
@@ -3556,7 +3556,7 @@
 
 ### TRN-0945 `bmm_expand_broadcast_collapse_stride` bmm expand 广播折叠破坏转置/slice stride
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-14
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-14
 
 - **原因对象**：算子/内核 / cann / BMM expand batch 折叠
 - **原因行为**：9.3.0 的 CollapseExpandBroadcastBatch 对 batch stride=0 的 expand 输入折叠 batch 维；输入叠加内 2 轴转置或 slice 视图时折叠破坏 stride 语义，读写错位。
@@ -4296,7 +4296,7 @@
 
 ### TRN-0942 `inductor_npu_exp2_fp32_ulp_fp8_quant` Inductor exp2 偏差 4 ULP 改变 FP8 梯度量化
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-14
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-14
 
 - **原因对象**：编译器 / pytorch / triton_experimental exp2
 - **原因行为**：triton_experimental 把整数 FP32 输入的 exp2 编译成近似实现，exp2(13) 输出 8192.00390625（比可精确表示的 8192 偏 4 ULP）；eager 路径输出 8192。
@@ -4307,7 +4307,7 @@
 
 ### TRN-0946 `triton_ascend_simd_mixed_cv_select_load` triton-ascend 混合 CV 路径错编译 select 与 load
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-14
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-14
 
 - **原因对象**：编译器 / triton-ascend / simd+mixed_cv 代码生成
 - **原因行为**：simd+enable_mixed_cv 混合 CV 向量化下，谓词依赖 libdevice 结果的第二个 tl.where 对部分元素返回≈0；同内核正/负 stride load 并存时负 stride 载入除首行外全错。
@@ -6260,18 +6260,6 @@
 - **改进措施**：检测 用 bf16 行数较大的 grouped bias 反向，与 fp64 逐专家求和比较范数比；在 EP1/EP2/EP4 下检查 expert bias 的 grad 与 Adam exp_avg 是否随 EP 缩小。；修复 待定（issue open，2026-12-12；建议在 fp32 或分段 Kahan 中累加 bias 梯度，避免 repeat_interleave 的 bf16 树内求和；未见 PR）
 - **来源**：https://github.com/pytorch/torchtitan/issues/6747
 
-### TRN-0936 `megatron_float16module_router_fp32_buffers_downcast` Float16Module 静默转型 Router FP32 计数
-
-`故障` · `pending_audit` · `pretrain` · `documented` · `var` · 发现 2026-12-14
-
-- **原因对象**：模型定义 / megatron-lm / TopKRouter FP32 计数 buffer
-- **原因行为**：TopKRouter 的 ga_steps 与 global_tokens_per_expert 两个 FP32 buffer 未受 keep-in-fp32 保护，Float16Module 转型时被降为 bf16/fp16。
-- **影响对象**：训练信号；梯度（静默错误）
-- **影响详情**：BF16 跑 260 个微批后 ga_steps 停在 256.0、global_tokens_per_expert.sum()=2048（应 2080）；FP16 单专家累计 >65504 token 时 buffer 变 inf，router 权重梯度出现 NaN。
-- **改进措施**：检测 用 Float16Module 包 TopKRouter，跑 >256 个梯度累积微批后检查 ga_steps 是否仍递增、计数是否精确；FP16 下检查 buffer 是否 inf 及 router grad NaN。；修复 上游建议在 TopKRouter.__init__ 用 mark_keep_in_fp32 标记并在 _maintain_float32_expert_bias 中恢复；issue open，未见修复 PR。
-- **来源**：https://github.com/NVIDIA/Megatron-LM/issues/10535
-- **关联**：var:TRN-0149
-
 ## 权重/检查点
 
 ### TRN-0046 `named_children_dedup_drops_shared_submodule_params` DeepSpeed ZeRO ckpt 重建缺别名子模块参数
@@ -6851,7 +6839,7 @@
 
 ### TRN-0941 `megatron_dist_ckpt_process_group_integrity_bypass` dist_checkpointing 分组加载跳过完整性校验
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-14
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-14
 
 - **原因对象**：权重/检查点 / megatron-lm / dist_checkpointing 校验路径
 - **原因行为**：load 的 process_group 只传给 metadata 判定，未传给两个完整性校验；校验函数硬编码全局 rank0 与 WORLD 广播/早退。
@@ -8053,7 +8041,7 @@
 
 ### TRN-0938 `megatron_fsdp_v2_tied_embedding_grad_norm_double` tied embedding 梯度在 FSDP v2 范数中重复计入
 
-`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-14
+`故障` · `active` · `pretrain` · `documented` · `NEW` · 发现 2026-12-14
 
 - **原因对象**：优化器 / megatron-lm / FSDP v2 梯度范数统计
 - **原因行为**：共享参数属性表漏掉 shared，FSDP 包装后 tied embedding 的 .shared 丢失；梯度范数与 count_zeros 跨 PP 归约时不过滤共享参数，同一份梯度计两次。
@@ -8064,12 +8052,12 @@
 
 ### TRN-0939 `megatron_fsdp_v2_init_optimizer_state_decay` Megatron-FSDP v2 初始化优化器状态静默衰减权重
 
-`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-14
+`故障` · `active` · `pretrain` · `documented` · `NEW` · 发现 2026-12-14
 
 - **原因对象**：优化器 / megatron-lm / FSDP v2 优化器 state 初始化
 - **原因行为**：init_optimizer_state 在零梯度上直接 step，不清零 lr/weight_decay，解耦 weight decay 静默衰减权重；部分 state 时提前返回，live grad 被清零。
 - **影响对象**：模型权重；梯度（静默错误）
-- **影响详情**：2×H200、AdamW(wd=0.1,lr=0.1)：调用后权重最大变化 0.003496；4 个已部分 step 的参数中 [2,3] 未初始化；带 live grad 的 4 个参数被 step 后梯度清零（grads_remaining=0）。
+- **影响详情**：2×H200复现：B1a max_diff=0.003496；B1b uninitialized_indices=[2,3]；B1c live_weight_diff=0.1、grads_remaining=0；B2 retry_err=AssertionError()。
 - **改进措施**：检测 在 fully_shard_optimizer 后、加载 checkpoint 前调用 init_optimizer_state，比较参数是否变化、所有参数是否都有非空 state、live .grad 是否保留；再模拟 optimizer.step 抛异常后重试。；修复 上游建议临时把 lr/weight_decay 置 0、按每个参数补齐 state、保留 live .grad；并在 step 异常时恢复 casted_grads 与 grad_dtype。issue open，未见修复 PR。
 - **来源**：https://github.com/NVIDIA/Megatron-LM/issues/10519
 
@@ -8519,10 +8507,10 @@
 
 ### TRN-0937 `megatron_vocab_parallel_kl_zero_times_neg_inf_nan` vocab_parallel_kl_div 遇 -inf 出 NaN
 
-`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-14
+`故障` · `active` · `pretrain` · `documented` · `NEW` · 发现 2026-12-14
 
 - **原因对象**：损失计算 / megatron-lm / mtp_kl_loss._local_kl
-- **原因行为**：_local_kl 先算 p=exp(log_p) 再算 p*log_p；log_p 为 -inf 时 p=0，0.0*(-inf) 产生 NaN，两段熵相减还引入大数抵消。
+- **原因行为**：p=exp(log_p) 后算 p*log_p；log_p 为 -inf 时 p=0，0*(-inf) 产生 NaN；两项熵相减 (p*log_p)-(p*log_q) 在分布接近时发生大数抵消，且做两次归约。
 - **影响对象**：训练信号；梯度（数值异常）
 - **影响详情**：teacher/student 任一词表项为 -inf 时 KL 全为 NaN；TP>1 时单个 rank 的 padding 词表项即可经 all_reduce 污染所有 rank。H200 fp32/bf16 复现：4×2×128 全 NaN。
 - **改进措施**：检测 构造 padded_vocab_size > orig_vocab_size 或带 -inf mask 的 teacher/student logits 跑 vocab_parallel_kl_div，检查 NaN；TP>1 时逐 rank 查 NaN 来源。；修复 上游建议改为 torch.where(p==0, 0.0, p*(log_p-log_q)).sum(-1)，用一次归约并保留 p>0 的 +inf；issue open，未见 PR。
@@ -8890,6 +8878,18 @@
 - **影响详情**：最小复现 w 四专家 counts=[4,0,4,0]：期望 w.grad 对角 [2,1,2,1]，实测 [2,0,2,0]；bool(inactive.any()) 每层 3 次 host 同步，torch.compile(fullgraph=True) 报 UserError，梯度被静默改变。
 - **改进措施**：检测 构造空专家 + 权重参与第二分支（如 z+w）的 MoE 反传，比较 w.grad 与解析值；或用 torch.compile(fullgraph=True) 捕获 data-dependent guard 失败。；修复 issue 建议改为 out-of-place grad.masked_fill(...) 并去掉 host 同步 bool；未见修复 PR。
 - **来源**：https://github.com/deepspeedai/DeepSpeed/issues/9262
+
+### TRN-0936 `megatron_float16module_router_fp32_buffers_downcast` Float16Module 静默转型 Router FP32 计数
+
+`故障` · `active` · `pretrain` · `documented` · `var` · 发现 2026-12-14
+
+- **原因对象**：MoE路由 / megatron-lm / TopKRouter FP32 计数 buffer
+- **原因行为**：TopKRouter 的 ga_steps 与 global_tokens_per_expert 两个 FP32 buffer 未受 keep-in-fp32 保护，Float16Module 转型时被降为 bf16/fp16。
+- **影响对象**：训练信号；梯度（数值异常）
+- **影响详情**：BF16 跑 260 个微批后 ga_steps 停在 256.0、global_tokens_per_expert.sum()=2048（应 2080）；FP16 单专家累计 >65504 token 时 buffer 变 inf，router 权重梯度出现 NaN。
+- **改进措施**：检测 用 Float16Module 包 TopKRouter，跑 >256 个梯度累积微批后检查 ga_steps 是否仍递增、计数是否精确；FP16 下检查 buffer 是否 inf 及 router grad NaN。；修复 上游建议在 TopKRouter.__init__ 用 mark_keep_in_fp32 标记并在 _maintain_float32_expert_bias 中恢复；issue open，未见修复 PR。
+- **来源**：https://github.com/NVIDIA/Megatron-LM/issues/10535
+- **关联**：var:TRN-0149
 
 ### TRN-0940 `megatron_fused_indices_multihot_stride_oob` fused_indices_to_multihot 忽略 stride 越界
 

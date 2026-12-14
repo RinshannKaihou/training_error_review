@@ -4,7 +4,7 @@ slug: megatron_fsdp_v2_init_optimizer_state_decay
 aliases: []
 title: Megatron-FSDP v2 初始化优化器状态静默衰减权重
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 优化器
@@ -15,7 +15,7 @@ effect:
   objects:
   - 模型权重
   - 梯度
-  detail: 2×H200、AdamW(wd=0.1,lr=0.1)：调用后权重最大变化 0.003496；4 个已部分 step 的参数中 [2,3] 未初始化；带 live grad 的 4 个参数被 step 后梯度清零（grads_remaining=0）。
+  detail: 2×H200复现：B1a max_diff=0.003496；B1b uninitialized_indices=[2,3]；B1c live_weight_diff=0.1、grads_remaining=0；B2 retry_err=AssertionError()。
   visibility: 静默错误
 mitigation:
   detect: 在 fully_shard_optimizer 后、加载 checkpoint 前调用 init_optimizer_state，比较参数是否变化、所有参数是否都有非空 state、live .grad 是否保留；再模拟 optimizer.step 抛异常后重试。
@@ -40,3 +40,15 @@ original:
 migration:
   method: scan
   scanned: '2026-12-14'
+  audit:
+    round: daily-audit-2026-12-14
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
+    - detail

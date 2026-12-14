@@ -4,17 +4,17 @@ slug: ascend950_activation_grad_extreme_overflow_family
 aliases: []
 title: Ascend 950 激活与梯度极值中间溢出族
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
     stack: cann
     component: arch35 激活/梯度实现
-  behavior: arch35 多个激活与反向实现先算易溢出的中间量（平方、beta*x、x*clamp、exp 分母），有限输入下中间量溢出为 Inf/NaN 或直接置零，未用代数等价的有界形式。
+  behavior: arch35 多个激活与反向实现对有限输入先乘、先平方或先取指数，计算易溢出中间量，未改用代数等价、中间量有界形式。
 effect:
   objects:
-  - 数值结果
   - 梯度
+  - 数值结果
   - 隐状态
   detail: MishGrad/SoftsignGrad/SoftplusGrad/LogSigmoidGrad 对有限大输入返回 0；SwishGrad 返回 NaN；Softplus beta=±2^-128、Elu alpha*scale=1 时前向变 Inf；AtanGrad 有限大输入梯度为 0。
   visibility: 数值异常
@@ -63,7 +63,7 @@ migration:
     fields:
     - pattern
   audit:
-    round: daily-audit-2026-12-13
+    round: daily-audit-2026-12-14
     base:
     - glm-5.3-flash
     - deepseek-v4.1-flash
@@ -74,12 +74,9 @@ migration:
     - qwen3.8-max
     corrected:
       effect:
-        from: 梯度
-        to: 数值结果
-      visibility:
-        from: 静默错误
-        to: 数值异常
-    issue_unfixed:
+        from: 数值结果
+        to: 梯度
+    rewritten:
     - behavior
-    held:
-    - issue_unfixed
+    uncertain:
+    - visibility

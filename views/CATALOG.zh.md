@@ -3,13 +3,13 @@
 > 本文件由 `python3 tools/catalog_tool.py build` 从 `catalog/entries/*.yaml` 生成，**不要手改**。
 > 字段说明见 `catalog/SCHEMA.md`，受控词表见 `catalog/vocab.yaml`。
 
-共 932 条；状态：active 895、merged 4、pending_audit 1、retired 32
+共 944 条；状态：active 895、merged 4、pending_audit 13、retired 32
 
 | 原因子系统 | 条数 |
 |---|---|
 | 硬件 | 9 |
-| 算子/内核 | 296 |
-| 编译器 | 63 |
+| 算子/内核 | 300 |
+| 编译器 | 65 |
 | 运行时/执行 | 21 |
 | 集合通信 | 16 |
 | 并行切分 | 43 |
@@ -20,12 +20,12 @@
 | 量化 | 40 |
 | 位置编码 | 11 |
 | 分词/模板 | 11 |
-| 模型定义 | 20 |
-| 权重/检查点 | 51 |
+| 模型定义 | 21 |
+| 权重/检查点 | 52 |
 | 数据管线 | 50 |
-| 优化器 | 55 |
-| 损失计算 | 39 |
-| MoE路由 | 32 |
+| 优化器 | 57 |
+| 损失计算 | 40 |
+| MoE路由 | 33 |
 | 重计算/卸载 | 22 |
 | RL训练回路 | 115 |
 | 观测/评测 | 23 |
@@ -318,7 +318,7 @@
 - **影响对象**：训练轨迹；训练信号（静默错误）
 - **影响详情**：输入与最终梯度均有限的正常训练 step 被浮点状态检测判为 overflow，AMP 持续跳过参数更新；输出值本身可能仍正确，无 NaN 无报错。
 - **改进措施**：检测 观察 AMP 每步跳过率与 loss 长期不动；固定 x=-100/-109 等梯度用例检查硬件溢出标志。；修复 修复 MR !12059（open 未合入）：sigmoid 改用非正指数稳定形式 exp(min(x,0))/(1+exp(-|x|))；CANN 9.1.0-beta.1 + Ascend910B1 显式饱和模式下三种 dtype 有限梯度用例溢出标志 true→false。https://gitcode.com/cann/ops-nn/merge_requests/12059
-- **来源**：https://gitcode.com/cann/ops-nn/issues/6737；https://gitcode.com/cann/ops-nn/merge_requests/12059
+- **来源**：https://gitcode.com/cann/ops-nn/issues/6737；https://gitcode.com/cann/ops-nn/merge_requests/12059；https://gitcode.com/cann/ops-nn/issues/12652
 
 ### TRN-0284 `matmulv3_mode4_uninit_k_tail_nan_pollution` MatMulV3 mode4 读同 stream 前序残留 NaN 污染输出
 
@@ -3521,6 +3521,51 @@
 - **来源**：https://gitcode.com/cann/ops-nn/issues/12613；https://gitcode.com/cann/ops-nn/issues/12615；https://gitcode.com/cann/ops-nn/issues/12622；https://gitcode.com/cann/ops-nn/issues/12623；https://gitcode.com/cann/ops-nn/issues/12624；https://gitcode.com/cann/ops-nn/issues/12625；https://gitcode.com/cann/ops-nn/issues/12646；https://gitcode.com/cann/ops-math/issues/6114
 - **关联**：var:TRN-0519
 
+### TRN-0935 `aclnn_randperm_seed_offset_ignored` aclnnRandperm offset>0 忽略 seed 致排列相同
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-14
+
+- **原因对象**：算子/内核 / cann / aclnnRandperm AICPU 路径
+- **原因行为**：A2/A3 AICPU 路径在 offset!=0 时把流起点取为 offset、未把 seed 并入 Philox key，改 seed 输出逐元素不变；seed=-1 且 offset=0 时同参多次调用不确定。
+- **影响对象**：训练样本流（静默错误）
+- **影响详情**：分布式训练用 seed=base+rank、offset=step 时，offset>0 后所有 rank 得到同一排列，采样/打乱被对冲；seed=-1 结果不可复现、训练无法回放。两段返回均为 0。
+- **改进措施**：检测 同一 offset 换两个 seed 比较排列是否相同；同参重复调用比较逐位一致性，覆盖 n=8/32/1000/100000 与 seed=-1、offset>0。；修复 待定（issue open，2026-12-13；未见修复 MR）。
+- **来源**：https://gitcode.com/cann/ops-math/issues/6125
+
+### TRN-0943 `aclnn_normal_broadcast_random_reuse` aclnnNormal 广播时复用同一随机样本
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-14
+
+- **原因对象**：算子/内核 / cann / aclnnNormalTensorTensor
+- **原因行为**：A2/A3 V2 分支用 mean 副本作形状模板生成一份随机数 z，元素数等于 mean；mean 小于 out 时同一 z 被 broadcast 复制到所有输出位置，缺少 950 V3 的 self 预广播。
+- **影响对象**：数值结果（静默错误）
+- **影响详情**：mean=[1]×std=[4] 时 out 的 4 个元素逐位相同（distinct=1/4），同形对照 4/4 不同；作为 dropout 噪声或批量采样时同 batch 元素完全相关，分布方差不变、无报错。
+- **改进措施**：检测 同 seed 跑 mean 广播形状与同形对照，统计 out 的不同比特数；mean 元素数小于 out 时 distinct < numel 即命中。；修复 修复 PR https://gitcode.com/cann/ops-math/merge_requests/9352 （open：采样前把 self broadcast 到 out 形状；未发布）。
+- **来源**：https://gitcode.com/cann/ops-math/issues/6120；https://gitcode.com/cann/ops-math/merge_requests/9352
+
+### TRN-0944 `thnn_fused_lstm_cell_grad_one_minus_g2` LSTM cell 反向 1-g² 相消放大梯度误差
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-14
+
+- **原因对象**：算子/内核 / cann / thnn_fused_lstm_cell_grad
+- **原因行为**：dg 用 1-g² 计算，g≈±1 时两个接近 1 的数相减在 fp32 发生灾难性相消，相对误差随 1/|1-|g|| 放大；g∈(0.9,1) 的用例原 FAIL。
+- **影响对象**：梯度（静默错误）
+- **影响详情**：Ascend950PR aclnn 三方 cross_check：storage∈(0.9,1) 用例由 FAIL 转 PASS，修复后 L0-013/L0-030 连跑 10/20 次 MD5 一致；误差在 loss 曲线与日志上不可见。
+- **改进措施**：检测 对 g∈(0.9,1) 与负侧 -1 附近构造 thnn_fused_lstm_cell_grad 用例，与 fp64 参考比 dg；检查 g≈±1 时相对误差是否突增。；修复 修复 PR https://gitcode.com/cann/ops-nn/merge_requests/20063 （merged）与 !20064：dg 改为 (1-g)(1+g)，1-g 在 g∈[0.5,2] 按 Sterbenz 精确、1+g 良态，乘积全域无相消。
+- **来源**：https://gitcode.com/cann/ops-nn/merge_requests/20063；https://gitcode.com/cann/ops-nn/issues/12131
+
+### TRN-0945 `bmm_expand_broadcast_collapse_stride` bmm expand 广播折叠破坏转置/slice stride
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-14
+
+- **原因对象**：算子/内核 / cann / BMM expand batch 折叠
+- **原因行为**：9.3.0 的 CollapseExpandBroadcastBatch 对 batch stride=0 的 expand 输入折叠 batch 维；输入叠加内 2 轴转置或 slice 视图时折叠破坏 stride 语义，读写错位。
+- **影响对象**：数值结果（静默错误）
+- **影响详情**：转置/slice 视图 + expand batch 的 bmm 输出与参考不一致（精度错误）；普通 ND expand 正常。修复在折叠前校验内 2 轴连续，不连续即不折叠。
+- **改进措施**：检测 用内 2 轴转置或 slice 视图构造 bmm 的 expand batch 输入，与连续布局参考对拍；覆盖矩阵维 k/n=1 的边界（IsContiguous 会跳过 shape==1 维）。；修复 回退 PR https://gitcode.com/cann/ops-nn/merge_requests/20054 （open，移除 9.3.0 的 expand 折叠）；修复 PR https://gitcode.com/cann/ops-nn/merge_requests/20059 （open，折叠前显式校验矩阵维 ND 连续）。均未发布。
+- **来源**：https://gitcode.com/cann/ops-nn/pull/20059；https://gitcode.com/cann/ops-nn/pull/20054
+- **关联**：cross:INF-2808
+
 ## 编译器
 
 ### TRN-0016 `triton_autotune_rank_divergent_tiling` Triton autotune 使各 rank 归约 tiling 分叉
@@ -4060,7 +4105,7 @@
 - **原因行为**：libdevice/tl 的 exp/exp2/div/sin/sqrt/atan/sinh/tanh/erf 在 lowering 时做 flush-to-zero：结果落次正规区间返回 0，部分先把次正规输入冲成 0 再计算。
 - **影响对象**：数值结果；隐状态（静默错误）
 - **影响详情**：exp(-88)=0（应 6.05e-39）、exp2(-126)=0（应 1.175e-38 最小正规数）、1e-30/1e10=0（应 1e-40）、sqrt(±最小次正规)=[0,nan]；正常范围输入正确。
-- **改进措施**：检测 对 tl.div/exp/exp2/libdevice 数学函数用小值（次正规与最小正规边界）做逐函数对拍；检查结果是否为 0 或 NaN；修复 待定（#3322/#3323/#3349/#3356 等 issue open，2026-11-20~22；未见合并修复）
+- **改进措施**：检测 对 tl.div/exp/exp2/libdevice 数学函数用小值（次正规与最小正规边界）做逐函数对拍；检查结果是否为 0 或 NaN；修复 部分修复 PR https://github.com/triton-lang/triton-ascend/pull/3538 （merged 2026-11-30，更新 libdevice bitcode，修复 libdevice.exp/fast_expf；评论确认 tl.exp 部分仍可复现）；#3322/#3323 整体未关闭
 - **来源**：https://github.com/triton-lang/triton-ascend/issues/3322；https://github.com/triton-lang/triton-ascend/issues/3323；https://github.com/triton-lang/triton-ascend/issues/3349；https://github.com/triton-lang/triton-ascend/issues/3356；https://github.com/triton-lang/triton-ascend/issues/3598；https://github.com/triton-lang/triton-ascend/issues/3844
 - **关联**：cross:INF-2611
 
@@ -4248,6 +4293,28 @@
 - **影响详情**：GoogleFnet 反向 select_backward+view_as_complex 梯度完全错乱：logits 误差 4.71、loss 误差 0.924，103/110 参数更新失败；无编译/运行报错，不含 tl.where 的 length=2 RoPE 正常。
 - **改进措施**：检测 对 2D (N,2) 且含 tl.where 的 kernel 在 triton_experimental 下与 eager/其他后端逐 bit 对拍；检查生成代码 real_block_x0 是否为 2 且未填充到 4。；修复 待定（issue 建议对多轴、最内层 length=2 且含 tl.where 的 kernel 将 real_block 填充到 4，不含 tl.where 的保持原样；未见 PR）
 - **来源**：https://gitcode.com/Ascend/pytorch/issues/6836
+
+### TRN-0942 `inductor_npu_exp2_fp32_ulp_fp8_quant` Inductor exp2 偏差 4 ULP 改变 FP8 梯度量化
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-14
+
+- **原因对象**：编译器 / pytorch / triton_experimental exp2
+- **原因行为**：triton_experimental 把整数 FP32 输入的 exp2 编译成近似实现，exp2(13) 输出 8192.00390625（比可精确表示的 8192 偏 4 ULP）；eager 路径输出 8192。
+- **影响对象**：数值结果；梯度（静默错误）
+- **影响详情**：双卡 FP8 行并行训练中，反向输入量化前梯度一致，但两 rank 各有 6/11 个 scale 由 8192 变 8192.00390625，改变 32/53 个 E4M3 量化码值；换回 eager 左操作数后权重梯度逐位一致。
+- **改进措施**：检测 用整数输入 -126..127 跑 exp2，TorchInductor triton_experimental 与 eager 逐位对拍；再检查下游 FP8 per-row/per-token 量化码是否变化。；修复 修复 PR https://gitcode.com/Ascend/pytorch/merge_requests/51614 （open，未发布；让整数 FP32 exp2 返回精确的正规二次幂）。
+- **来源**：https://gitcode.com/Ascend/pytorch/issues/6838；https://gitcode.com/Ascend/pytorch/merge_requests/51614
+
+### TRN-0946 `triton_ascend_simd_mixed_cv_select_load` triton-ascend 混合 CV 路径错编译 select 与 load
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-14
+
+- **原因对象**：编译器 / triton-ascend / simd+mixed_cv 代码生成
+- **原因行为**：simd+enable_mixed_cv 混合 CV 向量化下，谓词依赖 libdevice 结果的第二个 tl.where 对部分元素返回≈0；同内核正/负 stride load 并存时负 stride 载入除首行外全错。
+- **影响对象**：数值结果（静默错误）
+- **影响详情**：tl.where 链 110/4096 元素超 0.01、最大误差 0.34；负 stride load 992/1024 错，深图中经 sum/cumsum 放大到约 6.4e6。默认编译选项与单独算子均正确。
+- **改进措施**：检测 同一 kernel 用默认选项与 compile_mode="simd"+enable_mixed_cv 各跑一次逐位对拍；构造 libdevice 结果作谓词的两级 where，以及正/负 stride 混合 load。；修复 待定（#3859/#3860 open，2026-12-13；未见修复 PR）。
+- **来源**：https://github.com/triton-lang/triton-ascend/issues/3859；https://github.com/triton-lang/triton-ascend/issues/3860
 
 ## 运行时/执行
 
@@ -6193,6 +6260,18 @@
 - **改进措施**：检测 用 bf16 行数较大的 grouped bias 反向，与 fp64 逐专家求和比较范数比；在 EP1/EP2/EP4 下检查 expert bias 的 grad 与 Adam exp_avg 是否随 EP 缩小。；修复 待定（issue open，2026-12-12；建议在 fp32 或分段 Kahan 中累加 bias 梯度，避免 repeat_interleave 的 bf16 树内求和；未见 PR）
 - **来源**：https://github.com/pytorch/torchtitan/issues/6747
 
+### TRN-0936 `megatron_float16module_router_fp32_buffers_downcast` Float16Module 静默转型 Router FP32 计数
+
+`故障` · `pending_audit` · `pretrain` · `documented` · `var` · 发现 2026-12-14
+
+- **原因对象**：模型定义 / megatron-lm / TopKRouter FP32 计数 buffer
+- **原因行为**：TopKRouter 的 ga_steps 与 global_tokens_per_expert 两个 FP32 buffer 未受 keep-in-fp32 保护，Float16Module 转型时被降为 bf16/fp16。
+- **影响对象**：训练信号；梯度（静默错误）
+- **影响详情**：BF16 跑 260 个微批后 ga_steps 停在 256.0、global_tokens_per_expert.sum()=2048（应 2080）；FP16 单专家累计 >65504 token 时 buffer 变 inf，router 权重梯度出现 NaN。
+- **改进措施**：检测 用 Float16Module 包 TopKRouter，跑 >256 个梯度累积微批后检查 ga_steps 是否仍递增、计数是否精确；FP16 下检查 buffer 是否 inf 及 router grad NaN。；修复 上游建议在 TopKRouter.__init__ 用 mark_keep_in_fp32 标记并在 _maintain_float32_expert_bias 中恢复；issue open，未见修复 PR。
+- **来源**：https://github.com/NVIDIA/Megatron-LM/issues/10535
+- **关联**：var:TRN-0149
+
 ## 权重/检查点
 
 ### TRN-0046 `named_children_dedup_drops_shared_submodule_params` DeepSpeed ZeRO ckpt 重建缺别名子模块参数
@@ -6769,6 +6848,17 @@
 - **影响详情**：32×B300 TP1/PP1/CP4/DP8 恢复首步 grad_norm +1.519、max|Δloss| 6.89e-4（8×H800）；dp_cp_rank>0 的 RNG 被 rank0 覆盖，无报错。
 - **改进措施**：检测 恢复前后逐 rank 比较 CUDA RNG state；CP>1 或变长 packing、开 --save_rng/--load_rng 时对拍恢复步 loss/grad_norm。；修复 issue 作者给出向后兼容修复：rng_state 按 (PP,TP,DP×CP) 三维分片、replica_id=0，并在 common.pt 记录 swift_rng_sharding/dp_size/cp_size；未核实是否合入（issue open）。
 - **来源**：https://github.com/modelscope/ms-swift/issues/10767
+
+### TRN-0941 `megatron_dist_ckpt_process_group_integrity_bypass` dist_checkpointing 分组加载跳过完整性校验
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-14
+
+- **原因对象**：权重/检查点 / megatron-lm / dist_checkpointing 校验路径
+- **原因行为**：load 的 process_group 只传给 metadata 判定，未传给两个完整性校验；校验函数硬编码全局 rank0 与 WORLD 广播/早退。
+- **影响对象**：模型权重；测试判定（静默错误）
+- **影响详情**：4×H200：pg0=[0,1] 载入完好 ckpt，pg1=[2,3] 载入删掉 integrity.json 的坏 ckpt，verify_integrity=True 静默成功；validate_access_integrity 也跳过重叠/缺分片检查。
+- **改进措施**：检测 用两个不含全局 rank0 的子组分别 load 不同 checkpoint（一份删 integrity.json、一份制造 overlapping/missing shard），断言应抛 CheckpointingException；检查子组调用是否挂在 broadcast_object_list。；修复 上游建议给 verify_integrity_manifest/validate_integrity_and_strict_load/validate_sharding_integrity/_validate_common_state_dict 增加 process_group 并转发，rank0 与广播按 get_global_rank(process_group,0) 限定；issue open，未见修复 PR。
+- **来源**：https://github.com/NVIDIA/Megatron-LM/issues/10537
 
 ## 数据管线
 
@@ -7961,6 +8051,28 @@
 - **改进措施**：检测 保存 ckpt 后用不同 lr/weight_decay/betas/eps 续训，打印首步与第二步 param group 实际超参及 _last_lr；对比调度器配置与 optimizer param_groups。；修复 待定（issue 给出方向：_unflatten_optim_state_dict 保留 live lr，LRSchedulersContainer.load_state_dict 写 _last_lr 到 param groups，并更新既有测试；未见 PR）
 - **来源**：https://github.com/pytorch/torchtitan/issues/6653
 
+### TRN-0938 `megatron_fsdp_v2_tied_embedding_grad_norm_double` tied embedding 梯度在 FSDP v2 范数中重复计入
+
+`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-14
+
+- **原因对象**：优化器 / megatron-lm / FSDP v2 梯度范数统计
+- **原因行为**：共享参数属性表漏掉 shared，FSDP 包装后 tied embedding 的 .shared 丢失；梯度范数与 count_zeros 跨 PP 归约时不过滤共享参数，同一份梯度计两次。
+- **影响对象**：梯度；训练轨迹（静默错误）
+- **影响详情**：TP=1/PP=2/DP=2 实测 true_norm=0.049685，optimizer.get_grad_norm()=0.069515（+39.9%，恰为 sqrt(true²+emb²)）；clip_grad>0 时每层梯度被过度裁剪，count_zeros 也重复计数。
+- **改进措施**：检测 PP≥2、share_embeddings_and_output_weights=True 时，比较 Megatron 原生 _filter_grads_for_norm 与 FullyShardedOptimizer._get_grad_norm 的结果；检查 FSDP 包装前后 output_layer.weight.shared 是否保留。；修复 上游建议在 _PARAMETER_ATTRIBUTES_TO_PRESERVE 加入 "shared"，并在 _get_grad_norm/count_zeros 跳过 param_is_not_shared 的参数；issue open，未见修复 PR。
+- **来源**：https://github.com/NVIDIA/Megatron-LM/issues/10536
+
+### TRN-0939 `megatron_fsdp_v2_init_optimizer_state_decay` Megatron-FSDP v2 初始化优化器状态静默衰减权重
+
+`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-14
+
+- **原因对象**：优化器 / megatron-lm / FSDP v2 优化器 state 初始化
+- **原因行为**：init_optimizer_state 在零梯度上直接 step，不清零 lr/weight_decay，解耦 weight decay 静默衰减权重；部分 state 时提前返回，live grad 被清零。
+- **影响对象**：模型权重；梯度（静默错误）
+- **影响详情**：2×H200、AdamW(wd=0.1,lr=0.1)：调用后权重最大变化 0.003496；4 个已部分 step 的参数中 [2,3] 未初始化；带 live grad 的 4 个参数被 step 后梯度清零（grads_remaining=0）。
+- **改进措施**：检测 在 fully_shard_optimizer 后、加载 checkpoint 前调用 init_optimizer_state，比较参数是否变化、所有参数是否都有非空 state、live .grad 是否保留；再模拟 optimizer.step 抛异常后重试。；修复 上游建议临时把 lr/weight_decay 置 0、按每个参数补齐 state、保留 live .grad；并在 step 异常时恢复 casted_grads 与 grad_dtype。issue open，未见修复 PR。
+- **来源**：https://github.com/NVIDIA/Megatron-LM/issues/10519
+
 ## 损失计算
 
 ### TRN-0015 `low_precision_absorption_slingshot` 低精度浮点吸收使正确类梯度归零，引发 Slingshot loss spike
@@ -8405,6 +8517,17 @@
 - **改进措施**：检测 固定两条不同长度响应，比较 policy/KL/entropy 三项的每响应梯度权重；断言三项都遵循同一个 loss_agg_mode。；修复 issue 给出改法：两处 aggregate_loss 传入 token_level_loss=self.args.actor.loss_agg_mode == 'token-mean'；未核实 PR/合入状态（issue open）。
 - **来源**：https://github.com/OpenRLHF/OpenRLHF/issues/1475
 
+### TRN-0937 `megatron_vocab_parallel_kl_zero_times_neg_inf_nan` vocab_parallel_kl_div 遇 -inf 出 NaN
+
+`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-14
+
+- **原因对象**：损失计算 / megatron-lm / mtp_kl_loss._local_kl
+- **原因行为**：_local_kl 先算 p=exp(log_p) 再算 p*log_p；log_p 为 -inf 时 p=0，0.0*(-inf) 产生 NaN，两段熵相减还引入大数抵消。
+- **影响对象**：训练信号；梯度（数值异常）
+- **影响详情**：teacher/student 任一词表项为 -inf 时 KL 全为 NaN；TP>1 时单个 rank 的 padding 词表项即可经 all_reduce 污染所有 rank。H200 fp32/bf16 复现：4×2×128 全 NaN。
+- **改进措施**：检测 构造 padded_vocab_size > orig_vocab_size 或带 -inf mask 的 teacher/student logits 跑 vocab_parallel_kl_div，检查 NaN；TP>1 时逐 rank 查 NaN 来源。；修复 上游建议改为 torch.where(p==0, 0.0, p*(log_p-log_q)).sum(-1)，用一次归约并保留 p>0 的 +inf；issue open，未见 PR。
+- **来源**：https://github.com/NVIDIA/Megatron-LM/issues/10540
+
 ## MoE路由
 
 ### TRN-0017 `bf16_token_count_rounding_flips_bias_sign` BF16 token 计数舍入翻转 MoE 路由 bias 更新方向
@@ -8767,6 +8890,17 @@
 - **影响详情**：最小复现 w 四专家 counts=[4,0,4,0]：期望 w.grad 对角 [2,1,2,1]，实测 [2,0,2,0]；bool(inactive.any()) 每层 3 次 host 同步，torch.compile(fullgraph=True) 报 UserError，梯度被静默改变。
 - **改进措施**：检测 构造空专家 + 权重参与第二分支（如 z+w）的 MoE 反传，比较 w.grad 与解析值；或用 torch.compile(fullgraph=True) 捕获 data-dependent guard 失败。；修复 issue 建议改为 out-of-place grad.masked_fill(...) 并去掉 host 同步 bool；未见修复 PR。
 - **来源**：https://github.com/deepspeedai/DeepSpeed/issues/9262
+
+### TRN-0940 `megatron_fused_indices_multihot_stride_oob` fused_indices_to_multihot 忽略 stride 越界
+
+`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-14
+
+- **原因对象**：MoE路由 / megatron-lm / fused_indices_converter
+- **原因行为**：前向把 indices/probs_indices 直接交给按 row*topk+col 连续寻址的 kernel，不读 stride 也不 contiguous；mask 用 !=-1 而非 >=0，负索引 < -1 通过校验并越界写。
+- **影响对象**：数值结果；隐状态（静默错误）
+- **影响详情**：切成 [:, :2] 的 indices 使行 1..3 路由到专家 3（应 0/1）；expand 视图触发 3 条 memcheck 越界读与 unspecified launch failure；index=-10000000 触发越界全局写。
+- **改进措施**：检测 用 [:, :topk] 切片与 expand 视图调 fused_indices_to_multihot，与 contiguous 参考对拍 multihot 路由图；负索引 -2/-10000000 检查是否被拒绝或报错；compute-sanitizer 跑 memcheck。；修复 上游建议 kernel 显式读取 stride、行偏移改 int64、mask 改为 (indices>=0)&(indices<num_local_experts)、输出按输入 device 分配，并处理空形状/None 梯度；issue open，未见修复 PR。
+- **来源**：https://github.com/NVIDIA/Megatron-LM/issues/10541
 
 ## 重计算/卸载
 
@@ -10317,7 +10451,7 @@
 - **原因行为**：extract_solution 的 [0-9.,] 会吞入句末句号，两种模式都不 strip 末尾 '.'；flexible 不移除千分位，strict 移除，规则不一致；compute_score 严格字符串相等。
 - **影响对象**：训练信号；训练轨迹（静默错误）
 - **影响详情**：'... is 48.' 提取为 '48.' 判 0（'**48**' 判 1）；'1,234' flexible 不去千分位判 0。GRPO 组内全对时该样本 advantage -1.5、其余 +0.5，策略被推离正确答案。
-- **改进措施**：检测 对 gsm8k scorer 跑边界用例：句末句号、加粗、千分位、strict/flexible；检查组内全对样本的 reward 是否一致，并回算 advantage。；修复 待定（issue open，2026-12-12，verl v0.10.0/main bb7ae42；建议提取后 strip 尾部句号并统一去千分位；未见 PR）
+- **改进措施**：检测 对 gsm8k scorer 跑边界用例：句末句号、加粗、千分位、strict/flexible；检查组内全对样本的 reward 是否一致，并回算 advantage。；修复 修复 PR https://github.com/verl-project/verl/pull/9206 （open，未发布）：strict/flexible 共用归一化，去尾部句号与千分位，含 CPU 回归测试
 - **来源**：https://github.com/verl-project/verl/issues/9205
 - **关联**：var:TRN-0741
 

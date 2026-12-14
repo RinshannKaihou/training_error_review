@@ -19,7 +19,7 @@ effect:
   visibility: 静默错误
 mitigation:
   detect: 对 gsm8k scorer 跑边界用例：句末句号、加粗、千分位、strict/flexible；检查组内全对样本的 reward 是否一致，并回算 advantage。
-  fix: 待定（issue open，2026-12-12，verl v0.10.0/main bb7ae42；建议提取后 strip 尾部句号并统一去千分位；未见 PR）
+  fix: 修复 PR https://github.com/verl-project/verl/pull/9206 （open，未发布）：strict/flexible 共用归一化，去尾部句号与千分位，含 CPU 回归测试
 labels:
   stage:
   - rl
@@ -40,6 +40,8 @@ original:
   behavior: 用 verl 的 gsm8k reward 做 GRPO 时，模型答对但把答案写成“… is 48.”（句末带句号）会被提取成 '48.' 判 0 分；带千分位的 '1,234' 在 flexible 模式也判 0。训练不报错、reward 曲线只是略低，但在全对的组里这条正确回答会拿到负 advantage，策略被主动推离正确写法；同一答案加不加 ** 加粗会得到 0 或 1 两种分，数据里很难看出来。
   trigger_surface: verl gsm8k compute_score/extract_solution（flexible 与 strict）；答案以句号结尾、含千分位或加粗；GRPO 组内全对时影响 advantage。
   discovery: 2026-12-13 每日扫描
+  notes:
+  - '2026-12-14 回访：#9205 新增修复 PR #9206（shared normalization，strip 尾部句号/千分位，覆盖 48. 与 1,234；48.5 不回归），issue 仍 open。'
 migration:
   method: scan
   scanned: '2026-12-13'
@@ -47,6 +49,10 @@ migration:
   - date: '2026-12-13'
     fields:
     - pattern
+  - date: '2026-12-14'
+    fields:
+    - mitigation.fix
+    - original.notes
   audit:
     round: daily-audit-2026-12-13
     base:

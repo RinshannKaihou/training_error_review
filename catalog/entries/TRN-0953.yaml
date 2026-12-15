@@ -4,7 +4,7 @@ slug: ms_swift_megatron_dpo_packing_pair_weights
 aliases: []
 title: ms-swift Megatron DPO packing 权重不均
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 损失计算
@@ -13,8 +13,8 @@ cause:
   behavior: loss_func 对 packed 序列内所有 pair 的 DPO loss 取 mean，Megatron 再按 num_microbatches 平均，pack 内 N 对各得 1/(N*num_microbatches)。
 effect:
   objects:
-  - 训练信号
   - 梯度
+  - 训练信号
   detail: 48 长对+720 短对、max_length 4096、packing true：28 个 pack 内 20–73 对，长对占 6.2% 却拿 8.6% 梯度权重（1.4× 短对）；rpo_alpha NLL 也按整包 token 平均。无报错，长短样本权重依赖分箱结果。
   visibility: 静默错误
 mitigation:
@@ -40,3 +40,17 @@ original:
 migration:
   method: scan
   scanned: '2026-12-15'
+  audit:
+    round: daily-audit-2026-12-15
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    corrected:
+      effect:
+        from: 训练信号
+        to: 梯度

@@ -4,7 +4,7 @@ slug: torch_npu_fusion_attention_dropout_seed_offset_ignored
 aliases: []
 title: FA dropout 显式 seed/offset 被忽略
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -13,10 +13,11 @@ cause:
   behavior: 融合注意力掩码生成无条件从默认生成器获取随机状态，覆盖调用方显式传入的 seed/offset；只有未给定非零 seed 时才应申请默认生成器状态。
 effect:
   objects:
+  - 数值结果
   - 输出分布
   - 梯度
   detail: manual_seed(24681) 后以 keep_prob=0.75、seed=123、offset=12 调 npu_fusion_attention，前向返回 (24681,0) 而非 (123,12)；同一显式 seed 无法复现掩码，反向重建 mask 也错。
-  visibility: 静默错误
+  visibility: 不可复现
 mitigation:
   detect: 传显式非零 seed/offset 调用 npu_fusion_attention，检查返回随机状态是否为入参；对比两次同参调用输出。
   fix: 待定（issue open，2026-12-14；未见 PR）
@@ -33,6 +34,7 @@ evidence:
 relations:
 - kind: var
   target: TRN-0776
+pattern: PAT-TRN-0082
 original:
   mechanism: Ascend/pytorch 的 torch_npu.npu_fusion_attention（Ascend910B2 / CANN 9.2.0 / torch_npu 2.15.0 源码构建 f81558a06701、op-plugin 99a3a6243207）在生成 dropout 掩码的路径上无条件从默认 NPU 生成器获取随机状态，覆盖调用方显式传入的 seed/offset；只有调用方未给定非零 seed 时才应申请默认生成器的随机状态。最小复现：torch.npu.manual_seed(24681) 后，q=ones((2,4,32,64),fp16)、k=ones((2,2,48,64),fp16)，调用 npu_fusion_attention(q,k,k,4,"BNSD",scale=0.125,keep_prob=0.75,seed=123,offset=12)，前向返回的 seed/offset 为 (24681,0) 而非显式 (123,12)。相同显式 seed 不能复现同一 dropout 掩码，反向重建 mask 也会与前向不一致。
   source: 'Ascend/pytorch issue #6876（open，2026-12-14，含最小复现）https://gitcode.com/Ascend/pytorch/issues/6876'
@@ -42,3 +44,24 @@ original:
 migration:
   method: scan
   scanned: '2026-12-15'
+  updates:
+  - date: '2026-12-15'
+    fields:
+    - pattern
+  audit:
+    round: daily-audit-2026-12-15
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    corrected:
+      effect:
+        from: 输出分布
+        to: 数值结果
+      visibility:
+        from: 静默错误
+        to: 不可复现

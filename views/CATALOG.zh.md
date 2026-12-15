@@ -3,13 +3,13 @@
 > 本文件由 `python3 tools/catalog_tool.py build` 从 `catalog/entries/*.yaml` 生成，**不要手改**。
 > 字段说明见 `catalog/SCHEMA.md`，受控词表见 `catalog/vocab.yaml`。
 
-共 971 条；状态：active 907、merged 4、pending_audit 28、retired 32
+共 971 条；状态：active 931、merged 4、pending_audit 4、retired 32
 
 | 原因子系统 | 条数 |
 |---|---|
 | 硬件 | 9 |
-| 算子/内核 | 315 |
-| 编译器 | 69 |
+| 算子/内核 | 314 |
+| 编译器 | 70 |
 | 运行时/执行 | 21 |
 | 集合通信 | 16 |
 | 并行切分 | 43 |
@@ -21,13 +21,13 @@
 | 位置编码 | 12 |
 | 分词/模板 | 11 |
 | 模型定义 | 20 |
-| 权重/检查点 | 53 |
-| 数据管线 | 52 |
+| 权重/检查点 | 52 |
+| 数据管线 | 51 |
 | 优化器 | 58 |
-| 损失计算 | 43 |
+| 损失计算 | 42 |
 | MoE路由 | 34 |
 | 重计算/卸载 | 22 |
-| RL训练回路 | 115 |
+| RL训练回路 | 118 |
 | 观测/评测 | 23 |
 | 配置/参数 | 4 |
 | 构建/发布 | 1 |
@@ -3580,10 +3580,10 @@
 
 ### TRN-0955 `torch_npu_cached_dropout_eval_uses_training_mask` 缓存 Dropout 评估模式仍用训练掩码
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-15
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-15
 
 - **原因对象**：算子/内核 / torch_npu / NpuCachedDropout
-- **原因行为**：NpuCachedDropout 读取缓存掩码前不检查 self.training，只在消耗丢弃概率与队列状态后返回缓存掩码，train() 预热留下的掩码在 eval() 继续生效。
+- **原因行为**：启用dropout ensemble时，NpuCachedDropout前向只判断丢弃概率和队列状态，读取缓存训练掩码前未检查self.training，train()最后一次前向预生成的掩码会在eval()前向被取出并应用。
 - **影响对象**：数值结果；隐状态（静默错误）
 - **影响详情**：128 个 1、p=0.5，train() 预热后切 eval()，128/128 元素全部变为 0 或 2（应原样返回 1）；评估/前向推理被训练 dropout 掩码污染，无报错。
 - **改进措施**：检测 按 issue 脚本启用 enable_dropout_ensemble，train() 预热后切 eval() 检查输出是否恒等输入。；修复 待定（issue open，2026-12-14；未见 PR）
@@ -3591,11 +3591,11 @@
 
 ### TRN-0957 `torch_npu_fusion_attention_dropout_seed_offset_ignored` FA dropout 显式 seed/offset 被忽略
 
-`故障` · `pending_audit` · `shared` · `documented` · `var` · 发现 2026-12-15
+`故障` · `active` · `shared` · `documented` · `var` · 发现 2026-12-15
 
 - **原因对象**：算子/内核 / torch_npu / FA dropout RNG
 - **原因行为**：融合注意力掩码生成无条件从默认生成器获取随机状态，覆盖调用方显式传入的 seed/offset；只有未给定非零 seed 时才应申请默认生成器状态。
-- **影响对象**：输出分布；梯度（静默错误）
+- **影响对象**：数值结果；输出分布；梯度（不可复现）
 - **影响详情**：manual_seed(24681) 后以 keep_prob=0.75、seed=123、offset=12 调 npu_fusion_attention，前向返回 (24681,0) 而非 (123,12)；同一显式 seed 无法复现掩码，反向重建 mask 也错。
 - **改进措施**：检测 传显式非零 seed/offset 调用 npu_fusion_attention，检查返回随机状态是否为入参；对比两次同参调用输出。；修复 待定（issue open，2026-12-14；未见 PR）
 - **来源**：https://gitcode.com/Ascend/pytorch/issues/6876
@@ -3603,19 +3603,19 @@
 
 ### TRN-0958 `torch_npu_scatter_nd_update_missing_version_bump` scatter_nd_update_ 漏增版本致错梯度
 
-`故障` · `pending_audit` · `shared` · `documented` · `var` · 发现 2026-12-15
+`故障` · `active` · `shared` · `documented` · `var` · 发现 2026-12-15
 
 - **原因对象**：算子/内核 / torch_npu / npu_scatter_nd_update_
 - **原因行为**：自定义原位算子 npu_scatter_nd_update_ 缺少 ADInplaceOrView 注册，写入后不递增保存张量版本号，autograd 无法发现前向保存的输入已变。
 - **影响对象**：梯度；模型权重（静默错误）
-- **影响详情**：w*values 前向后在 no_grad 中 scatter_nd_update_ 改写 values，旧 loss 反传未报版本冲突，返回 grad.sum()=3（用了修改后的 1/2 值，应 0/报错）；错误梯度静默进入优化器。
+- **影响详情**：w*values 前向后在 no_grad 中 npu_scatter_nd_update_ 原位改写 values，旧 loss 反传未报版本冲突，返回 grad.sum()=3（使用修改后的 1/2 值，应 0 或报错），依赖该张量的参数/权重梯度被悄悄算错。
 - **改进措施**：检测 前向保存输入后 no_grad 调 npu_scatter_nd_update_ 再 autograd.grad 旧 loss，检查是否抛 modified by inplace 或返回修改后的梯度。；修复 待定（issue open，2026-12-14；缺少 ADInplaceOrView 注册，未见 PR）
 - **来源**：https://gitcode.com/Ascend/pytorch/issues/6878
 - **关联**：var:TRN-0921
 
 ### TRN-0959 `torch_npu_get_part_combined_tensor_storage_offset` get_part_combined_tensor 忽略视图偏移
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-15
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-15
 
 - **原因对象**：算子/内核 / torch_npu / get_part_combined_tensor
 - **原因行为**：get_part_combined_tensor 按底层 storage 起点计算分段位置，遗漏传入视图自身的 storage_offset，分段结果整体向前错位 offset 个元素。
@@ -3626,7 +3626,7 @@
 
 ### TRN-0961 `op_plugin_expm1_near_zero_cancellation` expm1 近零返回 0 丢失非零值
 
-`故障` · `pending_audit` · `shared` · `documented` · `var` · 发现 2026-12-15
+`故障` · `active` · `shared` · `documented` · `var` · 发现 2026-12-15
 
 - **原因对象**：算子/内核 / torch_npu / expm1
 - **原因行为**：torch.expm1 在 NPU 上先舍入 exp(x) 再减 1，|x|≈2^-26 时 x 小于 1 附近舍入间隔，结果精确消去为 0；CPU 可表示非零值。
@@ -3649,31 +3649,19 @@
 
 ### TRN-0963 `op_plugin_fp16_cumsum_accumulation_loss` cumsum FP16 累加丢小增量
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-15
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-15
 
 - **原因对象**：算子/内核 / torch_npu / cumsum FP16
-- **原因行为**：FP16 cumsum 直接用 FP16 累加，4096 附近无法保留 0.125 增量，大数抵消后低位无法恢复，前缀和系统性偏小。
+- **原因行为**：torch.cumsum 对 FP16 输入直接用 FP16 累加，4096 附近无法保留 0.125 增量，大数抵消后低位无法恢复。
 - **影响对象**：数值结果（静默错误）
 - **影响详情**：[4096,0.125,-4096,0.125]×512 沿唯一维 cumsum，末项 NPU 0、参考 128，2048 个前缀 2031 个与 FP64 舍入到 FP16 参考不同；需 FP32 累加仅在写回转 FP16。
 - **改进措施**：检测 构造大数相消后带小增量的 FP16 序列，比较 NPU cumsum 与 FP64 cumsum 转 FP16 的逐项输出。；修复 待定（issue open，2026-12-14；修复方向 FP32 累加，未见 PR）
 - **来源**：https://gitcode.com/Ascend/op-plugin/issues/892
 - **关联**：cross:INF-1473
 
-### TRN-0965 `triton_ascend_libdevice_ll2float_lanes_corrupted` triton-ascend ll2float 后半车道损坏
-
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-15
-
-- **原因对象**：算子/内核 / triton-ascend / libdevice.ll2float_*
-- **原因行为**：libdevice.ll2float_rn/_rz/_rd/_ru 向量化 int64→fp32 把 64 位元素当两个 32 位车道处理，N≥2 时后半车道输出 int64 高低 32 位重解释的垃圾值。
-- **影响对象**：数值结果（静默错误）
-- **影响详情**：N=2 [123456789]×2 得第二车道 nan/1.0；N=8 后四车道为 1.65e-34、0.0 等位模式垃圾；标量 N=1、x.to(tl.float32) 和 int32 int2float 正常。simd/default 模式均受影响。
-- **改进措施**：检测 对 N=2/3/5/8/16 的 int64 向量调用 libdevice.ll2float_rn 与 tl.cast 参考逐 lane 比较。；修复 待定（issue open，2026-12-14；未见 PR）
-- **来源**：https://github.com/triton-lang/triton-ascend/issues/3881
-- **关联**：cross:INF-2825
-
 ### TRN-0968 `cann_scatter_nd_arch35_indices_ub_overflow` scatter_nd arch35 UB 队列越界写
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-15
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-15
 
 - **原因对象**：算子/内核 / cann / scatter_nd arch35 UB 队列
 - **原因行为**：arch35 scatter_nd InitBuffer 给 indices UB 队列只多预留 +=2 个索引，tile 错位时单次需多一整行 rankSize 个索引；溢出写到相邻 inQueX 污染 x 数据。
@@ -3685,18 +3673,18 @@
 
 ### TRN-0969 `cann_gru_backward_arch35_two_precision_defects` aclnnGRUBackward arch35 两处精度缺陷
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-15
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-15
 
 - **原因对象**：算子/内核 / cann / aclnnGRUBackward arch35
 - **原因行为**：arch35 GRU 反向：ReduceS1 在 MTE3 读 ubTmp 后缺 MTE2 写等待形成 WAR 竞争；dgate 驻留路径 L0A chunk 偏移与 mStep 无关，mStep>16 时 chunk≥1 读未写区域。
-- **影响对象**：梯度（静默错误）
-- **影响详情**：S1 路径 H∈(2048,4096]、奇数 B≥57 时某行 dhPrev 随机被污染并沿时间反传，同输入重复调用结果不同（30–75%）；B=49/63/64/113/127、H=128 时确定性 dgate 错误。fp32/fp16 均可触发，无报错。
+- **影响对象**：梯度（不可复现）
+- **影响详情**：S1 路径 H∈(2048,4096]、奇数 B≥57 时某些行梯度随时间步被随机污染，同输入重复调用结果不同（30%–75%）；mStep>16（实测 B=49/63/64/113/127、H=128）时 dgate 路径确定性算错某些 chunk 梯度。前向/loss 正常、无报错。
 - **改进措施**：检测 同一输入 T128/B65/I512/H4096 连跑≥20次比较各行 dx 是否稳定；按接口门控做 fp32 精确反向递推逐行对拍 dgate。；修复 待定（issue open，2026-12-14；需补 MTE3→MTE2 同步与修正 L0A chunk 偏移，未见 PR）
 - **来源**：https://gitcode.com/cann/ops-nn/issues/12784
 
 ### TRN-0970 `cann_fused_matmul_relu_950pr_partial_blocks` FusedMatmul 950PR relu 仅 1/64 区块
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-15
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-15
 
 - **原因对象**：算子/内核 / cann / FusedMatmul relu 950PR
 - **原因行为**：950PR fp16 relu 融合路径只对 1/64 的输出区块执行 relu，其余区块直接写出未融合的矩阵乘负值；两段接口均返回 0。
@@ -3706,12 +3694,12 @@
 - **来源**：https://gitcode.com/cann/ops-nn/issues/12796
 - **关联**：cross:INF-2813
 
-### TRN-0971 `cann_layernorm_stats_early_rounding_constant_rows` LayerNorm 统计量提前舍入致常量行非零
+### TRN-0971 `cann_layernorm_stats_early_rounding_constant_rows` LayerNorm统计量可能提前舍入且某些行宽常量行非零
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-15
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-15
 
 - **原因对象**：算子/内核 / cann / LayerNormV4/AddLayerNorm
-- **原因行为**：高精度 LayerNorm 要求保存 FP32 统计量时仍按低精度仿射参数类型提前保存；部分行宽下 LayerNormV4/AddLayerNorm 的均值规约使常量行输出非零且误差进入反向。
+- **原因行为**：高精度 LayerNorm 请求保存 FP32 mean/rstd 时，仍可能按低精度仿射参数（gamma/beta）的类型提前保存/舍入；某些行宽下 LayerNormV4/AddLayerNorm 均值规约不准。
 - **影响对象**：数值结果；梯度（静默错误）
 - **影响详情**：BF16/FP16 x=ones(7,64)+ε 样例：160 组高精度统计量 96 组与修正参考不同；BF16 常量行融合输出 max abs diff 0.0048；174 组常量样例 90 组均值不准，输出/输入梯度最大差 0.9981/120.1992。无报错。
 - **改进措施**：检测 对比 aclnnLayerNormWithImplMode/AddLayerNorm 的 FP32 mean/rstd 与 FP64 参考，并检查常量行（x≡c）输出/input grad 是否为 0。；修复 待定（issue open，2026-12-14；需统计量按请求 FP32 保存、常量行均值准确，未见 PR）
@@ -3719,7 +3707,7 @@
 
 ### TRN-0972 `cann_scaled_masked_softmax_fp16_scale_overflow` ScaledMaskedSoftmax FP16 缩放溢出
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-15
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-15
 
 - **原因对象**：算子/内核 / cann / aclnnScaledMaskedSoftmax
 - **原因行为**：低精度输入乘 scale 在进入 softmax 前仍以 FP16 计算，有限输入乘 scale 可溢出为 inf，即使乘积有限也会先舍入改变相邻元素差值使概率偏离参考。
@@ -3731,7 +3719,7 @@
 
 ### TRN-0973 `cann_gbsag_grad_dq_l1_buffer_race` GBSAG 反向 dQ 缺同步非确定
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-15
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-15
 
 - **原因对象**：算子/内核 / cann / GBSAG arch22 反向
 - **原因行为**：arch22 GBSAG 反向对含因果尾键的行额外发尾块任务，与前任务复用同一 K L1 双缓冲槽前未等待 MTE1 读完 dQ，MTE2 新 K 覆盖旧 K 造成读后写竞态。
@@ -4444,7 +4432,7 @@
 - **影响详情**：950DT/TE：3D strided (32,8,8193) softmax 输出 max 8.79（上限 1.0）、0.2% 元素越值域；1-row (1,65536) amax 类型错，宽 tie (2,8193) 全部 tiling 编译失败。
 - **改进措施**：检测 对 TE 后端含 3D strided/1-row/宽 tie 的 softmax、amax 图与 eager 对拍；检查 scalar_accumulators 开关下的输出值域与编译结果。；修复 issue 建议修布局态槽位推导并覆盖非 2D-row 形态；缺陷二在 split_reductions=True 时触发调度断言；未核实修复 PR（issue open）。
 - **来源**：https://gitcode.com/Ascend/pytorch/issues/6811
-- **关联**：cross:INF-2428
+- **关联**：cross:INF-2428；cross:INF-2822
 
 ### TRN-0925 `torchair_bmm_reshape_transpose_stride_loss` TorchAir 高维 BMM 恢复丢转置 stride 算错
 
@@ -4492,7 +4480,7 @@
 
 ### TRN-0960 `torch_npu_triton_experimental_reduction_dim_fixup` triton_experimental 归约改写误伤 pointwise
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-15
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-15
 
 - **原因对象**：编译器 / torch_npu / TE reduction-dim 改写
 - **原因行为**：Pass 2 的 reduction-dim 改写未检查 inside_reduction，且子串匹配 triton_helpers. 误改 lt(tmp0,0) 与 max/min 的 , 0) 为 , 1)。
@@ -4504,19 +4492,31 @@
 
 ### TRN-0964 `triton_ascend_fp16_vexpdif_sub_exp_garbage` triton-ascend fp16 exp(x-y) 错编
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-15
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-15
 
 - **原因对象**：编译器 / triton-ascend / fp16 sub+exp 融合 vexpdif
 - **原因行为**：Ascend 950PR fp16 内联差 (x-m) 的 exp/sinh/cosh/expm1 被融合为同类型 vexpdif，其混合精度行为与期望不符，四个函数整数组输出垃圾值。
-- **影响对象**：数值结果；梯度（静默错误）
+- **影响对象**：数值结果；梯度（数值异常）
 - **影响详情**：x/m 为 fp16 时 126–128/128 元素错：exp(-2.1) 输出 15056/-111，sinh 真值 -4.6 输出 14000，cosh 出现负值；fp32 路径和 tanh/asinh/log1p 正常。无编译报错。
 - **改进措施**：检测 在 950PR fp16 上对 exp/sinh/cosh/expm1(x-m) 与 fp32/CPU 参考逐元素比较；检查生成 IR 是否出现 vexpdif。；修复 待定（issue open，2026-12-14；上游 AscendNPU-IR #882，未见修复 PR）
 - **来源**：https://github.com/triton-lang/triton-ascend/issues/3864
 - **关联**：cross:INF-2818
 
+### TRN-0965 `triton_ascend_libdevice_ll2float_lanes_corrupted` triton-ascend ll2float 后半车道损坏
+
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-15
+
+- **原因对象**：编译器 / triton-ascend / libdevice.ll2float_*
+- **原因行为**：libdevice.ll2float_rn/_rz/_rd/_ru 向量化 int64→fp32 把 64 位元素当两个 32 位车道处理，N≥2 时后半车道输出 int64 高低 32 位重解释的垃圾值。
+- **影响对象**：数值结果（静默错误）
+- **影响详情**：N=2 [123456789]×2 得第二车道 nan/1.0；N=8 后四车道为 1.65e-34、0.0 等位模式垃圾；标量 N=1、x.to(tl.float32) 和 int32 int2float 正常。simd/default 模式均受影响。
+- **改进措施**：检测 对 N=2/3/5/8/16 的 int64 向量调用 libdevice.ll2float_rn 与 tl.cast 参考逐 lane 比较。；修复 待定（issue open，2026-12-14；未见 PR）
+- **来源**：https://github.com/triton-lang/triton-ascend/issues/3881
+- **关联**：cross:INF-2825
+
 ### TRN-0966 `triton_ascend_simt_only_batched_dot_wrong` triton-ascend simt_only 批量 dot 错值
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-15
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-15
 
 - **原因对象**：编译器 / triton-ascend / simt_only rank≥3 tl.dot
 - **原因行为**：compile_mode=simt_only 下 rank≥3 的批量 tl.dot 结果是错值/全零：B=4 全 0，带累加器时输出等于累加器（dot 贡献 0），4D dot 也全零；2D dot 正常。
@@ -4528,11 +4528,11 @@
 
 ### TRN-0967 `torchair_graph_fp32_norm_dtype_ignored` TorchAir 图模式忽略 FP32 范数类型
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-15
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-15
 
 - **原因对象**：编译器 / torchair / GE 图转换 dtype/规约
 - **原因行为**：图模式下 vector_norm 显式传 dtype=float32 时输出类型正确但中间仍按 FP16，1/2-范数溢出为 inf；FP16 cumsum 前缀和也在大数相消后丢增量并报缺 cumprod ge_converter。
-- **影响对象**：数值结果；隐状态（静默错误）
+- **影响对象**：数值结果；隐状态（数值异常）
 - **影响详情**：FP16 输入全 4096 长度 256：1-范数 inf（应 1048576）、2-范数 inf（应 65536）；[16384,0.125,-16384,0.125]×4096 前缀和末项 0（应 1024），16319/16384 项与 CPU 不同；显式 FP32 应参与计算。
 - **改进措施**：检测 torch.compile(backend='npu', fullgraph=True) 下对比 vector_norm(dtype=float32) 与 CPU FP32、FP16 cumsum 参考；检查是否先降 FP16 再算。；修复 待定（issue open，2026-12-14；未见 PR）
 - **来源**：https://gitcode.com/Ascend/torchair/issues/1132
@@ -7080,17 +7080,6 @@
 - **改进措施**：检测 用两个不含全局 rank0 的子组分别 load 不同 checkpoint（一份删 integrity.json、一份制造 overlapping/missing shard），断言应抛 CheckpointingException；检查子组调用是否挂在 broadcast_object_list。；修复 上游建议给 verify_integrity_manifest/validate_integrity_and_strict_load/validate_sharding_integrity/_validate_common_state_dict 增加 process_group 并转发，rank0 与广播按 get_global_rank(process_group,0) 限定；issue open，未见修复 PR。
 - **来源**：https://github.com/NVIDIA/Megatron-LM/issues/10537
 
-### TRN-0948 `trl_ref_model_quantized_config_leak` TRL 参考模型被静默量化
-
-`故障` · `pending_audit` · `rl` · `documented` · `NEW` · 发现 2026-12-15
-
-- **原因对象**：权重/检查点 / trl / GRPO/RLOO 参考模型加载
-- **原因行为**：trainer 收到实例化模型时警告 quantization_config 被忽略、策略保持全精度，但构建 reference model 仍把它加入 init kwargs，参考模型静默转 4/8bit。
-- **影响对象**：训练信号；训练轨迹（静默错误）
-- **影响详情**：v1.8.0–v1.20.0，beta!=0 时 KL 从首步即非零并偏离：RLOO 默认 beta=0.05 实测 step-1 KL 1.41e-4（应为 0）；GRPO beta=0.04 为 2.45e-6；训练继续无报错。
-- **改进措施**：检测 传实例化模型 + quantization_config 跑一步 lr=0，检查 policy 与 ref_model 的 is_loaded_in_4bit 标记及 step-1 KL 是否为 0。；修复 待定（issue open，2026-12-14；建议实例化模型路径不要向 reference model 传播 quantization_config；未见 PR）
-- **来源**：https://github.com/huggingface/trl/issues/8968
-
 ## 数据管线
 
 ### TRN-0057 `epoch_boundary_resume_silent_skip` verl SFT 在 epoch 边界 resume 静默跳过下一 epoch
@@ -7659,7 +7648,7 @@
 
 ### TRN-0951 `trl_paligemma_vlm_collator_token_type_ids` PaliGemma SFT 未来 token 泄漏
 
-`故障` · `pending_audit` · `sft` · `documented` · `NEW` · 发现 2026-12-15
+`故障` · `active` · `sft` · `documented` · `NEW` · 发现 2026-12-15
 
 - **原因对象**：数据管线 / trl / SFT VLM collator
 - **原因行为**：PaliGemma 以 token_type_ids=0 双向注意力、=1 才因果；SFT VLM collator 调 processor 不传 suffix，整行全 0，训练 token 可见后续 token。
@@ -7667,17 +7656,6 @@
 - **影响详情**：PaliGemma 图像的 token 全为 0，SFTTrainer 训练时每个被训练 token 可双向看到未来 token；tiny PaliGemma 用随机词回复即可复现（因果模型不可能预测）。prompt-completion 行在 processor 阶段即报错。
 - **改进措施**：检测 对 PaliGemma 对话行跑 DataCollatorForVisionLanguageModeling，检查 token_type_ids 是否全 0；与 processor suffix 标记为 1 的参考对比或对随机词回复观察 loss。；修复 待定（issue open，2026-12-14；未见 PR）
 - **来源**：https://github.com/huggingface/trl/issues/8998
-
-### TRN-0952 `trl_grpo_tool_results_out_of_order` GRPOTrainer 工具结果错序
-
-`故障` · `pending_audit` · `rl` · `documented` · `NEW` · 发现 2026-12-15
-
-- **原因对象**：数据管线 / trl / GRPOTrainer tool loop
-- **原因行为**：同一 assistant turn 内同步工具结果立即 append，异步工具结果等 asyncio.gather 后才 append，最终 tool 消息按 list 顺序组装，混合 async/sync 或失败调用时结果与调用顺序错配。
-- **影响对象**：训练样本流；训练信号（静默错误）
-- **影响详情**：调用 [async_add(2,3), multiply(4,5)] 生成 [multiply→20, async_add→5]；tool 结果 token 被 mask 不直接训练，但后续 assistant turn 与 reward 看到错误配对。需含 async 工具。
-- **改进措施**：检测 构造含 async 与 sync 工具混合的单轮调用，检查生成 tool 消息顺序/内容与调用顺序；对照 AsyncGRPOTrainer 的按序 await。；修复 待定（issue open，2026-12-14；未见 PR）
-- **来源**：https://github.com/huggingface/trl/issues/8994
 
 ## 优化器
 
@@ -8328,10 +8306,10 @@
 
 ### TRN-0954 `torch_npu_fused_adamw_missing_grad_unscale` 融合 AdamW 漏 GradScaler 梯度反缩放
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-15
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-15
 
 - **原因对象**：优化器 / torch_npu / 融合 AdamW
-- **原因行为**：融合 AdamW 接收了 GradScaler 传入的缩放倍率，却在底层更新接口直接使用已缩放的梯度，首步两个矩分别被放大 8 倍和 64 倍。
+- **原因行为**：融合 AdamW 在 GradScaler.step 路径接收缩放倍率后，调用底层更新接口时直接使用已缩放梯度，未在矩更新前反缩放。
 - **影响对象**：优化器状态；模型权重（静默错误）
 - **影响详情**：原始梯度 1、scale=8、betas=(0.5,0.75)：更新后 p.grad 仍 8，exp_avg=4、exp_avg_sq=16（应 0.5/0.25）；参数更新与后续训练轨迹随之错，无报错。910B2/CANN 9.2.0/torch_npu 2.15.0。
 - **改进措施**：检测 GradScaler('npu', init_scale=8)+fused AdamW 最小复现，检查 scaler.step 后 grad/exp_avg/exp_avg_sq 是否等于未缩放梯度对应的理论值。；修复 待定（issue open，2026-12-14；未见 PR）
@@ -8794,34 +8772,23 @@
 
 ### TRN-0949 `trl_sdpo_dapo_local_microbatch_norm` SDPO dapo 归一化退化为 bnpo
 
-`故障` · `pending_audit` · `rl` · `documented` · `var` · 发现 2026-12-15
+`故障` · `active` · `rl` · `documented` · `var` · 发现 2026-12-15
 
 - **原因对象**：损失计算 / trl / SDPOTrainer dapo
 - **原因行为**：SDPOTrainer 的 dapo 分支与 bnpo 使用同一表达式，按当前进程 micro-batch 的 completion_mask 总数归一，忽略 num_items_in_batch 与跨进程/梯度累积窗口 token 数。
 - **影响对象**：训练信号；梯度（静默错误）
-- **影响详情**：gradient_accumulation_steps=2、变长 completion 时，SDPO dapo 的 loss/grad_norm 与 bnpo 完全一致、与 GRPO dapo 不同；文档承诺按全局累积 batch 的 active tokens 归一，长回答权重被放大/缩小。
+- **影响详情**：gradient_accumulation_steps=2、变长 completion 时，SDPO dapo 的 loss/grad_norm 与 bnpo 完全一致、与 GRPO dapo 不同；文档承诺的全局 token 归一未生效，长回答被过度加权/短回答被压。
 - **改进措施**：检测 对比 SDPOTrainer dapo/bnpo 与 GRPOTrainer dapo 在 GA>1、变长 completion 下的 loss/grad_norm；检查 compute_loss 是否使用 num_items_in_batch。；修复 待定（issue open，2026-12-14；未见 PR）
 - **来源**：https://github.com/huggingface/trl/issues/8967
 - **关联**：var:TRN-0173
 
-### TRN-0950 `trl_onlinedpo_full_truncation_off_by_one` OnlineDPO 全截断 prompt 错位打分
-
-`故障` · `pending_audit` · `rl` · `documented` · `NEW` · 发现 2026-12-15
-
-- **原因对象**：损失计算 / trl / OnlineDPOTrainer._forward
-- **原因行为**：prompt 截断到长度 0 时 _forward 走 start_idx=0、end_idx=None 分支，logits 从 0 起与 completion_ids 配对，token t 用自身位置 logits 打分，错位一位。
-- **影响对象**：训练信号；梯度（静默错误）
-- **影响详情**：仅 max_new_tokens>=max_length 时触发（默认 64/512 不触发）：completion token 与其后一位 logprob 配对，policy/ref 打分、DPO loss、logps/rewards 全错位；配置警告未说明 loss 变错，训练静默继续。
-- **改进措施**：检测 设 max_new_tokens>=max_length，比较 OnlineDPOTrainer 的 completion logprob 与逐 token 手工 shift 参考；检查 logits 是否应为 [:, :-1]。；修复 待定（issue open，2026-12-14；未见 PR）
-- **来源**：https://github.com/huggingface/trl/issues/8996
-
 ### TRN-0953 `ms_swift_megatron_dpo_packing_pair_weights` ms-swift Megatron DPO packing 权重不均
 
-`故障` · `pending_audit` · `rl` · `documented` · `NEW` · 发现 2026-12-15
+`故障` · `active` · `rl` · `documented` · `NEW` · 发现 2026-12-15
 
 - **原因对象**：损失计算 / ms-swift / Megatron DPO loss_func
 - **原因行为**：loss_func 对 packed 序列内所有 pair 的 DPO loss 取 mean，Megatron 再按 num_microbatches 平均，pack 内 N 对各得 1/(N*num_microbatches)。
-- **影响对象**：训练信号；梯度（静默错误）
+- **影响对象**：梯度；训练信号（静默错误）
 - **影响详情**：48 长对+720 短对、max_length 4096、packing true：28 个 pack 内 20–73 对，长对占 6.2% 却拿 8.6% 梯度权重（1.4× 短对）；rpo_alpha NLL 也按整包 token 平均。无报错，长短样本权重依赖分箱结果。
 - **改进措施**：检测 packed DPO 数据统计每 pair 梯度权重是否等权；对比 loss_func mean 与按 pair 总数归一；用偏斜长短偏好集检查每对等效学习率。；修复 issue 作者称已有修复（sum of pair losses / average pairs per pack，基于 PackingDataset.packed_idx）并将开 PR；未见 PR（open，2026-12-14）
 - **来源**：https://github.com/modelscope/ms-swift/issues/10795
@@ -10764,6 +10731,39 @@
 - **改进措施**：检测 对 gsm8k scorer 跑边界用例：句末句号、加粗、千分位、strict/flexible；检查组内全对样本的 reward 是否一致，并回算 advantage。；修复 修复 PR https://github.com/verl-project/verl/pull/9206 （open，未发布）：strict/flexible 共用归一化，去尾部句号与千分位，含 CPU 回归测试
 - **来源**：https://github.com/verl-project/verl/issues/9205
 - **关联**：var:TRN-0741
+
+### TRN-0948 `trl_ref_model_quantized_config_leak` TRL 参考模型被静默量化
+
+`故障` · `active` · `rl` · `documented` · `NEW` · 发现 2026-12-15
+
+- **原因对象**：RL训练回路 / trl / GRPO/RLOO 参考模型加载
+- **原因行为**：trainer 收到实例化模型时警告 quantization_config 被忽略、策略保持全精度，但构建 reference model 仍把它加入 init kwargs，参考模型静默转 4/8bit。
+- **影响对象**：训练信号；训练轨迹（静默错误）
+- **影响详情**：v1.8.0–v1.20.0，beta!=0 时 KL 从首步即非零并偏离：RLOO 默认 beta=0.05 实测 step-1 KL 1.41e-4（应为 0）；GRPO beta=0.04 为 2.45e-6；训练继续无报错。
+- **改进措施**：检测 传实例化模型 + quantization_config 跑一步 lr=0，检查 policy 与 ref_model 的 is_loaded_in_4bit 标记及 step-1 KL 是否为 0。；修复 待定（issue open，2026-12-14；建议实例化模型路径不要向 reference model 传播 quantization_config；未见 PR）
+- **来源**：https://github.com/huggingface/trl/issues/8968
+
+### TRN-0950 `trl_onlinedpo_full_truncation_off_by_one` OnlineDPO 全截断 prompt 错位打分
+
+`故障` · `active` · `rl` · `documented` · `NEW` · 发现 2026-12-15
+
+- **原因对象**：RL训练回路 / trl / OnlineDPOTrainer._forward
+- **原因行为**：prompt 截断到长度 0 时 _forward 走 start_idx=0、end_idx=None 分支，logits 从 0 起与 completion_ids 配对，token t 用自身位置 logits 打分，错位一位。
+- **影响对象**：训练信号；梯度（静默错误）
+- **影响详情**：仅 max_new_tokens>=max_length 时触发（默认 64/512 不触发）：completion token 与其后一位 logprob 配对，policy/ref 打分、DPO loss、logps/rewards 全错位；配置警告未说明 loss 变错，训练静默继续。
+- **改进措施**：检测 设 max_new_tokens>=max_length，比较 OnlineDPOTrainer 的 completion logprob 与逐 token 手工 shift 参考；检查 logits 是否应为 [:, :-1]。；修复 待定（issue open，2026-12-14；未见 PR）
+- **来源**：https://github.com/huggingface/trl/issues/8996
+
+### TRN-0952 `trl_grpo_tool_results_out_of_order` GRPOTrainer 工具结果错序
+
+`故障` · `active` · `rl` · `documented` · `NEW` · 发现 2026-12-15
+
+- **原因对象**：RL训练回路 / trl / GRPOTrainer tool loop
+- **原因行为**：GRPOTrainer 含 async def 工具，且同一 assistant turn 中 async 调用后跟 sync 工具/失败调用时，同步结果先入列、异步结果 gather 后入列，消息按列表顺序构造，致结果与调用错序。
+- **影响对象**：训练样本流；训练信号（静默错误）
+- **影响详情**：调用 [async_add(2,3), multiply(4,5)] 生成 [multiply→20, async_add→5]；tool 结果 token 被 mask 不直接训练，但后续 assistant turn 与 reward 看到错误配对。需含 async 工具。
+- **改进措施**：检测 构造含 async 与 sync 工具混合的单轮调用，检查生成 tool 消息顺序/内容与调用顺序；对照 AsyncGRPOTrainer 的按序 await。；修复 待定（issue open，2026-12-14；未见 PR）
+- **来源**：https://github.com/huggingface/trl/issues/8994
 
 ## 观测/评测
 

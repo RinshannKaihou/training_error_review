@@ -4,13 +4,13 @@ slug: trl_grpo_tool_results_out_of_order
 aliases: []
 title: GRPOTrainer 工具结果错序
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
-  - subsystem: 数据管线
+  - subsystem: RL训练回路
     stack: trl
     component: GRPOTrainer tool loop
-  behavior: 同一 assistant turn 内同步工具结果立即 append，异步工具结果等 asyncio.gather 后才 append，最终 tool 消息按 list 顺序组装，混合 async/sync 或失败调用时结果与调用顺序错配。
+  behavior: GRPOTrainer 含 async def 工具，且同一 assistant turn 中 async 调用后跟 sync 工具/失败调用时，同步结果先入列、异步结果 gather 后入列，消息按列表顺序构造，致结果与调用错序。
 effect:
   objects:
   - 训练样本流
@@ -40,3 +40,21 @@ original:
 migration:
   method: scan
   scanned: '2026-12-15'
+  audit:
+    round: daily-audit-2026-12-15
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    corrected:
+      subsystem:
+        from: 数据管线
+        to: RL训练回路
+    rewritten:
+    - behavior
+    uncertain:
+    - effect

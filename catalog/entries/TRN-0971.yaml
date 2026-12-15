@@ -2,15 +2,15 @@ id: TRN-0971
 legacy_ids: []
 slug: cann_layernorm_stats_early_rounding_constant_rows
 aliases: []
-title: LayerNorm 统计量提前舍入致常量行非零
+title: LayerNorm统计量可能提前舍入且某些行宽常量行非零
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
     stack: cann
     component: LayerNormV4/AddLayerNorm
-  behavior: 高精度 LayerNorm 要求保存 FP32 统计量时仍按低精度仿射参数类型提前保存；部分行宽下 LayerNormV4/AddLayerNorm 的均值规约使常量行输出非零且误差进入反向。
+  behavior: 高精度 LayerNorm 请求保存 FP32 mean/rstd 时，仍可能按低精度仿射参数（gamma/beta）的类型提前保存/舍入；某些行宽下 LayerNormV4/AddLayerNorm 均值规约不准。
 effect:
   objects:
   - 数值结果
@@ -40,3 +40,13 @@ original:
 migration:
   method: scan
   scanned: '2026-12-15'
+  audit:
+    round: daily-audit-2026-12-15
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel: []
+    rewritten:
+    - behavior
+    - title

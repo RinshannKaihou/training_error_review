@@ -4,7 +4,7 @@ slug: triton_ascend_fp16_vexpdif_sub_exp_garbage
 aliases: []
 title: triton-ascend fp16 exp(x-y) 错编
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 编译器
@@ -16,7 +16,7 @@ effect:
   - 数值结果
   - 梯度
   detail: x/m 为 fp16 时 126–128/128 元素错：exp(-2.1) 输出 15056/-111，sinh 真值 -4.6 输出 14000，cosh 出现负值；fp32 路径和 tanh/asinh/log1p 正常。无编译报错。
-  visibility: 静默错误
+  visibility: 数值异常
 mitigation:
   detect: 在 950PR fp16 上对 exp/sinh/cosh/expm1(x-m) 与 fp32/CPU 参考逐元素比较；检查生成 IR 是否出现 vexpdif。
   fix: '待定（issue open，2026-12-14；上游 AscendNPU-IR #882，未见修复 PR）'
@@ -42,3 +42,19 @@ original:
 migration:
   method: scan
   scanned: '2026-12-15'
+  audit:
+    round: daily-audit-2026-12-15
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    corrected:
+      visibility:
+        from: 静默错误
+        to: 数值异常
+    uncertain:
+    - behavior

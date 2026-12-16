@@ -1,0 +1,45 @@
+id: TRN-0990
+legacy_ids: []
+slug: opstransform_masked_causal_conv1d_uint32
+aliases: []
+title: MaskedCausalConv1d uint32 地址截断算错
+kind: 故障
+status: pending_audit
+cause:
+  objects:
+  - subsystem: 算子/内核
+    stack: cann
+    component: MaskedCausalConv1d arch35
+  behavior: ParseTilingData 把 int64 tiling 参数存 uint32：xSStride_ 在 B×H≥2^32 回绕、SkipBytes 在 >2^31 回绕，合法大 shape 输出错并 DMA 越界。
+effect:
+  objects:
+  - 数值结果
+  detail: Ascend950PR CANN9.3.0 恒等卷积 w=[0,0,1]：shape {2,131073,16384} fp16 修复前 2^31 个元素不一致、修复后通过；{2,131072,16384} 与 {262144,2,8256} 正常；仅类型提升，无逻辑改动。
+  visibility: 静默错误
+mitigation:
+  detect: 在 Ascend950PR 用 B*H>=2^31 的大 shape（如 {2,131073,16384}）跑 MaskedCausalConv1d 恒等卷积，逐位对比输出与输入；检查 tiling 字段 uint32/uint64。
+  fix: 修复 PR https://gitcode.com/cann/ops-transformer/merge_requests/19151 （master，已合入）与 https://gitcode.com/cann/ops-transformer/merge_requests/19702 （9.3.0，merged）；发布未核实
+labels:
+  stage:
+  - shared
+  confidence: documented
+  coverage: NEW
+  discovered: '2026-12-16'
+remarks: ''
+evidence:
+- url: https://gitcode.com/cann/ops-transformer/issues/9703
+  kind: gitcode_issue
+- url: https://gitcode.com/cann/ops-transformer/merge_requests/19151
+  kind: gitcode_pr
+- url: https://gitcode.com/cann/ops-transformer/merge_requests/19702
+  kind: gitcode_pr
+relations: []
+original:
+  mechanism: 'cann/ops-transformer issue #9703 与 PR !19151（master，已合入，提交 206bf9cff）、!19702（9.3.0 回合，merged，2026-12-15）。MaskedCausalConv1d 在 B×H 较大的合法 shape 下输出错误并存在 DMA 越界风险：op_kernel/arch35/masked_causal_conv1d.h 的 ParseTilingData 把 int64 tiling 参数存进 uint32 成员，两处地址运算在 32 位内回绕——xSStride_ = B_*H_（相邻 S 行元素间距）在 B×H>=2^32 回绕，srcSkipBytes/dstSkipBytes = (xSStride_-h)*sizeof(T)（DMA 每行跳过字节数）在 B×H>2^31 回绕。修复把地址与偏移相关成员/形参/局部变量提升到 uint64_t，DataCopyExtParams 的 srcStride/dstStride 显式转 int64，仅类型提升。PR 测试：Ascend950PR CANN9.3.0 fp16 恒等卷积 {2,131073,16384} 修复前 2^31 个元素不一致、修复后通过；{2,131072,16384} 与 {262144,2,8256} 正常。'
+  source: https://gitcode.com/cann/ops-transformer/issues/9703 https://gitcode.com/cann/ops-transformer/merge_requests/19151 https://gitcode.com/cann/ops-transformer/merge_requests/19702
+  behavior: 在 Ascend 950 上用 MaskedCausalConv1d 处理 B×H 很大的合法输入（例如 {S,B,H}={2,131073,16384} 的 fp16，B*H 超过 2^31）时，kernel 把 tiling 里的元素间距和 DMA 行跳过字节数存成 uint32，地址计算回绕：本来恒等卷积 w=[0,0,1] 应逐位复制输入，实际输出有 2^31 个元素不一致并可能越界 DMA 访问；不报错，只有逐位对比或超大 batch/head 组合才暴露。9.3.0 与 master 同问题，修复提升为 uint64 后通过。
+  trigger_surface: 'MaskedCausalConv1d arch35 + B*H > 2^31（xSStride 在 >=2^32 回绕）；Ascend950PR CANN 9.3.0；issue #9703，PR !19151/!19702。'
+  discovery: 2026-12-16 每日扫描
+migration:
+  method: scan
+  scanned: '2026-12-16'

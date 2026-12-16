@@ -4,7 +4,7 @@ slug: msswift_grpo_gym_reward_dropped
 aliases: []
 title: ms-swift GRPO 丢弃 Gym 奖励致优势全零
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: RL训练回路
@@ -14,7 +14,7 @@ cause:
 effect:
   objects:
   - 训练信号
-  detail: CPU 双轮复现（一完成正确、一错误）：两条 completion 都没有 gym_reward 列，reward_weights 为空，GRPO 优势全 0。
+  detail: use_vllm=false 且 use_gym_env=true 时，CPU 两轮复现中一条 completion 正确、一条错误，二者均无 gym_reward 列，advantages 全 0，环境奖励被静默丢弃。
   visibility: 静默错误
 mitigation:
   detect: GRPO + Gym 环境 + Transformers 后端最小 CPU 复现，检查 _prepare_rewards 后 reward_fun/use_gym_env 与 advantage 是否全 0。
@@ -39,3 +39,17 @@ original:
 migration:
   method: scan
   scanned: '2026-12-16'
+  audit:
+    round: daily-audit-2026-12-16
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
+    - detail
+    uncertain:
+    - behavior

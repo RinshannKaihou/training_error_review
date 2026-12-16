@@ -4,7 +4,7 @@ slug: opsnn_clipped_swiglu_910b_trunc_sync
 aliases: []
 title: ClippedSwiglu 910B group_index 截断
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -14,7 +14,7 @@ cause:
 effect:
   objects:
   - 数值结果
-  detail: 192KB UB 上 CountMaxPair 合法允许 groupNum 最高 12,159，覆盖截断与同步缺口；同函数 arch35 有正确 V→S 同步可对照；910B/910_93 大 groupNum、小 UB、空张量场景触发，结果与梯度可能错但无报错。
+  detail: 192KB UB 下 CountMaxPair 合法允许 groupNum 最高 12159；910B/910_93 上 ClippedSwiglu 遇 groupNum>=8192、BF16 小 UB 或空张量边界时，可能静默算错输出和梯度，接口不报错。
   visibility: 静默错误
 mitigation:
   detect: 在 910B/910_93 上用大 groupNum（>=8192）、BF16 小 UB、空张量调用 ClippedSwiglu，对拍输出与梯度；核对 group_index DataCopyParams 与 V→S 同步。
@@ -39,3 +39,12 @@ original:
 migration:
   method: scan
   scanned: '2026-12-16'
+  audit:
+    round: daily-audit-2026-12-16
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel: []
+    rewritten:
+    - detail

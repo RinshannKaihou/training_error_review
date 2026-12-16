@@ -4,17 +4,17 @@ slug: mindspore_msadapter_tensor_device
 aliases: []
 title: MSAdapter torch.tensor 指定 NPU 仍回 CPU
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 运行时/执行
     stack: mindspore
     component: MSAdapter torch.tensor
-  behavior: torch.tensor(data, device='npu:0') 忽略显式设备参数返回 CPU 张量；列表、NumPy 数组与标量均复现，Module.to 行为不受影响。
+  behavior: torch.tensor(data, device='npu:0') 忽略显式设备参数返回 CPU 张量；列表、NumPy 数组与标量均复现。
 effect:
   objects:
-  - 可用性/进度
   - 性能/资源
+  - 可用性/进度
   detail: next_gen a0ca6a6234 独立加载验证；设备表与 token ID 索引分处 Ascend/CPU 时（Xing4 Device Engram）后续索引/计算可能报错或悄悄落 CPU；期望显式设备在目标 NPU 构造并保留梯度。
   visibility: 静默错误
 mitigation:
@@ -40,3 +40,21 @@ original:
 migration:
   method: scan
   scanned: '2026-12-16'
+  audit:
+    round: daily-audit-2026-12-16
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    corrected:
+      effect:
+        from: 可用性/进度
+        to: 性能/资源
+    rewritten:
+    - behavior
+    uncertain:
+    - visibility

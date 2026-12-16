@@ -4,10 +4,10 @@ slug: deepspeed_zero1_moe_expert_grad_allreduce
 aliases: []
 title: ZeRO-1 MoE 专家梯度跨全 DP 归约
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
-  - subsystem: 优化器
+  - subsystem: 并行切分
     stack: deepspeed
     component: ZeRO-1 MoE grad reduce
   behavior: ZeRO-1 在 contiguous_gradients=false 时 allreduce_no_retain 未传 process_group，MoE 专家梯度改用整个 DP group 归约。
@@ -15,7 +15,7 @@ effect:
   objects:
   - 梯度
   - 模型权重
-  detail: fp32、2 rank、ep_size=2 实测两个专家更新都等于 G0+G1（两份参考梯度之和），与各自参考相差 6 位有效数字；contiguous_gradients=true 时误差 2.7e-8。
+  detail: fp32、2 rank、ep_size=2 且 contiguous_gradients=false 时，两个专家参数更新均匹配 G0+G1（两个 rank 参考梯度之和）到六位小数；contiguous_gradients=true 时两者与各自参考差 <=2.7e-8。
   visibility: 静默错误
 mitigation:
   detect: ZeRO-1 + MoE ep_size>1 时对比 contiguous_gradients=true/false 下各专家梯度与单专家参考；检查 reduce 用的 process_group。
@@ -40,3 +40,19 @@ original:
 migration:
   method: scan
   scanned: '2026-12-16'
+  audit:
+    round: daily-audit-2026-12-16
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    corrected:
+      subsystem:
+        from: 优化器
+        to: 并行切分
+    rewritten:
+    - detail

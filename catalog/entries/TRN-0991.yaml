@@ -4,7 +4,7 @@ slug: opstransform_norm_rope_concat_ub
 aliases: []
 title: NormRopeConcat 无 Norm 大 head UB 越界
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -14,8 +14,8 @@ cause:
 effect:
   objects:
   - 数值结果
-  detail: 静态核查 910B/910_93 Host Tiling 与 Kernel；关联修复 PR !19259（open，cann-cla/yes 与全量 ci 已通过），未发布；与推理库 INF-1703 NormRopeConcat 精度为不同缺陷。
-  visibility: 静默错误
+  detail: Ascend 910B/910_93上NormRopeConcat在normType=NONE且normAddedType=NONE大head，或小UB/RoPE PreProcess边界下，接口可能不报错输出NaN或错值，需mssanitizer/对拍才能抓到；CANN版本未知。
+  visibility: 数值异常
 mitigation:
   detect: 在 910B/910_93 上用 normType=NONE && normAddedType=NONE 的大 head 输入跑 NormRopeConcat，mssanitizer/UB 审计分配是否超 192KB；对小 UB 与 RoPE PreProcess 检查 Cast 长度与下溢。
   fix: 修复 PR https://gitcode.com/cann/ops-transformer/pull/19259 （open）；未发布
@@ -39,3 +39,19 @@ original:
 migration:
   method: scan
   scanned: '2026-12-16'
+  audit:
+    round: daily-audit-2026-12-16
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    corrected:
+      visibility:
+        from: 静默错误
+        to: 数值异常
+    rewritten:
+    - detail

@@ -4,7 +4,7 @@ slug: opstransform_indexer_kl_loss_trunc
 aliases: []
 title: Indexer KL loss 概率截断致负 KL
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -15,7 +15,7 @@ effect:
   objects:
   - 训练信号
   - 梯度
-  detail: 910B4 CANN 9.3.0 FP16/BF16/FP32 权重及 deterministic 开关均复现，全部 rc=0；解析算例 idx_logits=[64,0,...] 精确 KL 57.006 实测 11.47122；1000 例共 609 PASS/391 FAIL。
+  detail: 910B4 CANN9.3.0 FP32权重，尖锐index logits尾部概率<1e-8触发；调用rc=(0,0,0)；精确KL57.006028实测11.471220，另例负KL；1000例609 PASS/391 FAIL，263例FP32 loss失败最高-97.69%。
   visibility: 静默错误
 mitigation:
   detect: 在 910B4 CANN9.3 上用 aclnnSparseLightningIndexerGradKLLoss 跑尖锐 index logits 解析算例与 ATK 批量，对比 fp64 KL、检查 loss 是否非负及梯度。
@@ -40,3 +40,17 @@ original:
 migration:
   method: scan
   scanned: '2026-12-16'
+  audit:
+    round: daily-audit-2026-12-16
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
+    - detail
+    uncertain:
+    - subsystem

@@ -10,11 +10,11 @@ cause:
   - subsystem: 编译器
     stack: triton-ascend
     component: ProcessLoopInvariantPass
-  behavior: enable_dynamic_cv_pipeline 时 ProcessLoopInvariantReadPass 把 sync_block_wait 沉入 scf.if(s>0)，恒假，CUBE 未等 VECTOR 写完即读共享 L1。
+  behavior: ProcessLoopInvariantReadPass处理循环前VECTOR->CUBE的sync_block_wait时，将其沉入嵌套scf.if(s>0)，守卫变为(s>0)&&(s==0)恒假。
 effect:
   objects:
   - 数值结果
-  detail: 离线 ttir_to_linalg 最小复现（Ascend950 Ascend910_9599，无需 NPU）；另嵌套 scf.for 会把 wait 放内层每轮重复 K 次导致 sets=1 waits=K 死锁（#3914，同 pass 另单）。
+  detail: Ascend950/Ascend910_9599开启enable_dynamic_cv_pipeline，循环不变量在嵌套scf.if/scf.for中消费；wait不执行，token泄漏，CUBE可能未等VECTOR写完读L1/TCB而静默算错；scf.for重复wait死锁。离线IR可复现。
   visibility: 静默错误
 mitigation:
   detect: 用 enable_dynamic_cv_pipeline=True 编译含循环不变量 tensor 在嵌套 scf.if 消费的 kernel，检查 IR 中 sync_block_wait 位置与 sets/waits 计数；离线 ttir_to_linalg 复现。
@@ -39,3 +39,20 @@ original:
 migration:
   method: scan
   scanned: '2026-12-16'
+  audit:
+    round: daily-audit-2026-12-16
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
+    - behavior
+    - detail
+    issue_unfixed:
+    - component
+    held:
+    - issue_unfixed

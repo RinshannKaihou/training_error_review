@@ -4,7 +4,7 @@ slug: trl_bias_correction_kl_vllm_mis
 aliases: []
 title: GRPO bias-correction KL 漏 IS 且 MIS 泄漏
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: RL训练回路
@@ -33,6 +33,7 @@ evidence:
 relations:
 - kind: var
   target: TRN-0221
+pattern: PAT-TRN-0098
 original:
   mechanism: 'huggingface/trl issue #9002（open，2026-12-15，main 273530a7）。GRPOTrainer._compute_loss 在 use_bias_correction_kl=True 时，per_token_kl 用 trainer 侧 old_per_token_logps 与当前策略的 exp(log_ratio) 做 bias correction，但这条路径没有乘 vLLM 采样侧的重要性比（sampling_per_token_logps 与 old/trainer logprob 的比），所以当 use_vllm=True、vllm_importance_sampling_correction=True 时 KL 部分完全未对 rollout 分布偏移做修正。同时 Masked Importance Sampling 把一个 batch/序列的策略 ratio 清零后，KL 项在 gain 计算之外仍加回 loss，被拒绝样本照常反传 100% 的 beta*per_token_kl 梯度。默认配置 vLLM+beta!=0 就会启用这两条。issue 用 tiny Qwen2 GRPO toy 在 CPU 验证：把 sampling_per_token_logps 整体平移 -0.15/token，KL 梯度完全不变（0.0，期望 >0）；构造全部被 MIS 拒绝的 batch（sequence ratio exp(8)>clip_max=2），loss 仍为 0.03516、lm_head grad_norm=0.199991（应为 0）。'
   source: https://github.com/huggingface/trl/issues/9002
@@ -42,3 +43,14 @@ original:
 migration:
   method: scan
   scanned: '2026-12-16'
+  updates:
+  - date: '2026-12-16'
+    fields:
+    - pattern
+  audit:
+    round: daily-audit-2026-12-16
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel: []

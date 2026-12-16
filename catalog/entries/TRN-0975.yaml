@@ -4,10 +4,10 @@ slug: deepspeed_zero3_quantized_ckpt_roundtrip
 aliases: []
 title: ZeRO-3 量化冻结权重 ckpt 往返漂移
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
-  - subsystem: 权重/检查点
+  - subsystem: 量化
     stack: deepspeed
     component: ZeRO-3 quantized ckpt
   behavior: 开启 zero_quantized_nontrainable_weights 后，ZeRO-3 checkpoint 保存-重建-加载往返会改变量化冻结权重：5 次无训练步往返相对 L2 误差约 2.63%，加载后 shard 即漂移。
@@ -32,6 +32,7 @@ evidence:
 relations:
 - kind: var
   target: TRN-0609
+pattern: PAT-TRN-0100
 original:
   mechanism: 'DeepSpeed issue #9308（open，2026-12-15；CUDA 与 Ascend 均复现）。zero_quantized_nontrainable_weights=True 时，ZeRO-3 对冻结权重做 int8 量化存储。issue 在 tests/unit/v1/zero/test_quantized_nontrainable.py 的 save/load 前后各取 model.w1/w2 的 ds_tensor 与 ds_quant_scale snapshot，连续 save_checkpoint -> 新建 engine -> load_checkpoint 五次，不做任何 optimizer step，量化冻结权重相对 L2 误差约 2.63%，且加载后每个 rank 本地 shard 在第一次 forward 前就已偏离。原测试只比较与初始 fp 权重的 3.05 quantization steps 容差，微小逐次漂移会漏过。'
   source: https://github.com/deepspeedai/DeepSpeed/issues/9308
@@ -41,3 +42,24 @@ original:
 migration:
   method: scan
   scanned: '2026-12-16'
+  updates:
+  - date: '2026-12-16'
+    fields:
+    - pattern
+  audit:
+    round: daily-audit-2026-12-16
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    corrected:
+      subsystem:
+        from: 权重/检查点
+        to: 量化
+    uncertain:
+    - visibility
+    - behavior

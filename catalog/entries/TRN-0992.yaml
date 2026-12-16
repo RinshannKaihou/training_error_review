@@ -15,7 +15,7 @@ effect:
   objects:
   - 梯度
   detail: 纯 ctypes + mssanitizer 实测 rc=(0,0,0)；S2=8195 残块越界读 5*512*2B=5120B（扣 32B 保护区 5088B）；S2=8200 对齐仅交换首对索引也误差骤升；dQ 1.74e-2、dV 3.27e-1。
-  visibility: 数值异常
+  visibility: 静默错误
 mitigation:
   detect: 在 910B4 CANN9.3 上构造文档合规 K=1024、无 -1 填充的 sparseIndices，对比升序 vs 非升序（尾块首槽/交换首对）并用 mssanitizer memcheck 检查 GM 越界；对拍 dQ/dK/dV 与 fp32 参考。
   fix: 待定（#9926 open，2026-12-15）
@@ -39,3 +39,22 @@ original:
 migration:
   method: scan
   scanned: '2026-12-16'
+  audit:
+    round: daily-audit-2026-12-16
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    corrected:
+      visibility:
+        from: 数值异常
+        to: 静默错误
+    issue_unfixed:
+    - behavior
+    - detail
+    held:
+    - issue_unfixed

@@ -4,13 +4,13 @@ slug: torch_npu_rotary_mul_backward_shared_cos_sin_grad
 aliases: []
 title: RoPE 反向共享系数梯度错误
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 位置编码
     stack: torch_npu
     component: npu_rotary_mul_backward
-  behavior: 直接调用 npu_rotary_mul_backward 时，旧实现用 cos/sin 的 requires_grad 决定是否传原始输入，并按输入 FP16 类型分配两路系数梯度，共享系数的 dc/ds 被返回为 FP16 且数值错误。
+  behavior: 直接调用npu_rotary_mul_backward时，旧实现按cos/sin的requires_grad标志决定是否把原始输入传给反向内核，并按x的FP16分配两路系数梯度，而非cos/sin的FP32。
 effect:
   objects:
   - 梯度
@@ -40,7 +40,7 @@ migration:
   method: scan
   scanned: '2026-12-15'
   audit:
-    round: daily-audit-2026-12-15
+    round: daily-audit-2026-12-16
     base:
     - glm-5.3-flash
     - deepseek-v4.1-flash
@@ -49,10 +49,7 @@ migration:
     - kimi-k3.1-pro
     - glm-5.3
     - qwen3.8-max
-    issue_unfixed:
+    rewritten:
     - behavior
-    held:
-    - issue_unfixed
     uncertain:
     - subsystem
-    - detail

@@ -4,7 +4,7 @@ slug: tritonascend_interleaved_store_drop
 aliases: []
 title: triton-ascend 交错 stride-2 store 丢偶半
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 编译器
@@ -14,7 +14,7 @@ cause:
 effect:
   objects:
   - 数值结果
-  detail: 910B4 CANN 9.1.0 triton-ascend 3.6.0 硬件复现；cols=16 BLOCK=32 repeats=20，某些行偶下标仍为 1e30 哨兵、奇下标正确；影响 RoPE/复数/deinterleave 形状；未在最新 main/CANN 验证。
+  detail: 910B4+CANN9.1.0+triton-ascend3.6.0，stride-2 masked tl.store写偶/奇下标且BLOCK>cols/2（如cols=16、BLOCK=32）时，某些行偶下标仍留预填1e30哨兵、奇下标正确，CPU解释器正确；未在最新main/CANN验证。
   visibility: 静默错误
 mitigation:
   detect: 用 cols=16、BLOCK=32 的两条 stride-2 masked tl.store kernel 写偶/奇下标，预填哨兵检查偶半边是否被写；对比 CPU 解释器。
@@ -45,3 +45,17 @@ migration:
   - date: '2026-12-16'
     fields:
     - relations
+  audit:
+    round: daily-audit-2026-12-16
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
+    - detail
+    uncertain:
+    - behavior

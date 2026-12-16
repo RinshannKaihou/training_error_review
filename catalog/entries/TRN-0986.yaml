@@ -4,7 +4,7 @@ slug: opsnn_rmsnorm_grad_arch35_precision
 aliases: []
 title: RmsNormGrad arch35 反向精度超差
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -14,7 +14,7 @@ cause:
 effect:
   objects:
   - 梯度
-  detail: CANN 9.2.0 DT_L2 414 条失败用例复现集；RmsNormGrad 反向对齐后消除超差；RmsNorm 前向同源修复已由推理库 INF-2844 收录（全零+2^-149 输出 NaN）。
+  detail: CANN 9.2.0 DT_L2 414 条失败用例复现集；RmsNormGrad 反向对齐后消除超差；RmsNorm 前向同源修复已由推理库 INF-2844 收录。
   visibility: 静默错误
 mitigation:
   detect: 在 Ascend 950DT/PR arch35 上用 RmsNormGrad 对 414 条精度失败集做三方 cross_check，跟踪 dx/dgamma 与 A100 参考的 ULP/误差；验证 PR !20447 对齐后通过。
@@ -45,3 +45,12 @@ original:
 migration:
   method: scan
   scanned: '2026-12-16'
+  audit:
+    round: daily-audit-2026-12-16
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel: []
+    rewritten:
+    - detail

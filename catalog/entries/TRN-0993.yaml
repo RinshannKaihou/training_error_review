@@ -4,12 +4,12 @@ slug: tritonascend_dynamic_cv_sync_sink
 aliases: []
 title: DynamicCVPipeline 下沉 sync 致 RAW 竞态
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 编译器
     stack: triton-ascend
-    component: ProcessLoopInvariantPass
+    component: ProcessLoopInvariantRead
   behavior: ProcessLoopInvariantReadPass处理循环前VECTOR->CUBE的sync_block_wait时，将其沉入嵌套scf.if(s>0)，守卫变为(s>0)&&(s==0)恒假。
 effect:
   objects:
@@ -40,19 +40,11 @@ migration:
   method: scan
   scanned: '2026-12-16'
   audit:
-    round: daily-audit-2026-12-16
+    round: daily-audit-2026-12-17
     base:
     - glm-5.3-flash
     - deepseek-v4.1-flash
     - qwen3.8-flash
-    panel:
-    - kimi-k3.1-pro
-    - glm-5.3
-    - qwen3.8-max
+    panel: []
     rewritten:
-    - behavior
-    - detail
-    issue_unfixed:
     - component
-    held:
-    - issue_unfixed

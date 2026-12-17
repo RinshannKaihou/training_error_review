@@ -4,13 +4,13 @@ slug: cann_alltoallv_gmm_33_experts_missing_tail
 aliases: []
 title: AlltoAllvGroupedMatMul 33 专家漏写尾行
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
     stack: cann
     component: AlltoAllvGroupedMatMul
-  behavior: A5 非量化前向通用模板临时数组按常量 32 容量分配却按实际专家数访问；每卡 33 个专家时越界下标 32，permuteOutFlag=true 下 gmmY 漏写末 4 行，V1 也可复现。
+  behavior: A5 非量化前向通用计算路径临时数组按常量 32 分配，却按实际专家数访问；每卡 33 个专家时访问下标 32 越界。
 effect:
   objects:
   - 数值结果
@@ -43,3 +43,15 @@ original:
 migration:
   method: scan
   scanned: '2026-12-17'
+  audit:
+    round: daily-audit-2026-12-17
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
+    - behavior

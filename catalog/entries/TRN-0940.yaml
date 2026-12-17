@@ -4,7 +4,7 @@ slug: megatron_fused_indices_multihot_stride_oob
 aliases: []
 title: fused_indices_to_multihot 忽略 stride 越界
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: MoE路由
@@ -15,7 +15,7 @@ effect:
   objects:
   - 数值结果
   - 隐状态
-  detail: 切成 [:, :2] 的 indices 使行 1..3 路由到专家 3（应 0/1）；expand 视图触发 3 条 memcheck 越界读与 unspecified launch failure；index=-10000000 触发越界全局写。
+  detail: indices[:, :2] 被按紧凑布局读，示例行 1..3 全到专家 3；expand 视图越界读，compute-sanitizer 报 3 错并触发 unspecified launch failure；< -1 负索引通过并写坏 multihot_indices 等。
   visibility: 静默错误
 mitigation:
   detect: 用 [:, :topk] 切片与 expand 视图调 fused_indices_to_multihot，与 contiguous 参考对拍 multihot 路由图；负索引 -2/-10000000 检查是否被拒绝或报错；compute-sanitizer 跑 memcheck。
@@ -41,13 +41,11 @@ migration:
   method: scan
   scanned: '2026-12-14'
   audit:
-    round: daily-audit-2026-12-16
+    round: daily-audit-2026-12-17
     base:
     - glm-5.3-flash
     - deepseek-v4.1-flash
     - qwen3.8-flash
     panel: []
-    issue_unfixed:
+    rewritten:
     - detail
-    held:
-    - issue_unfixed

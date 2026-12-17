@@ -4,7 +4,7 @@ slug: triton_ascend_gather_rank3_axis2_simd
 aliases: []
 title: triton-ascend tl.gather 高秩轴 SIMD 错值
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 编译器
@@ -14,7 +14,7 @@ cause:
 effect:
   objects:
   - 数值结果
-  detail: 950PR/3.6.0+dev：B=2,M=2,N=8,K=8 identity gather axis2 输出 4 行都是 0-7，24/32 错；rank3 轴 2/3、rank4 轴 2-4、rank5 轴 3 也失败；simt_only 或降到 2D gather 正常。
+  detail: 950PR/3.6.0+dev：(2,2,8) FP32 块 axis=2 identity gather 在显式 SIMD 选项下 4 行重复首行，24/32 错；rank3 轴2/3、rank4 轴2-4、rank5 轴3 也失败；simt_only 或 2D axis1 gather 正常。
   visibility: 静默错误
 mitigation:
   detect: 在 Ascend950PR 上用 identity 索引对 rank2-5 块各轴做 tl.gather，与 torch.gather 对照；分别用默认选项与 compile_mode=simd + 显式 tile 参数及 simt_only 运行，检查错值行是否重复首行。
@@ -41,3 +41,15 @@ original:
 migration:
   method: scan
   scanned: '2026-12-17'
+  audit:
+    round: daily-audit-2026-12-17
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
+    - detail

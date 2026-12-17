@@ -3,7 +3,7 @@
 > 本文件由 `python3 tools/catalog_tool.py build` 从 `catalog/entries/*.yaml` 生成，**不要手改**。
 > 字段说明见 `catalog/SCHEMA.md`，受控词表见 `catalog/vocab.yaml`。
 
-共 1014 条；状态：active 953、merged 4、pending_audit 25、retired 32
+共 1014 条；状态：active 975、merged 4、pending_audit 3、retired 32
 
 | 原因子系统 | 条数 |
 |---|---|
@@ -12,22 +12,22 @@
 | 编译器 | 75 |
 | 运行时/执行 | 22 |
 | 集合通信 | 17 |
-| 并行切分 | 45 |
+| 并行切分 | 46 |
 | KV缓存 | 2 |
 | 调度/服务 | 2 |
 | 输出解析 | 2 |
 | 解码/采样 | 3 |
 | 量化 | 42 |
-| 位置编码 | 12 |
-| 分词/模板 | 11 |
+| 位置编码 | 13 |
+| 分词/模板 | 12 |
 | 模型定义 | 20 |
 | 权重/检查点 | 55 |
-| 数据管线 | 53 |
-| 优化器 | 60 |
+| 数据管线 | 52 |
+| 优化器 | 59 |
 | 损失计算 | 42 |
 | MoE路由 | 34 |
 | 重计算/卸载 | 23 |
-| RL训练回路 | 122 |
+| RL训练回路 | 121 |
 | 观测/评测 | 23 |
 | 配置/参数 | 4 |
 | 构建/发布 | 1 |
@@ -3858,7 +3858,7 @@
 `故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-16
 
 - **原因对象**：算子/内核 / cann / SparseFlashAttnGrad
-- **原因行为**：910B4 上满足 K=1024 约束的非升序 sparseIndices（尾块放首槽）触发 5088B GM 越界读、NaN 与大偏差；FP16 CalSoftmaxGrad 未缩放 dS 溢出 +Inf。
+- **原因行为**：K=1024、无 -1 填充下非升序 sparseIndices 未被正确处理；FP16 CalSoftmaxGrad 未缩放 dS。
 - **影响对象**：梯度（静默错误）
 - **影响详情**：纯 ctypes + mssanitizer 实测 rc=(0,0,0)；S2=8195 残块越界读 5*512*2B=5120B（扣 32B 保护区 5088B）；S2=8200 对齐仅交换首对索引也误差骤升；dQ 1.74e-2、dV 3.27e-1。
 - **改进措施**：检测 在 910B4 CANN9.3 上构造文档合规 K=1024、无 -1 填充的 sparseIndices，对比升序 vs 非升序（尾块首槽/交换首对）并用 mssanitizer memcheck 检查 GM 越界；对拍 dQ/dK/dV 与 fp32 参考。；修复 待定（#9926 open，2026-12-15）
@@ -3866,7 +3866,7 @@
 
 ### TRN-1004 `cann_addlora_empty_adapter_offset_wrap` AddLora 空适配器漏算与权重偏移回绕
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-17
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-17
 
 - **原因对象**：算子/内核 / cann / aclnnAddLora 批处理与权重偏移
 - **原因行为**：ComputeBatchIndice 跳过连续空适配器请求不累加；weightA/weightB 偏移按 uint32 乘加，大权重下偏移回绕到 Adapter 0。
@@ -3878,18 +3878,18 @@
 
 ### TRN-1005 `cann_matmul_slice_stride_int32_truncation` Matmul slice 视图 stride 超 INT32 截断
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-17
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-17
 
 - **原因对象**：算子/内核 / cann / aclnnMatmul 3510 slice 通路
-- **原因行为**：非连续 slice 通路用 32 位 srcNdStride/rowStride；左矩阵视图 viewStride(0) 超过 INT32_MAX 被截断，kernel 按截断 stride 计算偏移，输出精度异常且可能越界。
+- **原因行为**：非连续slice通路中，左矩阵视图viewStrides(0)超过INT32_MAX时，tiling侧srcNdStride/rowStride按32位存取被截断，kernel用截断stride计算偏移，极端场景存在越界风险。
 - **影响对象**：数值结果（静默错误）
-- **影响详情**：Ascend 3510 系列（DAV_3510/9201/9202）：左矩阵非连续 slice 视图 viewStride(0)>INT32_MAX 时走 slice 通路，tiling 32 位 stride 截断，精度比对失败，极端场景有越界风险；修复为拒绝该视图回退 Contiguous。
+- **影响详情**：Ascend 3510系列DAV_3510/9201/9202、CANN master：3D左矩阵非连续slice视图viewStride(0)<0或>INT32_MAX时，aclnnMatmul返回成功但输出与参考不一致。
 - **改进措施**：检测 在 3510 上构造左矩阵视图 viewStride(0)>INT32_MAX 走 IsSliceNonContiguous，与 contiguous/NumPy 参考逐元素对比；检查 tiling srcNdStride/rowStride 是否截断。；修复 修复 MR https://gitcode.com/cann/ops-nn/merge_requests/20331（merged，2026-12-14；IsSliceNonContiguous 对 stride(0)<0 或 >INT32_MAX 返回 false 回退 Contiguous，IsSelfNonContiguous/GetSliceInfo 同步拦截；发布版本未核实）
 - **来源**：https://gitcode.com/cann/ops-nn/issues/12922；https://gitcode.com/cann/ops-nn/merge_requests/20331
 
 ### TRN-1006 `cann_sparse_segment_mean_idx_u32_wrap` sparse_segment_mean 大索引乘法 uint32 回绕
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-17
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-17
 
 - **原因对象**：算子/内核 / cann / sparse_segment_mean 索引偏移
 - **原因行为**：arch35 SIMT/full_load 路径把 idx（int32/uint32）与 uint32 innerSize 相乘后才赋给 int64，idx*innerSize≥2^32 时按 uint32 回绕，读到错误行。
@@ -3901,7 +3901,7 @@
 
 ### TRN-1007 `cann_maxpool3dgrad_ndhwc_stride_truncation` MaxPool3DGrad NDHWC stride 与输出维截断
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-17
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-17
 
 - **原因对象**：算子/内核 / cann / MaxPool3DGrad NDHWC
 - **原因行为**：NDHWC big kernel 把 LoopMode Src/DstStride 强转 uint32 写入 uint64 字段；SIMT 输出 Di/H/W 为 int32；pad 起始坐标按无符号回绕，超大 shape 下偏移截断。
@@ -3912,7 +3912,7 @@
 
 ### TRN-1008 `cann_multilabel_margin_loss_is_target_count` MultilabelMarginLoss 重复标签掩码写成计数
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-17
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-17
 
 - **原因对象**：算子/内核 / cann / MultilabelMarginLoss
 - **原因行为**：A2 legacy TBE 路径写出的 isTarget 是标签出现次数而非 0/1 掩码；非 regbase 包装未做归一化，master 未修。
@@ -3923,7 +3923,7 @@
 
 ### TRN-1009 `cann_ring_attention_update_softmax_sum_overflow` RingAttentionUpdate softmaxSum 溢出输出归零
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-17
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-17
 
 - **原因对象**：算子/内核 / cann / RingAttentionUpdate 归一化
 - **原因行为**：两侧 softmaxSum 直接相加，同为 3e38 时和溢成 +Inf、权重变 0，out_attn 归零；零和/全掩码未处理成 NaN，Host CheckDtypeValid 逻辑或绕过混合 dtype。
@@ -3935,10 +3935,10 @@
 
 ### TRN-1010 `cann_alltoallv_gmm_33_experts_missing_tail` AlltoAllvGroupedMatMul 33 专家漏写尾行
 
-`故障` · `pending_audit` · `pretrain；rl` · `documented` · `NEW` · 发现 2026-12-17
+`故障` · `active` · `pretrain；rl` · `documented` · `NEW` · 发现 2026-12-17
 
 - **原因对象**：算子/内核 / cann / AlltoAllvGroupedMatMul
-- **原因行为**：A5 非量化前向通用模板临时数组按常量 32 容量分配却按实际专家数访问；每卡 33 个专家时越界下标 32，permuteOutFlag=true 下 gmmY 漏写末 4 行，V1 也可复现。
+- **原因行为**：A5 非量化前向通用计算路径临时数组按常量 32 分配，却按实际专家数访问；每卡 33 个专家时访问下标 32 越界。
 - **影响对象**：数值结果；隐状态（静默错误）
 - **影响详情**：950DT/CANN 9.3.0.P257、2/4 卡、e=33、permuteOutFlag=true：返回码全 0，gmmY 每卡最后 4 行未写入共 1024 元素，permuteOut 正确；关 permuteOutFlag 正确；312 条重排专项两个 master 各 68 条精度错。
 - **改进措施**：检测 在 950DT 上两卡设 epWorldSize=2、每卡 33 专家、permuteOutFlag=true 调 V2/V1，gmmY 预填 0x7fc0 后查末 4 行是否写入；同一输入关 permuteOutFlag 作对照。；修复 待定（#9969 open，2026-12-16；建议 A5 非量化前向通用计算路径临时数组容量与 host 允许专家上限一致，保留其他/量化路径约束，未见 PR）
@@ -3947,10 +3947,10 @@
 
 ### TRN-1011 `cann_gmm_noncontig_view_padding_affects_result` GMM 非连续视图填充值影响输出结果
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-17
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-17
 
 - **原因对象**：算子/内核 / cann / GroupedMatmul 视图重建
-- **原因行为**：GMM 系接口重建转置视图或解包 INT32 权重时丢失原 stride/offset，把视图外填充字节当有效数据；Host groupList 读值与转置一致性校验也有缺陷，常返回 0。
+- **原因行为**：Ascend 950 上，GMM 系列 ACLNN 接口重建转置视图或解包 INT32 权重时可能丢失原始 stride/offset；Host groupList 读值、转置一致性与存储范围校验存在缺陷。
 - **影响对象**：数值结果（静默错误）
 - **影响详情**：950PR/CANN 9.3.0：仅改视图外填充，GroupedMatmulV5 第二专家应 4 实测 0.5/1；FinalizeRoutingV3 应 128 得 96/192；Split-K 应 32 有 1024/2048 元素变 64/128；S8S4 应 4 得 6/8；两段返回 0。
 - **改进措施**：检测 用 aclCreateTensor 构造相同逻辑值、不同 stride/offset/storage 及外围填充字节（E8M0 127/126/128、INT32 0x2222/0x3333）的 GroupedMatmul V4/V5、FinalizeRoutingV3、SwiGLU Quant 视图，与紧密对照逐元素比对；另测 groupList 合法/非法视图返回码。；修复 待定（#9983 open，2026-12-16；建议统一视图步长/偏移校验并拒绝不支持的布局，未见 PR）
@@ -4769,9 +4769,9 @@
 
 ### TRN-0993 `tritonascend_dynamic_cv_sync_sink` DynamicCVPipeline 下沉 sync 致 RAW 竞态
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-16
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-16
 
-- **原因对象**：编译器 / triton-ascend / ProcessLoopInvariantPass
+- **原因对象**：编译器 / triton-ascend / ProcessLoopInvariantRead
 - **原因行为**：ProcessLoopInvariantReadPass处理循环前VECTOR->CUBE的sync_block_wait时，将其沉入嵌套scf.if(s>0)，守卫变为(s>0)&&(s==0)恒假。
 - **影响对象**：数值结果（静默错误）
 - **影响详情**：Ascend950/Ascend910_9599开启enable_dynamic_cv_pipeline，循环不变量在嵌套scf.if/scf.for中消费；wait不执行，token泄漏，CUBE可能未等VECTOR写完读L1/TCB而静默算错；scf.for重复wait死锁。离线IR可复现。
@@ -4792,10 +4792,10 @@
 
 ### TRN-1013 `npu_dvm_column_assign_dropped` DVM 选列赋值丢失且归约读旧值
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-17
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-17
 
 - **原因对象**：编译器 / torch_npu / DVM Inductor 选列写与别名
-- **原因行为**：DVM 编译对临时张量 result[:,2]=-1、result[:,0]=x[:,1] 的选列赋值保留初始值；即使保留列写入，只记录视图修改，后续 result.sum 仍被提前到写入前返回旧值。
+- **原因行为**：对临时张量 result[:,2]=-1、result[:,0]=x[:,1] 选列赋值后，DVM 编译结果保留初始值；即使保留列写入，如果只记录视图的修改，后续归约仍可能被提前到写入之前。
 - **影响对象**：数值结果（静默错误）
 - **影响详情**：Ascend950DT/CANN 9.2.0/PyTorch 2.13（ff6db446）：torch.compile(backend=inductor,dynamic=False) 返回全零张量，96 元素中 64 错；eager 列 0 来自 x[:,1]、列 2 为 -1、行和反映更新值。
 - **改进措施**：检测 在 Ascend950DT 上设 TORCHINDUCTOR_NPU_BACKEND=dvm，编译含 result[:,2]=-1、result[:,0]=x[:,1] 后立即 result.sum(dim=1) 的模型，与 eager 逐元素及行和对比；同时检查单独列写结果。；修复 修复 PR https://gitcode.com/Ascend/pytorch/merge_requests/51870（open，2026-12-16；修复 DVM 选列赋值丢失及后续归约读取旧值，未核实是否合入，未发布）
@@ -4804,19 +4804,19 @@
 
 ### TRN-1015 `triton_ascend_gather_rank3_axis2_simd` triton-ascend tl.gather 高秩轴 SIMD 错值
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-17
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-17
 
 - **原因对象**：编译器 / triton-ascend / tl.gather lowering
 - **原因行为**：rank≥3 块沿 axis≥2 的 tl.gather 在显式 SIMD 选项（compile_mode=simd 等）下把首行广播到所有行；默认选项与 simt_only 正常，根因未定位。
 - **影响对象**：数值结果（静默错误）
-- **影响详情**：950PR/3.6.0+dev：B=2,M=2,N=8,K=8 identity gather axis2 输出 4 行都是 0-7，24/32 错；rank3 轴 2/3、rank4 轴 2-4、rank5 轴 3 也失败；simt_only 或降到 2D gather 正常。
+- **影响详情**：950PR/3.6.0+dev：(2,2,8) FP32 块 axis=2 identity gather 在显式 SIMD 选项下 4 行重复首行，24/32 错；rank3 轴2/3、rank4 轴2-4、rank5 轴3 也失败；simt_only 或 2D axis1 gather 正常。
 - **改进措施**：检测 在 Ascend950PR 上用 identity 索引对 rank2-5 块各轴做 tl.gather，与 torch.gather 对照；分别用默认选项与 compile_mode=simd + 显式 tile 参数及 simt_only 运行，检查错值行是否重复首行。；修复 待定（#3931 open，2026-12-16；根因未定位；规避为 compile_mode=simt_only 或降 2D gather，未见 PR）
 - **来源**：https://github.com/triton-lang/triton-ascend/issues/3931
 - **关联**：cross:INF-2879
 
 ### TRN-1016 `triton_ascend_transpose_index_permutation_dropped` triton-ascend load/store 转置置换丢失
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-17
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-17
 
 - **原因对象**：编译器 / triton-ascend / triton-to-linalg 转置换
 - **原因行为**：tt.load/tt.store 的偏移张量是 tile 布局的置换时，TTIR→linalg 转换把置换当恒等，转置 store 变连续写，无诊断；转置 load、3D 置换与多 program 同样。
@@ -5256,7 +5256,7 @@
 
 ### TRN-1012 `npu_batch_isend_irecv_zero_stale_data` batch_isend_irecv 接收全零或旧数据
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-17
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-17
 
 - **原因对象**：集合通信 / torch_npu / batch_isend_irecv HCCL
 - **原因行为**：910B3 双卡 HCCL 下默认 batch_isend_irecv 在 Work.wait 与 synchronize 返回后仍偶发读到全零或同组上一轮数据；直接调 HCCL 批量接口或独立 isend/irecv 正常。
@@ -5761,12 +5761,23 @@
 - **改进措施**：检测 ZeRO-1 + MoE ep_size>1 时对比 contiguous_gradients=true/false 下各专家梯度与单专家参考；检查 reduce 用的 process_group。；修复 待定（#9314 open，2026-12-15；报告者定位 reduce_ipg_grads -> buffered_reduce_fallback -> allreduce_no_retain）
 - **来源**：https://github.com/deepspeedai/DeepSpeed/issues/9314
 
+### TRN-0998 `deepspeed_tiledmlp_chunk_shards_zero_no_reduce` TiledMLP 分片不足致 ZeRO 漏归约梯度
+
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-17
+
+- **原因对象**：并行切分 / deepspeed / TiledMLP 梯度就绪标记
+- **原因行为**：TiledMLP.backward 只在 i+1==请求的 shards 时置 ds_grad_is_ready；torch.chunk 返回片数少于 shards 时标记永不置位，ZeRO 不把该梯度放进归约桶。
+- **影响对象**：梯度；模型权重（静默错误）
+- **影响详情**：2 rank、每 rank 5 token、shards=4：ZeRO-1/2 两步 SGD 后 TiledMLP 权重偏离普通 DP 4.0e-2（普通路径 0）；单步 ZeRO-2 gate_proj/down_proj 仅与本 rank 局部梯度一致，ZeRO-3 三投影权重不动；无报错。
+- **改进措施**：检测 对比 TiledMLP 与普通 MLP 在 ZeRO-1/2/3 下的跨 rank 梯度：用 token 数不能整除 shards（5 token、shards=4）并检查 ds_grad_is_ready 是否在最后一片置位。；修复 待定（#9321 open，2026-12-16；修复方向为 shards=len(x_shards) 按实际分片数判末片，未见 PR）
+- **来源**：https://github.com/deepspeedai/DeepSpeed/issues/9321
+
 ### TRN-1003 `torchtitan_tp2_nosp_norm_grad_double` torchtitan TP2 无 SP 时 norm 梯度翻倍
 
-`故障` · `pending_audit` · `pretrain；rl` · `documented` · `NEW` · 发现 2026-12-17
+`故障` · `active` · `pretrain；rl` · `documented` · `NEW` · 发现 2026-12-17
 
 - **原因对象**：并行切分 / torchtitan / norm/MTP 投影 sharding 声明
-- **原因行为**：TP=2 关闭 sequence parallel 时，Qwen3.5 attention_norm 与 DeepSeek V3 MTP eh_proj 的 weight 标 R、input 标 I（本应同为 I），梯度范数放大 2 倍。
+- **原因行为**：TP=2 且 enable_sequence_parallel=False 时，Qwen3.5 attention_norm 和 DeepSeek V3 MTP 投影将 weight 标为 tp=R、input 标为 tp=I。
 - **影响对象**：梯度；训练轨迹（静默错误）
 - **影响详情**：CPU 复现：Qwen3.5 attention_norm.weight 与 DeepSeek V3 MTP eh_proj.weight 梯度范数为单 rank 的 2.000×，其余 1.000；改 sharding 为 I 后 83/83、88/88 梯度恢复 1.000；0.4.0 亦复现。
 - **改进措施**：检测 在 TP2/SP off 下对比单 rank 所有参数梯度范数；检查 Qwen3.5 attention_norm 与 DeepSeek V3 mtp_projection 的 sharding_config 中 weight tp 是否为 I；单测可用 CPU threaded 进程组复现。；修复 待定（#6843 open，2026-12-16；维护者 aditvenk 认为提议修复合理并邀请 PR；修复为 attention_norm 用共享 norm_sharding_config、mtp 投影 weight 在 enable_sp=False 时改 tp=I；未见 PR）
@@ -6353,7 +6364,7 @@
 
 ### TRN-1002 `verl_qat_startup_check_partial_quant_mismatch` verl QAT 启动检查漏判部分量化配置
 
-`故障` · `pending_audit` · `rl` · `documented` · `NEW` · 发现 2026-12-17
+`故障` · `active` · `rl` · `documented` · `NEW` · 发现 2026-12-17
 
 - **原因对象**：量化 / verl / QAT/rollout 量化配置一致性检查
 - **原因行为**：启动检查只比较 QAT 与 rollout 的 mode 集合，不看 linear/moe 各组覆盖；linear:null 或 moe:null 的部分配置被放行，QAT 却对全部可量化 linear 开伪量化。
@@ -6497,6 +6508,17 @@
 - **改进措施**：检测 直接调用 npu_rotary_mul_backward 与解析参考比较 dx/dc/ds 的 dtype 与值（两批三头共享 cos/sin）。；修复 待定（issue open，2026-12-14；未见 PR）
 - **来源**：https://gitcode.com/Ascend/pytorch/issues/6873
 
+### TRN-1001 `verl_qwen25vl_video_mrope_drop_second_per_grid_ts` verl Qwen2.5-VL 视频 M-RoPE 漏传秒网格
+
+`故障` · `active` · `rl` · `documented` · `NEW` · 发现 2026-12-17
+
+- **原因对象**：位置编码 / verl / 视频 M-RoPE 位置编码传递
+- **原因行为**：训练侧 agent loop 与 Megatron 只传 grid/type ids，丢掉 second_per_grid_ts，get_rope_index 回落默认 1；rollout 用真实值，视频时间位置错位。
+- **影响对象**：输入编码；训练信号（静默错误）
+- **影响详情**：Qwen2.5-VL视频RL走agent loop(vLLM/SGLang)或Megatron engine且有效fps≠2：fps=1时rollout每帧4t、trainer 2t；默认fps=2误差≤1位多尾部/为0，max_frames截断扩大；logprob静默偏差。
+- **改进措施**：检测 对 Qwen2.5-VL 视频样本比较 agent loop/Megatron 训练侧 processor.get_rope_index 与 rollout 侧返回的位置 id（含 second_per_grid_ts），检查采样 fps≠2 时 temporal id 是否一致。；修复 待定（#9311 open，2026-12-16；建议 agent loop 与 Megatron model_forward/fused 把 second_per_grid_ts 透传给 get_rope_index，并对不接受该参数的 processor 做门控；未见 PR）
+- **来源**：https://github.com/verl-project/verl/issues/9311
+
 ## 分词/模板
 
 ### TRN-0086 `tokenizer_train_infer_id_mismatch` tokenizer 前后不一致或 vocab 填充错，embedding 行错位
@@ -6623,6 +6645,17 @@
 - **影响详情**：Qwen2.5-0.5B+Instruct 模板：embedding 151936→151680 行、tokenizer 补 15 个 filler；LoRA 可训练参数 540,672→136,459,392（21.65%），adapter 带完整 lm_head，无报错。
 - **改进措施**：检测 设置 chat_template_path 后比较 embedding 行数、tokenizer 长度与可训练参数清单；断言 resize 只增不减、且没有新增 filler token。；修复 待定（issue open，2026-12-11；期望仅在新 token 超出已有行时扩容，否则保持原模型与 tokenizer）
 - **来源**：https://github.com/huggingface/trl/issues/8926
+
+### TRN-1000 `msswift_qwen4_extra_eos_rollout_logps_missing` Qwen4 模板额外 EOS 致 rollout logprob 对不齐
+
+`故障` · `active` · `sft；rl` · `documented` · `NEW` · 发现 2026-12-17
+
+- **原因对象**：分词/模板 / ms-swift / qwen4_moe 模板 EOS/label 掩码
+- **原因行为**：qwen4_moe模板在rollout于长度上限截断时即使add_eos=False也追加一个被监督<|im_end|>；响应中采样到EOS且权重显式为0时该权重被改成正值。
+- **影响对象**：训练样本流；训练信号（静默错误）
+- **影响详情**：CPU 复现：截断响应 2 个 logprob 有 3 个活跃 label，EOS 权重 0 同；两者 rollout_per_token_logps 为 None，正常 EOS 权重 1 为 3/3；OPSD teacher 掩码也可能与 student 不一致。
+- **改进措施**：检测 用 qwen4_moe 模板对截断响应与 EOS 权重 0 响应做 encode/collate，比较 completion_mask.sum 与 rollout_logprobs 长度并检查 rollout_per_token_logps 是否为 None。；修复 待定（#10822 open，2026-12-16；应为模板保留采样 token 及零权重、正常 EOS 仅监督一次，未见 PR）
+- **来源**：https://github.com/modelscope/ms-swift/issues/10822
 
 ## 模型定义
 
@@ -7450,18 +7483,18 @@
 
 ### TRN-0999 `trl_ref_adapter_copy_skips_default_weights` TRL 参考 adapter 复制跳过 .default 权重
 
-`故障` · `pending_audit` · `sft；rl` · `documented` · `NEW` · 发现 2026-12-17
+`故障` · `active` · `sft；rl` · `documented` · `NEW` · 发现 2026-12-17
 
-- **原因对象**：权重/检查点 / trl / use_adapter 参考副本复制
+- **原因对象**：权重/检查点 / trl / DPO/GRPO/KTO/RLOO 参考副本复制
 - **原因行为**：DPO/GRPO/KTO/RLOO 用 '.default.' in name 过滤适配器权重；ParameterDict 参数名以 .default 结尾无尾点而被跳过，ref 保留零初值；空分片 abs().max() 抛错。
-- **影响对象**：输出分布；训练信号（静默错误）
-- **影响详情**：Qwen2 tiny：Embedding LoRA ref 与 default 最大 logit 差 0.057617，IA3 差 0.009644；step-0 参考 logits/KL 偏离初始策略，ZeRO-3 空片触发 RuntimeError max()。
+- **影响对象**：模型权重；输出分布；训练信号（静默错误）
+- **影响详情**：实测 main fbd9638：Embedding LoRA ref/default logits 最大差 0.057617，IA3 差 0.009644；参考 KL/DPO 惩罚从第0步起算错且无警告；ZeRO-3 空分片触发 RuntimeError: max()。
 - **改进措施**：检测 用 PEFT Embedding LoRA / IA3 构造 DPOTrainer，use_adapter(default/ref) 比较初始 logits 是否一致；断言 ref 权重已复制，并覆盖 .default 结尾参数与空分片。；修复 待定（#9072 open，2026-12-16；报告者已有本地修复 commit d9e2f28 与 23 项测试，未见 PR）
 - **来源**：https://github.com/huggingface/trl/issues/9072
 
 ### TRN-1014 `msadapter_dtensor_clone_layout_lost_momentum_shard` MSAdapter DTensor clone 丢布局致存档丢片
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-17
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-17
 
 - **原因对象**：权重/检查点 / mindspore / MSAdapter DTensor.clone
 - **原因行为**：DTensor.clone() 未走 DTensor 分支，回落到 mint.clone/copy.deepcopy 返回普通 Tensor，丢失 mesh/placements/全局形状；to() 能保留布局，只有 clone 丢。
@@ -8057,17 +8090,6 @@
 - **影响详情**：SmolLM3 训练序列开头含 <|im_start|>assistant（thinking 开/关都中）；LFM2.5/LFM3 训练含 <think> 及 think 块；这些 token 推理时随 prompt 预填、模型不生成。
 - **改进措施**：检测 对目标 tokenizer 调 apply_chat_template(return_assistant_tokens_mask=True)，对比 add_generation_prompt 输出前缀是否被标成 assistant mask；检查 SFT loss 是否包含生成提示符 token。；修复 待定（#9006/#9007/#9011 open，2026-12-15；同 #8223 家族，未见 PR）
 - **来源**：https://github.com/huggingface/trl/issues/9006；https://github.com/huggingface/trl/issues/9007；https://github.com/huggingface/trl/issues/9011
-
-### TRN-1000 `msswift_qwen4_extra_eos_rollout_logps_missing` Qwen4 模板额外 EOS 致 rollout logprob 对不齐
-
-`故障` · `pending_audit` · `sft；rl` · `documented` · `NEW` · 发现 2026-12-17
-
-- **原因对象**：数据管线 / ms-swift / qwen4_moe 模板 EOS/label 掩码
-- **原因行为**：qwen4_moe 模板在 add_eos=False 仍给截断响应追加监督 <|im_end|>、把 EOS 权重 0 改成正；completion_mask 活跃位比 logprobs 多 1，rollout logps 缺失。
-- **影响对象**：训练样本流；训练信号（静默错误）
-- **影响详情**：CPU 复现：截断响应 2 个 logprob 有 3 个活跃 label，EOS 权重 0 同；两者 rollout_per_token_logps 为 None，正常 EOS 权重 1 为 3/3；OPSD teacher 掩码也可能与 student 不一致。
-- **改进措施**：检测 用 qwen4_moe 模板对截断响应与 EOS 权重 0 响应做 encode/collate，比较 completion_mask.sum 与 rollout_logprobs 长度并检查 rollout_per_token_logps 是否为 None。；修复 待定（#10822 open，2026-12-16；应为模板保留采样 token 及零权重、正常 EOS 仅监督一次，未见 PR）
-- **来源**：https://github.com/modelscope/ms-swift/issues/10822
 
 ## 优化器
 
@@ -8737,17 +8759,6 @@
 - **影响详情**：950PR 1000 例中 12/12 次正规用例 FAIL；4 例全正规输入也因 beta2*v 或 (1-beta2)g^2 下溢触发 107.9%-902.1% 偏差；另有 322 个 ±Inf、64 个 NaN。
 - **改进措施**：检测 在 950PR 上对 ApplyAdamV2 FP32 构造 v_t/epsilon/m_t 次正规用例（含全正规输入下溢），逐槽对比 mRef/vRef/varRef 与 FP64 golden。；修复 待定（#12828 open，2026-12-15；源码定位 apply_adam_v2_kernel.h AdamDivVF）
 - **来源**：https://gitcode.com/cann/ops-nn/issues/12828
-
-### TRN-0998 `deepspeed_tiledmlp_chunk_shards_zero_no_reduce` TiledMLP 分片不足致 ZeRO 漏归约梯度
-
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-17
-
-- **原因对象**：优化器 / deepspeed / TiledMLP 梯度就绪标记
-- **原因行为**：TiledMLP.backward 只在 i+1==请求的 shards 时置 ds_grad_is_ready；torch.chunk 返回片数少于 shards 时标记永不置位，ZeRO 不把该梯度放进归约桶。
-- **影响对象**：梯度；模型权重（静默错误）
-- **影响详情**：2 rank、每 rank 5 token、shards=4：ZeRO-1/2 两步 SGD 后 TiledMLP 权重偏离普通 DP 4.0e-2（普通路径 0）；单步 ZeRO-2 gate_proj/down_proj 仅与本 rank 局部梯度一致，ZeRO-3 三投影权重不动；无报错。
-- **改进措施**：检测 对比 TiledMLP 与普通 MLP 在 ZeRO-1/2/3 下的跨 rank 梯度：用 token 数不能整除 shards（5 token、shards=4）并检查 ds_grad_is_ready 是否在最后一片置位。；修复 待定（#9321 open，2026-12-16；修复方向为 shards=len(x_shards) 按实际分片数判末片，未见 PR）
-- **来源**：https://github.com/deepspeedai/DeepSpeed/issues/9321
 
 ## 损失计算
 
@@ -9604,12 +9615,12 @@
 
 ### TRN-0940 `megatron_fused_indices_multihot_stride_oob` fused_indices_to_multihot 忽略 stride 越界
 
-`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-14
+`故障` · `active` · `pretrain` · `documented` · `NEW` · 发现 2026-12-14
 
 - **原因对象**：MoE路由 / megatron-lm / fused_indices_converter
 - **原因行为**：前向把 indices/probs_indices 直接交给按 row*topk+col 连续寻址的 kernel，不读 stride 也不 contiguous；mask 用 !=-1 而非 >=0，负索引 < -1 通过校验并越界写。
 - **影响对象**：数值结果；隐状态（静默错误）
-- **影响详情**：切成 [:, :2] 的 indices 使行 1..3 路由到专家 3（应 0/1）；expand 视图触发 3 条 memcheck 越界读与 unspecified launch failure；index=-10000000 触发越界全局写。
+- **影响详情**：indices[:, :2] 被按紧凑布局读，示例行 1..3 全到专家 3；expand 视图越界读，compute-sanitizer 报 3 错并触发 unspecified launch failure；< -1 负索引通过并写坏 multihot_indices 等。
 - **改进措施**：检测 用 [:, :topk] 切片与 expand 视图调 fused_indices_to_multihot，与 contiguous 参考对拍 multihot 路由图；负索引 -2/-10000000 检查是否被拒绝或报错；compute-sanitizer 跑 memcheck。；修复 上游建议 kernel 显式读取 stride、行偏移改 int64、mask 改为 (indices>=0)&(indices<num_local_experts)、输出按输入 device 分配，并处理空形状/None 梯度；issue open，未见修复 PR。
 - **来源**：https://github.com/NVIDIA/Megatron-LM/issues/10541
 
@@ -11235,26 +11246,15 @@
 
 ### TRN-0997 `verl_bf16_nonfused_logprobs` verl 非融合 bf16 logprob 停在 bf16
 
-`故障` · `pending_audit` · `rl` · `documented` · `var` · 发现 2026-12-16
+`故障` · `active` · `rl` · `documented` · `var` · 发现 2026-12-16
 
 - **原因对象**：RL训练回路 / verl / logprobs_from_logits_v2
-- **原因行为**：logprobs_from_logits_v2 的 T=1 bf16 分支在 flash-attn CE 关闭时用 bf16 log_softmax 并返回 bf16 logprob。
+- **原因行为**：flash-attn CE与Ascend kernel均未启用而走logprobs_from_logits_v2时，temperature=1的bf16分支仍直接对bf16行调用F.log_softmax并返回bf16 logprob。
 - **影响对象**：输出分布；训练信号（静默错误）
 - **影响详情**：Qwen2.5-0.5B 4 prompt×160 token：640 token 全部偏离 fp32，mean |d| 1.68e-3、max 3.55e-2；batch_invariant=True 走 chunk fp32 则 0 差异。
 - **改进措施**：检测 设 VERL_DISABLE_FLASH_ATTN_CE=1，比较 logprobs_from_logits 输出 dtype 与 fp32 log_softmax 参考；对比 batch_invariant=True。；修复 待定（#9278 open，2026-12-15；建议 bf16 时给 F.log_softmax 传 dtype=torch.float32）
 - **来源**：https://github.com/verl-project/verl/issues/9278
 - **关联**：var:TRN-0451
-
-### TRN-1001 `verl_qwen25vl_video_mrope_drop_second_per_grid_ts` verl Qwen2.5-VL 视频 M-RoPE 漏传秒网格
-
-`故障` · `pending_audit` · `rl` · `documented` · `NEW` · 发现 2026-12-17
-
-- **原因对象**：RL训练回路 / verl / 视频 M-RoPE 位置编码传递
-- **原因行为**：训练侧 agent loop 与 Megatron 只传 grid/type ids，丢掉 second_per_grid_ts，get_rope_index 回落默认 1；rollout 用真实值，视频时间位置错位。
-- **影响对象**：输入编码；训练信号（静默错误）
-- **影响详情**：Qwen2.5-VL 视频 RL 且采样 fps≠2：fps=1 时 rollout 每帧时间 id 4t、trainer 用 2t（默认 fps=2 误差多在尾部/常为 0，max_frames 截断时扩大）；train/rollout logprob 静默偏差。
-- **改进措施**：检测 对 Qwen2.5-VL 视频样本比较 agent loop/Megatron 训练侧 processor.get_rope_index 与 rollout 侧返回的位置 id（含 second_per_grid_ts），检查采样 fps≠2 时 temporal id 是否一致。；修复 待定（#9311 open，2026-12-16；建议 agent loop 与 Megatron model_forward/fused 把 second_per_grid_ts 透传给 get_rope_index，并对不接受该参数的 processor 做门控；未见 PR）
-- **来源**：https://github.com/verl-project/verl/issues/9311
 
 ## 观测/评测
 

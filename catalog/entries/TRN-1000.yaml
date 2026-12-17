@@ -4,13 +4,13 @@ slug: msswift_qwen4_extra_eos_rollout_logps_missing
 aliases: []
 title: Qwen4 模板额外 EOS 致 rollout logprob 对不齐
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
-  - subsystem: 数据管线
+  - subsystem: 分词/模板
     stack: ms-swift
     component: qwen4_moe 模板 EOS/label 掩码
-  behavior: qwen4_moe 模板在 add_eos=False 仍给截断响应追加监督 <|im_end|>、把 EOS 权重 0 改成正；completion_mask 活跃位比 logprobs 多 1，rollout logps 缺失。
+  behavior: qwen4_moe模板在rollout于长度上限截断时即使add_eos=False也追加一个被监督<|im_end|>；响应中采样到EOS且权重显式为0时该权重被改成正值。
 effect:
   objects:
   - 训练样本流
@@ -41,3 +41,19 @@ original:
 migration:
   method: scan
   scanned: '2026-12-17'
+  audit:
+    round: daily-audit-2026-12-17
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    corrected:
+      subsystem:
+        from: 数据管线
+        to: 分词/模板
+    rewritten:
+    - behavior

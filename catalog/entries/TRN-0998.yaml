@@ -4,10 +4,10 @@ slug: deepspeed_tiledmlp_chunk_shards_zero_no_reduce
 aliases: []
 title: TiledMLP 分片不足致 ZeRO 漏归约梯度
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
-  - subsystem: 优化器
+  - subsystem: 并行切分
     stack: deepspeed
     component: TiledMLP 梯度就绪标记
   behavior: TiledMLP.backward 只在 i+1==请求的 shards 时置 ds_grad_is_ready；torch.chunk 返回片数少于 shards 时标记永不置位，ZeRO 不把该梯度放进归约桶。
@@ -40,3 +40,17 @@ original:
 migration:
   method: scan
   scanned: '2026-12-17'
+  audit:
+    round: daily-audit-2026-12-17
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    corrected:
+      subsystem:
+        from: 优化器
+        to: 并行切分

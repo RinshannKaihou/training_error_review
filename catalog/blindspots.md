@@ -120,3 +120,13 @@
 - `cann/ops-transformer #9905`（open，2026-12-15，950PR/960DT）：SparseFlashAttention 的普通 CPU 参考在 BF16 极值时整行重算 QK，会改写同行已算好的有限分数并影响 softmax 权重；同时 TTK 种子未传给 pytest 备数的 PyTorch RNG，同 seed 重备输入会变。TTK 参考与种子口径失真。https://gitcode.com/cann/ops-transformer/issues/9905
 - `cann/ops-transformer #9936`（open，2026-12-15，960DT）：KvQuantSparseFlashAttentionV2 的 CPU 参考在无可见 KV 行上写 sink 和 1，而设备保留初始值（attention 0 / softmax_max -Inf / softmax_sum 0），导致统计量对拍假红；同套测试代码同样不传 TTK 种子。https://gitcode.com/cann/ops-transformer/issues/9936
 - `cann/runtime #2087`（open，2026-12-15）：预冒烟清单没有有效用例时脚本仍报告全部成功，属冒烟门禁假绿。https://gitcode.com/cann/runtime/issues/2087
+
+2026-12-17 同族新增（测试资产/对拍器假绿，均按口径记盲区，不占故障条目）：
+
+- `cann/ops-nn #12919`（open，2026-12-16）：ScatterList 内核 UT 比较 int8 输出时，把相差 128 的两个值判为一致，错误结果可判 PASS。https://gitcode.com/cann/ops-nn/issues/12919
+- `cann/ops-nn #12963`（open，2026-12-16）：experimental/matmul 两个样例的 verify_result.py 直接 np.isclose/np.fromfile，单元素文件会广播、末尾不足一元素的字节被忽略，截断或缺元素的结果文件被判 pass 且退出码 0。https://gitcode.com/cann/ops-nn/issues/12963
+- `cann/ops-nn #12970`（open，2026-12-16）：scripts/ci/ops_test_util.py 宽松解析精度 CSV，未闭合引号会吞掉后续 FAIL 行，检查与 summary 均返回 0。https://gitcode.com/cann/ops-nn/issues/12970
+- `cann/ops-nn #12975`（closed，2026-12-16）：QBMMAQ 的 WeightNZ 转置 ST 在入参校验报 EZ0027 无法进入比对；QBMMIA 的 Golden 用 x2_scale.dtype 是否含 e8m0 判断 MX，ACLNN 将 E8M0 升 FP32 后 3D scale 被误判成 HiFloat8 单元素 scale；公共比对器用 1-precision 计算超差比例还会在 1/1000 边界浮点舍入误判失败。https://gitcode.com/cann/ops-nn/issues/12975
+- `cann/ops-nn #12990`（closed，2026-12-16）：10 个算子的接口 UT 因命名/路径/CMake 注册问题未被编译，测试门禁漏跑。https://gitcode.com/cann/ops-nn/issues/12990
+- `cann/ops-nn #12993`（open，2026-12-16）：dynamic_dual_level_mx_quant 的 golden 缺 aclnn/e2e 注册且 input hook 不支持可选输入，精度对拍资产不完整。https://gitcode.com/cann/ops-nn/issues/12993
+- `cann/ops-transformer #9957`（closed，2026-12-16）：moe_init_routing_v3 的 HiFloat8 golden 在 qm=7/8 边界对 NaN 的处理与 kernel 不一致，参考语义待对齐。https://gitcode.com/cann/ops-transformer/issues/9957

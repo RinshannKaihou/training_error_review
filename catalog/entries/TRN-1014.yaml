@@ -1,0 +1,41 @@
+id: TRN-1014
+legacy_ids: []
+slug: msadapter_dtensor_clone_layout_lost_momentum_shard
+aliases: []
+title: MSAdapter DTensor clone 丢布局致存档丢片
+kind: 故障
+status: pending_audit
+cause:
+  objects:
+  - subsystem: 权重/检查点
+    stack: mindspore
+    component: MSAdapter DTensor.clone
+  behavior: DTensor.clone() 未走 DTensor 分支，回落到 mint.clone/copy.deepcopy 返回普通 Tensor，丢失 mesh/placements/全局形状；to() 能保留布局，只有 clone 丢。
+effect:
+  objects:
+  - 优化器状态
+  detail: Ascend FSDP 训练 Device Engram：Sinkhorn.load_state_dict 对动量 to().clone()，to() 保留 Shard(0)、clone() 返回普通 Tensor 丢 mesh/placements/全局形状；续训数值可一致，但再次存档动量丢片。
+  visibility: 静默错误
+mitigation:
+  detect: 在 Ascend 上构造 DTensor（Shard(0)），调用 .clone() 后断言 isinstance(dt.clone(), DTensor) 且 mesh/placements/全局形状不变；在 Sinkhorn.load_state_dict 的动量路径复验存盘分片。
+  fix: 待定（#29903 open，2026-12-16；建议 msadapter/_tensor.py 与 msadapter/ops/other.py 的 clone 入口加 DTensor 分支复用原 _spec，未见 PR）
+labels:
+  stage:
+  - shared
+  confidence: documented
+  coverage: NEW
+  discovered: '2026-12-17'
+remarks: ''
+evidence:
+- url: https://atomgit.com/mindspore/mindspore/issues/29903
+  kind: gitcode_issue
+relations: []
+original:
+  mechanism: 'mindspore issue #29903（open，2026-12-16，AtomGit，MSAdapter next_gen；Ascend 双卡/八卡 FSDP 训练 Device Engram 场景）。Sinkhorn.load_state_dict 对动量执行 momentum.to(...).clone()：to() 保留 DTensor 的 Shard(0) 布局，但 clone() 没有 DTensor 特殊分支，走 mindspore.mint.clone/copy.deepcopy 返回普通 Tensor，丢失 DTensor 的 mesh、placements、全局形状。最小复现：init_device_mesh(''ascend'',(1,)) 上 distribute_tensor(msadapter.ones(8), placements=[Shard(0)])，assert isinstance(dt.clone(), DTensor) 失败，clone 返回普通 Tensor。报告称续训数值可一致，但再次存档动量时会丢片；建议在 msadapter/_tensor.py 与 msadapter/ops/other.py 两处 clone 入口增加 isinstance(self,DTensor) 分支，克隆本地张量并复用原 _spec，验收覆盖 Shard 分片布局保留、复制语义、无别名、梯度回归与 B5 新进程恢复。'
+  source: https://atomgit.com/mindspore/mindspore/issues/29903 （open，2026-12-16）
+  behavior: 在 Ascend 多卡上用 MSAdapter 做分布式 FSDP 训练时，检查点/优化器状态恢复路径对分片动量调用 momentum.to(...).clone()：to() 后还是 Shard(0) 的 DTensor，但 clone() 却返回普通 Tensor，分布式布局（mesh、placements、全局形状）静默丢失。最小复现里 distribute_tensor(ones(8), Shard(0)).clone() 不再是 DTensor；续训当时数值可以一致，等到再次保存动量/检查点就会按无布局张量处理而丢分片，无报错。
+  trigger_surface: MindSpore MSAdapter DTensor + Ascend 双卡/八卡 FSDP（Device Engram / Sinkhorn.load_state_dict 动量路径）；任何对 DTensor 调 clone() 的路径
+  discovery: 2026-12-17 每日扫描
+migration:
+  method: scan
+  scanned: '2026-12-17'

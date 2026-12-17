@@ -18,7 +18,7 @@ effect:
   visibility: 静默错误
 mitigation:
   detect: 用非均匀 --num-layer-list + --noop-layers 对比转换前后实际保留层号与层索引映射；检查是否落到错误 PP stage。
-  fix: 待定（#2026 open，2026-12-15；DeepSeek-V4 专用转换器已加存在性保护，通用 convert.py 未修）
+  fix: 修复 PR https://gitcode.com/Ascend/MindSpeed-LLM/merge_requests/5384（open，2026-12-16；按实际 PP 层偏移定位 noop 层，未发布）
 labels:
   stage:
   - pretrain
@@ -29,6 +29,8 @@ remarks: ''
 evidence:
 - url: https://gitcode.com/Ascend/MindSpeed-LLM/issues/2026
   kind: gitcode_issue
+- url: https://gitcode.com/Ascend/MindSpeed-LLM/merge_requests/5384
+  kind: gitcode_pr
 relations: []
 original:
   mechanism: 'Ascend/MindSpeed-LLM issue #2026（open，2026-12-15，master 2934ad6）。mindspeed_llm/tasks/checkpoint/convert.py:177-197：BaseConverter.generate_pp_local_layer_idx 在指定 --num-layer-list 时按 layer_list 为各 PP stage 生成本地层索引；但随后处理 --noop-layers 时仍按 num_layers_each_pp = num_layers // pp_size 计算 pp_idx 与 local_noop_idx。以 2 stage、12 层、layer_list=8,4、noop=9 为例，均匀口径算到 stage1/local=3，实际 stage1 只有 4 层、层 9 应映射到 stage1/local=1；旧逻辑移除错误下标，若越界则 pp_local_layer_idx（defaultdict 无默认工厂）抛 KeyError 或 remove 抛 ValueError，不越界时权重转换静默产出错误的层映射 checkpoint。DeepSeek-V4 专用 convert_ckpt_deepseek4.py 同名方法有存在性保护，通用转换器没有。'
@@ -36,6 +38,8 @@ original:
   behavior: 用 MindSpeed-LLM 做权重转换时同时给 --num-layer-list（各 PP stage 层数不等）和 --noop-layers，如果没崩，转换出来的 checkpoint 可能已经把错误的层当 noop 移除：2 stage/12 层、8,4 配 noop=9 会把 stage1 的本地 3 层（该删本地 1）删掉，脚本正常结束、日志不报错，直到加载权重或推理才发现层内容错位；层号越界时则中途 KeyError/ValueError。
   trigger_surface: MindSpeed-LLM 权重转换 BaseConverter + --num-layer-list 非均匀 + --noop-layers 非空；master 2934ad6。
   discovery: 2026-12-16 每日扫描
+  notes:
+  - 2026-12-17 新增修复 PR !5384（open，2026-12-16）：按实际 --num-layer-list 的 PP 层分布映射 noop 层，越界抛 ValueError；未合入/未发布。
 migration:
   method: scan
   scanned: '2026-12-16'
@@ -51,3 +55,9 @@ migration:
     - qwen3.8-max
     uncertain:
     - behavior
+  updates:
+  - date: '2026-12-17'
+    fields:
+    - evidence
+    - mitigation.fix
+    - original.notes

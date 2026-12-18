@@ -4,7 +4,7 @@ slug: opsnn_rmsnormgrad_arch35_full_load_tail_ub_nan
 aliases: []
 title: RmsNormGrad arch35 FullLoad 尾块残 NaN 污染整行
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -14,7 +14,7 @@ cause:
 effect:
   objects:
   - 梯度
-  detail: 950 arch35 混精（dy/x fp16/bf16+gamma fp32，cols<=6144）：UB 尾块残 NaN 时该 AI Core 负责的所有行 dx 整行变 NaN；漏清 [AlignUp(D,8),AlignUp(D,16)) 8 float。
+  detail: 950 arch35 混精（dy/x fp16/bf16、gamma fp32，cols<=6144）且 D%16∈[1..8]、UB 尾部残留 NaN/Inf 时，该 AI Core 负责的所有行 dx 偶发整行变 NaN；无报错，loss 随后变 NaN。
   visibility: 数值异常
 mitigation:
   detect: 在 950 arch35 上先跑会往 UB 留 NaN 的算子，再对混精 RmsNormGrad（fp16/bf16 dy/x + fp32 gamma，D%16∈1..8，cols<=6144）检查 dx 是否整行 NaN；或直接审 MultiReduceSum 清零范围是否覆盖 AlignUp(D,8)。
@@ -40,3 +40,12 @@ original:
 migration:
   method: scan
   scanned: '2026-12-18'
+  audit:
+    round: daily-audit-2026-12-18
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel: []
+    rewritten:
+    - detail

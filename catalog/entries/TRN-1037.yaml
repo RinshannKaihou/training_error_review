@@ -4,13 +4,13 @@ slug: opstransformer_grouped_matmul_swiglu_quant_v2_bigk_scale
 aliases: []
 title: GMSQ V2 大 K out_scale 偏低 54%
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 量化
     stack: cann
     component: GMSQ V2 A8W4-MSD
-  behavior: A8W4-MSD 通路高半字节中间点积在 half 缓存中超过 65504 被静默钳位/溢出，导致 out_scale 与通道 0 反量化重建值按比例偏低。
+  behavior: A8W4-MSD 通路高半字节中间点积用 half(fp16) 缓存，超过 65504 时静默钳位/溢出。
 effect:
   objects:
   - 数值结果
@@ -42,3 +42,15 @@ original:
 migration:
   method: scan
   scanned: '2026-12-18'
+  audit:
+    round: daily-audit-2026-12-18
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
+    - behavior

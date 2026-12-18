@@ -4,13 +4,13 @@ slug: opstransformer_moe_finalize_routing_v2_cuth_k4
 aliases: []
 title: MoeFinalizeRoutingV2 CutH 漏算/清零专家 k=1
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
     stack: cann
     component: MoeFinalizeRoutingV2
-  behavior: moe_finalize_routing_v2_fp_cuth_k4.h 在 INVALID_ROW_INDEX(-1) 分支把合法 k=1 一起清零（x1=nullptr），或在 x1 非空时跳过 scales 乘法直接累加原始 k=1。
+  behavior: CutH K=4：BF16 dropPadMode=2省略x1漏算k=1；FP32/FP16 dropPadMode=1/3且expandedRowIdx含-1时，x1/x2均空清零合法k=1，x1非空跳过scales仍累加原始k=1。
 effect:
   objects:
   - 数值结果
@@ -44,3 +44,15 @@ original:
 migration:
   method: scan
   scanned: '2026-12-18'
+  audit:
+    round: daily-audit-2026-12-18
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
+    - behavior

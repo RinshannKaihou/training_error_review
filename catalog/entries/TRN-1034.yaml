@@ -4,7 +4,7 @@ slug: deepspeed_moe_ulysses_sp_token_mix_grad_div
 aliases: []
 title: DeepSpeed Ulysses SP MoE 混 token 梯度多除 SP
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 并行切分
@@ -15,7 +15,7 @@ effect:
   objects:
   - 隐状态
   - 梯度
-  detail: 2 rank SP=2 DP=1 两专家：rank1 的 tokens 4/5/7 得 rank0 tokens 0/1/2 的专家输出，3/6 得空槽输出；ZeRO-0 专家0 梯度范数 0.529184 vs ZeRO-1/2 的 1.058368，多除 SP=2，gate 不变。
+  detail: 2rank(SP=2,DP=1)两专家默认路由：rank1token4/5/7得rank0token0/1/2专家输出，token3/6空槽，ZeRO-0/1/2均发生；fp32ZeRO-0下expert0梯度范数0.529184，ZeRO-1/2为1.058368，多除SP=2，gate不变。
   visibility: 静默错误
 mitigation:
   detect: 2 rank SP=2 DP=1 小 MoE：每 rank 填不同 token 输出与专家梯度范数，与单 rank/DP 跑法对拍；检查 parallel_state_sp 下 MOELayer 的 model-parallel group 与梯度 divisor。
@@ -41,3 +41,17 @@ original:
 migration:
   method: scan
   scanned: '2026-12-18'
+  audit:
+    round: daily-audit-2026-12-18
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
+    - detail
+    uncertain:
+    - effect

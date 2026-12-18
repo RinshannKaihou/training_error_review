@@ -4,7 +4,7 @@ slug: opstransformer_sparse_flash_attention_unsorted_forward
 aliases: []
 title: SparseFlashAttention 非升序索引丢 KV 块
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -14,7 +14,7 @@ cause:
 effect:
   objects:
   - 数值结果
-  detail: 910B4/CANN9.3：sbs=2 S2=5 非升序 [0,2,1] 输出 2.75（应 22.2，-87.6%）；sbs=4 输出 17.5（应 45.0，-61.1%）；因果逆序 [3,2,1,0] 输出 0（应 10.0，-100%）；两段 rc=0。
+  detail: 910B4/CANN9.3：sbs=2 S2=5 非升序[0,2,1]输出2.75（升序22.2031，-87.6%）；sbs=4 S2=9 [0,2,1]输出17.5（升序45.0，-61.1%）；sparseMode=3因果逆序[3,2,1,0]得0（-100%）；接口返回0无告警。
   visibility: 静默错误
 mitigation:
   detect: 910B4/CANN9.3 上对文档合规 K=1024 场景构造相同有效块集合的升序与非升序 sparseIndices（尾块放前、逆序），断言 attention 输出置换不变；对拍稀疏块覆盖率。
@@ -34,6 +34,7 @@ relations:
   target: TRN-0992
 - kind: cross
   target: INF-2929
+pattern: PAT-TRN-0105
 original:
   mechanism: cann/ops-transformer 的 aclnnSparseFlashAttention（attentionMode=2 MLA-absorb、FLOAT16、BSND、D=512、Q=0/K=V 均匀 softmax 权重）在 Ascend 910B4/arch22、CANN 9.3.0-20261202 上：文档只要求每行有效 sparseIndices 在前、无效 -1 在后，未要求升序；API 校验也未检查升序。源码 attention/sparse_flash_attention/op_kernel/arch22/sparse_flash_attention_kernel_mla.h:369-376（master L375-382）的 GetSparseActualSeqLen 把处理 token 上限截断为 min(sparseBlockCount*sparseBlockSize, threshold)（sparseMode=3 时 threshold=nextTokensPerBatch+s1Idx+1），service_vector_mla.h:1056-1111（master L1060-1115）的 MergeKv 按逻辑步长 s2GmOffsetArray += 2*sparseBlockSize、上限 s2GmLimit<=s2ProcessSize 遍历 sparseIndices 分配给两个 Vector 子核；当 sbs=2/4 尾块（不足 sbs token）排在完整块前产生空洞，或 sparseMode=3 把未来块排在合法因果块前时，后置槽位的逻辑偏移超出 s2GmLimit 或子核配额被直接丢弃。实测：sbs=2 S2=5 V=[1,2,3,100,5]，升序 [0,1,2] 得 22.2031，非升序 [0,2,1] 得 2.7500（-87.6%）；sbs=4 S2=9 升序 45.0 vs [0,2,1] 17.5（-61.1%）；因果 sparseMode=3 逆序 [3,2,1,0] 得 0（-100%）。
   source: https://gitcode.com/cann/ops-transformer/issues/10008（open，2026-12-17）
@@ -44,3 +45,16 @@ original:
 migration:
   method: scan
   scanned: '2026-12-18'
+  updates:
+  - date: '2026-12-18'
+    fields:
+    - pattern
+  audit:
+    round: daily-audit-2026-12-18
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel: []
+    rewritten:
+    - detail

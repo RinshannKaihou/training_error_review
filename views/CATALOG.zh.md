@@ -3,7 +3,7 @@
 > 本文件由 `python3 tools/catalog_tool.py build` 从 `catalog/entries/*.yaml` 生成，**不要手改**。
 > 字段说明见 `catalog/SCHEMA.md`，受控词表见 `catalog/vocab.yaml`。
 
-共 1043 条；状态：active 975、merged 4、pending_audit 32、retired 32
+共 1043 条；状态：active 1004、merged 4、pending_audit 3、retired 32
 
 | 原因子系统 | 条数 |
 |---|---|
@@ -24,8 +24,8 @@
 | 权重/检查点 | 57 |
 | 数据管线 | 53 |
 | 优化器 | 59 |
-| 损失计算 | 42 |
-| MoE路由 | 36 |
+| 损失计算 | 43 |
+| MoE路由 | 35 |
 | 重计算/卸载 | 23 |
 | RL训练回路 | 123 |
 | 观测/评测 | 23 |
@@ -3855,12 +3855,12 @@
 
 ### TRN-0992 `opstransform_sparse_flash_attn_grad_indices` SparseFlashAttentionGrad 非升序索引越界
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-16
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-16
 
 - **原因对象**：算子/内核 / cann / SparseFlashAttnGrad
-- **原因行为**：K=1024、无 -1 填充下非升序 sparseIndices 未被正确处理；FP16 CalSoftmaxGrad 未缩放 dS。
+- **原因行为**：910B4/arch22、CANN 9.3.0-20261202、FP16/BF16 下，K=1024、S2>8192、无-1填充且 sparseIndices 非升序未正确处理；FP16 CalSoftmaxGrad 未缩放 dS。
 - **影响对象**：梯度（静默错误）
-- **影响详情**：纯 ctypes + mssanitizer 实测 rc=(0,0,0)；S2=8195 残块越界读 5*512*2B=5120B（扣 32B 保护区 5088B）；S2=8200 对齐仅交换首对索引也误差骤升；dQ 1.74e-2、dV 3.27e-1。
+- **影响详情**：非升序 sparseIndices 下 rc=(0,0,0)；S2=8195 残块触发 mssanitizer 报 GM 5088B 非法读，FP16 dQ 1.74e-2、dK 4.18e-2、dV 3.27e-1，BF16 类似；S2=8200 对齐仅交换首对 [2,1] 也产生同等大偏差。
 - **改进措施**：检测 在 910B4 CANN9.3 上构造文档合规 K=1024、无 -1 填充的 sparseIndices，对比升序 vs 非升序（尾块首槽/交换首对）并用 mssanitizer memcheck 检查 GM 越界；对拍 dQ/dK/dV 与 fp32 参考。；修复 待定（#9926 open，2026-12-15）
 - **来源**：https://gitcode.com/cann/ops-transformer/issues/9926
 
@@ -3959,10 +3959,10 @@
 
 ### TRN-1019 `opsnn_arch35_foreachlog_subnormal_inf` ForeachLog arch35 正次正规数输出 -inf
 
-`故障` · `pending_audit` · `shared` · `documented` · `var` · 发现 2026-12-18
+`故障` · `active` · `shared` · `documented` · `var` · 发现 2026-12-18
 
 - **原因对象**：算子/内核 / cann / arch35 ForeachLog Reg::Ln
-- **原因行为**：arch35 foreach_log_regbase 的 LogOperation::Apply 直接调 Reg::Ln，全链路未做正次正规数位级预归一化；FP32/BF16 正次正规输入被当 0，ln 得 -inf。
+- **原因行为**：arch35 foreach_log_regbase 的 LogOperation::Apply 直接调用 Reg::Ln，全链路未对 0<x<2^-126 的正次正规数做位级预归一化。
 - **影响对象**：数值结果（数值异常）
 - **影响详情**：950PR_957b/CANN9.3：FP32/BF16 正次正规 12,557/12,557 元素全部 -inf（数学值 -103.28~-87.34）；正规正数 98,293/98,293 正常 0-1ULP；单核/多核、inplace 同。
 - **改进措施**：检测 对 aclnnForeachLog/Inplace 输入 nextafter(0,1)、0x007fffff、0x00000001 等正次正规位型，断言输出为有限 ln(x) 而非 -inf；正规数 control 必须同时通过。；修复 待定（#13045/#13046 open，2026-12-17；报告建议在 arch35 Ln 前做整数位级重整归一化；未见 PR）
@@ -3971,7 +3971,7 @@
 
 ### TRN-1020 `opsnn_aclnn_indexfill_multidim_index_dropped` aclnnIndexFill 多维 index 只处理首维长度
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-18
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-18
 
 - **原因对象**：算子/内核 / cann / aclnnIndexFill 多维索引
 - **原因行为**：aclnnIndexFill 只按 index.shape[0] 个元素遍历/填充多维 index，其余维度展开的下标被静默丢弃，输出只有部分位置/行被写。
@@ -3995,7 +3995,7 @@
 
 ### TRN-1028 `opsnn_threshold_int32_fp32_compare_2_24` aclnnThreshold INT32 超 2^24 经 fp32 比较错值
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-18
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-18
 
 - **原因对象**：算子/内核 / cann / Threshold INT32 比较
 - **原因行为**：Threshold 前向 A2 legacy threshold_v2.py 与 ThresholdBackward op_api 都把 int32 输入/阈值转 float32 比较；|x|>2^24 时低位舍入使比较错并改写透传值。
@@ -4007,10 +4007,10 @@
 
 ### TRN-1029 `opstransformer_moe_finalize_routing_v2_cuth_k4` MoeFinalizeRoutingV2 CutH 漏算/清零专家 k=1
 
-`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-18
+`故障` · `active` · `pretrain` · `documented` · `NEW` · 发现 2026-12-18
 
 - **原因对象**：算子/内核 / cann / MoeFinalizeRoutingV2
-- **原因行为**：moe_finalize_routing_v2_fp_cuth_k4.h 在 INVALID_ROW_INDEX(-1) 分支把合法 k=1 一起清零（x1=nullptr），或在 x1 非空时跳过 scales 乘法直接累加原始 k=1。
+- **原因行为**：CutH K=4：BF16 dropPadMode=2省略x1漏算k=1；FP32/FP16 dropPadMode=1/3且expandedRowIdx含-1时，x1/x2均空清零合法k=1，x1非空跳过scales仍累加原始k=1。
 - **影响对象**：数值结果（静默错误）
 - **影响详情**：910B4/CANN9.3：K=4 dropPadMode=2 省略 x1 时 10240/10240 元素输出 8.0（应 10.0，漏 k=1）；dropPadMode=3 row_idx 含 -1 时输出 2.0/6.0（应 3.0，k=1 被清零或漏乘 scales）。
 - **改进措施**：检测 对 MoeFinalizeRoutingV2 CutH（H=10240）、K=4、dropPadMode=0/2/3 分别传 x1Optional=nullptr/全零与非空，row_idx 含 -1，与用 expandedX/scales 手算的 k 求和参考对拍；检查省略可选输入与显式零是否一致。；修复 待定（#10007/#10013 open，2026-12-17；源码定位到 fp_cuth_k4.h L450-472，未见修复 PR）
@@ -4019,42 +4019,42 @@
 
 ### TRN-1033 `opstransformer_sparse_flash_attention_unsorted_forward` SparseFlashAttention 非升序索引丢 KV 块
 
-`故障` · `pending_audit` · `shared` · `documented` · `var` · 发现 2026-12-18
+`故障` · `active` · `shared` · `documented` · `var` · 发现 2026-12-18
 
 - **原因对象**：算子/内核 / cann / SparseFlashAttn MergeKv
 - **原因行为**：MergeKv 按逻辑步长 s2GmOffsetArray+=2*sbs 与上限 s2GmLimit 遍历 sparseIndices；尾块排前造成空洞或 sparseMode=3 未来块在前时，后置有效块被直接丢弃。
 - **影响对象**：数值结果（静默错误）
-- **影响详情**：910B4/CANN9.3：sbs=2 S2=5 非升序 [0,2,1] 输出 2.75（应 22.2，-87.6%）；sbs=4 输出 17.5（应 45.0，-61.1%）；因果逆序 [3,2,1,0] 输出 0（应 10.0，-100%）；两段 rc=0。
+- **影响详情**：910B4/CANN9.3：sbs=2 S2=5 非升序[0,2,1]输出2.75（升序22.2031，-87.6%）；sbs=4 S2=9 [0,2,1]输出17.5（升序45.0，-61.1%）；sparseMode=3因果逆序[3,2,1,0]得0（-100%）；接口返回0无告警。
 - **改进措施**：检测 910B4/CANN9.3 上对文档合规 K=1024 场景构造相同有效块集合的升序与非升序 sparseIndices（尾块放前、逆序），断言 attention 输出置换不变；对拍稀疏块覆盖率。；修复 待定（#10008 open，2026-12-17；源码定位 kernel_mla.h GetSparseActualSeqLen 与 service_vector_mla.h MergeKv，未见修复 PR）
 - **来源**：https://gitcode.com/cann/ops-transformer/issues/10008
 - **关联**：var:TRN-0992；cross:INF-2929
 
-### TRN-1035 `trl_fused_lm_head_dory_per_token_logit_scale` TRL fused LM head 丢 Dory logit 缩放
+### TRN-1039 `opstransformer_moe_token_permute_routing_map_strided_out` MoeTokenPermuteWithRoutingMap 非连续出参错位
 
-`故障` · `pending_audit` · `sft` · `documented` · `var` · 发现 2026-12-18
+`故障` · `active` · `pretrain` · `documented` · `NEW` · 发现 2026-12-18
 
-- **原因对象**：算子/内核 / trl / add_fused_lm_head 融合头
-- **原因行为**：fused head 直传 lm_head.weight/bias，只读 config 标量 logit_scale；Dory 逐 token logit_scale 被跳过，继承 nn.Linear 又躲过 isinstance。
-- **影响对象**：输出分布；训练信号（静默错误）
-- **影响详情**：Dory1.0-4B 实测：模型自身 loss 1.866，SFTTrainer 默认 fused head loss 11.562≈log(vocab)=11.784，lm_head.logit_scale.grad 为 None；逐行 scale 中位 114，融合路径只看到近余弦 logit。
-- **改进措施**：检测 对 lm_head 自定义 forward 的模型（如 Dory）比较 SFTTrainer 默认 fused loss 与 model(input_ids, labels).loss；检查 lm_head.logit_scale 是否有梯度。；修复 待定（#9111 open，2026-12-17；报告者建议用模型自身 lm_head.forward 或拒绝自定义 head，或把 per-row scale 折入 weight）
-- **来源**：https://github.com/huggingface/trl/issues/9111
-- **关联**：var:TRN-0514
+- **原因对象**：算子/内核 / cann / MoeTokenPermute Routing
+- **原因行为**：dropAndPad=true 且 sortedIndicesOut 为非连续视图时，L2 把未连续出参直接传给 GatherV2，按物理前 N 项而非逻辑视图索引取行。
+- **影响对象**：数值结果；训练样本流（静默错误）
+- **影响详情**：910B4/CANN9.3：sortedIndicesOut strides=[2] 时逻辑视图 [1,3,0,2] 正确，但 permuteTokensOut 行首 [2,1,4,1]（应 [2,4,1,3]），3/4 行错、max_abs_err 3.0；rc=0。
+- **改进措施**：检测 对 aclnnMoeTokenPermuteWithRoutingMap 传非连续 sortedIndicesOut 视图（viewShape=[4], strides=[2]），比对 permuteTokensOut 与按逻辑 sortedIndices 的行置换参考；连续出参对照应正确。；修复 待定（#10075 open，2026-12-17；源码定位 L2 GatherV2 直传未连续出参，未见修复 PR）
+- **来源**：https://gitcode.com/cann/ops-transformer/issues/10075
+- **关联**：cross:INF-2934
 
-### TRN-1040 `opplugin_log_sigmoid_forward_empty_buffer_backward_diff` log_sigmoid_forward 空 buffer 致反向差 0.18
+### TRN-1040 `opplugin_log_sigmoid_forward_empty_buffer_backward_diff` log_sigmoid_forward buffer为[0]且反向差0.18
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-18
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-18
 
 - **原因对象**：算子/内核 / torch_npu / op-plugin log_sigmoid
 - **原因行为**：aten::log_sigmoid_forward 第二输出 buffer 形状为 [0]（应同形 exp(-|x|)）；log_sigmoid_backward 走 aclnn 忽略 buffer，按错误公式算梯度。
-- **影响对象**：数值结果；梯度（静默错误）
+- **影响对象**：梯度；数值结果（静默错误）
 - **影响详情**：Ascend950/CANN9.2.0，shape(2,3) fp32：forward 主输出与 CPU 差 6e-8 但 buffer=[0]；backward/.grad_input 与 CPU 最大绝对差 0.18，CPU 按 buffer 公式逐元素差 0。
 - **改进措施**：检测 调用 torch.ops.aten.log_sigmoid_forward 检查第二输出 shape 与 exp(-|x|)；对 log_sigmoid_backward 与 CPU 对拍，特别取 x<0 与 x>0 混合输入。；修复 修复 PR https://gitcode.com/Ascend/op-plugin/pull/6630（open，2026-12-17）：匹配 log_sigmoid buffer 与 backward 到 CPU 契约；未合入/未发布
 - **来源**：https://gitcode.com/Ascend/op-plugin/issues/912；https://gitcode.com/Ascend/op-plugin/pull/6630
 
 ### TRN-1041 `opplugin_scatter_replace_keeps_first_duplicate` NPU scatter replace 重复下标保留首次写入
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-18
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-18
 
 - **原因对象**：算子/内核 / torch_npu / op-plugin scatter replace
 - **原因行为**：Ascend950 的 aten::scatter replace 在多个下标落到同一位置时保留第一次写入，PyTorch 契约保留最后一次；value_selecting_reduction_backward 走此路径。
@@ -4065,7 +4065,7 @@
 
 ### TRN-1042 `opplugin_embedding_renorm_rescales_below_max_norm` NPU embedding_renorm_ 未超限也改写行
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-18
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-18
 
 - **原因对象**：算子/内核 / torch_npu / op-plugin EmbeddingRenorm
 - **原因行为**：aclnnEmbeddingRenorm 对每个被选中的行无条件乘 max_norm/norm，未判断 norm>max_norm；本应保持原值的行被缩放。
@@ -4076,10 +4076,10 @@
 
 ### TRN-1043 `opsmath_var_correction_var_mean_zero_var_inf` aclnnVarCorrection/VarMean 全等输入返 +Inf
 
-`故障` · `pending_audit` · `shared` · `documented` · `var` · 发现 2026-12-18
+`故障` · `active` · `shared` · `documented` · `var` · 发现 2026-12-18
 
 - **原因对象**：算子/内核 / cann / reduce_var 除零分支
-- **原因行为**：correction>=N 时无条件 CheckFillScalarShapeStdAndVar 填 +Inf，不读取数据区分常值输入；全等输入分子 0/分母 0 本应 NaN。
+- **原因行为**：correction>1 且 shapeProd<=correction 时走提前填充分支填 +Inf，不读输入，无法区分常值零方差；N=1 且 correction>=1 早退返回 NaN。
 - **影响对象**：数值结果（数值异常）
 - **影响详情**：910B3/CANN9.3.0.P253：fp32[4] 全 1、correction=4 → varOut +Inf（torch.var/资料公式 NaN）；非等值 [1,2,3,4] correction=4 的 +Inf 合法；两段 rc=0，VarMean 同。
 - **改进措施**：检测 对 aclnnVarCorrection 与 aclnnVarMean 构造全等输入且 correction>=N，断言输出为 NaN 而非 +Inf；同时测非等值输入保持 +Inf。；修复 待定（#6275/#6281 open，2026-12-17；#6275 追溯 #4179 遗留零平方差子场景，未见修复 PR）
@@ -4088,7 +4088,7 @@
 
 ### TRN-1044 `opstransformer_alltoallmatmul_noncontig_x2` AlltoAllMatmul 非连续 x2 按连续内存读错值
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-18
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-18
 
 - **原因对象**：算子/内核 / cann / MC2 AlltoAllMatmul x2
 - **原因行为**：AlltoAllMatmul/MatmulAlltoAll 非转置情况下接受非连续 x2 视图但不做 stride 换算，直接按连续行主序读 storage；x2 的转置/隔列视图与逻辑值不符。
@@ -4100,12 +4100,12 @@
 
 ### TRN-1045 `opsnn_rmsnormgrad_arch35_full_load_tail_ub_nan` RmsNormGrad arch35 FullLoad 尾块残 NaN 污染整行
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-18
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-18
 
 - **原因对象**：算子/内核 / cann / RmsNormGrad FullLoad
 - **原因行为**：CopyInGamma 补到 AlignUp(D,8)，Pass1 读到 AlignUp(D,64)，MultiReduceSum 自 AlignUp(D,16) 清零；D%16∈1..8 漏 8 float，NaN 经 0*NaN 入和。
 - **影响对象**：梯度（数值异常）
-- **影响详情**：950 arch35 混精（dy/x fp16/bf16+gamma fp32，cols<=6144）：UB 尾块残 NaN 时该 AI Core 负责的所有行 dx 整行变 NaN；漏清 [AlignUp(D,8),AlignUp(D,16)) 8 float。
+- **影响详情**：950 arch35 混精（dy/x fp16/bf16、gamma fp32，cols<=6144）且 D%16∈[1..8]、UB 尾部残留 NaN/Inf 时，该 AI Core 负责的所有行 dx 偶发整行变 NaN；无报错，loss 随后变 NaN。
 - **改进措施**：检测 在 950 arch35 上先跑会往 UB 留 NaN 的算子，再对混精 RmsNormGrad（fp16/bf16 dy/x + fp32 gamma，D%16∈1..8，cols<=6144）检查 dx 是否整行 NaN；或直接审 MultiReduceSum 清零范围是否覆盖 AlignUp(D,8)。；修复 修复 PR https://gitcode.com/cann/ops-nn/merge_requests/20623（open，2026-12-17，无关联 issue）：IsSameType<T_GAMMA,float> 时把清零起点改为 AlignUp(cols_,FLOAT_NUM_BLOCK)；未合入/未发布
 - **来源**：https://gitcode.com/cann/ops-nn/merge_requests/20623
 
@@ -4980,7 +4980,7 @@
 
 ### TRN-1023 `torch_npu_triton_experimental_scatter_drops_write` triton_experimental scatter 漏写第二个元素
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-18
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-18
 
 - **原因对象**：编译器 / torch_npu / TE scatter lowering
 - **原因行为**：Ascend950 A5 triton_experimental 编译 aten.scatter.src 时，小张量两元素间接写回只保留第一次写入，第二个目标保持原值 0；修复前 lowering 未避开该路径。
@@ -4991,7 +4991,7 @@
 
 ### TRN-1024 `torch_npu_triton_experimental_int32_max_dim_indices_wrong` triton_experimental int32 max 索引全错
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-18
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-18
 
 - **原因对象**：编译器 / torch_npu / TE int32 归约索引
 - **原因行为**：triton_experimental 在 XBLOCK=16/R0_BLOCK=256 等分块下编译 int32 max/min.dim 归约，values 正确但索引计算错误（递增行返回 255 而非 4095）。
@@ -5443,7 +5443,7 @@
 
 ### TRN-1018 `hcomm_hccl_group_multistream_p2p_stale` HcclGroup 多流 P2P 只同步首流读旧值
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-18
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-18
 
 - **原因对象**：集合通信 / cann / hcomm group P2P 流同步
 - **原因行为**：HcclGroup 内多 stream 的 HcclSend/Recv 只把首条流记入 sendRecvMainStream，后续流被丢弃且 groupLaunch/HcclGroupEnd 缺流间同步，跨流读写读旧值。
@@ -5455,7 +5455,7 @@
 
 ### TRN-1022 `torch_npu_hccl_premul_sum_tensor_factor_zero` HCCL PREMUL_SUM Tensor 系数归约全零
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-18
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-18
 
 - **原因对象**：集合通信 / torch_npu / ProcessGroupHCCL 预乘系数
 - **原因行为**：allreduce 与 _reduce_scatter_base 预乘只读 double_factor；单元素 Tensor 系数在 tensor_factor，double_factor 默认 0，输入进 HCCL SUM 前已被乘 0。
@@ -5467,10 +5467,10 @@
 
 ### TRN-1025 `hcomm_hccl_reduce_group_uninit_root_not_updated` HcclReduce 组调用未初始化字段根未更新
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-18
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-18
 
 - **原因对象**：集合通信 / cann / hcomm HcclReduce 组路径
-- **原因行为**：HcclReduceInner 的组入队分支漏赋 hcclOpInfo.recvCount/op/root，而 struct hcclOpInfo 无默认成员初始化器；根节点输出未被写入。
+- **原因行为**：HcclReduceInner 组入队分支未给 hcclOpInfo.recvCount/op/root 赋值，且 hcclOpInfo 无默认初始化器，字段取栈上残值。
 - **影响对象**：数值结果（静默错误）
 - **影响详情**：910B 双进程 group 内 HcclReduce(root=0,count=16,FP32,SUM)：全链路返回 0，root 16/16 元素保持哨兵 -999.0；非组 HcclReduce 与组内 AllReduce 均得 30.0。
 - **改进措施**：检测 双进程 HCCL 在 group 区间内调用 HcclReduce(root=0)，root 输出预填哨兵值，检查是否被写成两 rank 之和；同步检查返回码。；修复 待定（#1729 open，2026-12-17，已定位 hcomm 9.3.0/master 的 op_base.cc/op_base_host.cc 与 hccl_group_utils.h；未见修复 PR）
@@ -5479,10 +5479,10 @@
 
 ### TRN-1026 `hcomm_hccl_group_end_swallow_error_skip_ops` HcclGroupEnd 吞错且后续算子未执行
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-18
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-18
 
 - **原因对象**：集合通信 / cann / hcomm HcclGroupEnd
-- **原因行为**：groupLaunch 丢弃 doLaunches/asyncJobLaunch 返回码，HcclLegacyGroupEnd 多处硬编码返回 HCCL_SUCCESS；失败组后同一 group 内合法算子也未被下发。
+- **原因行为**：groupLaunch 忽略 asyncJobLaunch 与 doLaunches 返回值且硬编码返回；HcclLegacyGroupEnd 等多处丢弃错误码返回 HCCL_SUCCESS。
 - **影响对象**：数值结果；指标/日志（静默错误）
 - **影响详情**：双进程 910B：组内 BFP16+PROD 返回 start/enq/end=0 且 HcclGetCommAsyncError asyncErr=0；同 group 首算子失败后合法 AllReduce 16/16 输出保持 -777.0 哨兵（对照组全为 10.0）；错误完全不可见。
 - **改进措施**：检测 在 group 内提交一个非法算子（如 BFP16+PROD 的 AllReduce）后再提交合法 AllReduce，检查返回码、asyncErr 与输出是否更新；对比非组独立调用应报 HCCL_E_NOT_SUPPORT。；修复 待定（#1730 open，2026-12-17，已定位 hccl_group.cc groupLaunch/HcclLegacyGroupEnd 多处丢弃 CHK_RET；未见修复 PR）
@@ -6007,12 +6007,12 @@
 
 ### TRN-1034 `deepspeed_moe_ulysses_sp_token_mix_grad_div` DeepSpeed Ulysses SP MoE 混 token 梯度多除 SP
 
-`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-18
+`故障` · `active` · `pretrain` · `documented` · `NEW` · 发现 2026-12-18
 
 - **原因对象**：并行切分 / deepspeed / Ulysses SP MoE 分派/梯度
 - **原因行为**：SP group 被旧 model-parallel accessor 当成 TP：MOELayer 跨 SP rank 交换 capacity slot；专家梯度 divisor 取 world 而非 world/SP。
 - **影响对象**：隐状态；梯度（静默错误）
-- **影响详情**：2 rank SP=2 DP=1 两专家：rank1 的 tokens 4/5/7 得 rank0 tokens 0/1/2 的专家输出，3/6 得空槽输出；ZeRO-0 专家0 梯度范数 0.529184 vs ZeRO-1/2 的 1.058368，多除 SP=2，gate 不变。
+- **影响详情**：2rank(SP=2,DP=1)两专家默认路由：rank1token4/5/7得rank0token0/1/2专家输出，token3/6空槽，ZeRO-0/1/2均发生；fp32ZeRO-0下expert0梯度范数0.529184，ZeRO-1/2为1.058368，多除SP=2，gate不变。
 - **改进措施**：检测 2 rank SP=2 DP=1 小 MoE：每 rank 填不同 token 输出与专家梯度范数，与单 rank/DP 跑法对拍；检查 parallel_state_sp 下 MOELayer 的 model-parallel group 与梯度 divisor。；修复 待定（#9324 open，2026-12-17；报告者给出修复思路，未开 PR）
 - **来源**：https://github.com/deepspeedai/DeepSpeed/issues/9324
 
@@ -6608,22 +6608,22 @@
 
 ### TRN-1032 `opsnn_swiglu_mx_quant_non_tail_axis_mode_fallback` swiglu_mx_quant 非尾轴 mode 2/3 回落 mode0
 
-`故障` · `pending_audit` · `pretrain` · `documented` · `var` · 发现 2026-12-18
+`故障` · `active` · `pretrain` · `documented` · `var` · 发现 2026-12-18
 
 - **原因对象**：量化 / cann / swiglu_mx_quant 非尾轴分支
 - **原因行为**：非尾轴时 host 放行 swiglu_mode 2/3 并写入 tiling，但 kernel AxisLast<false> 的 Init 跳过 mode/clamp/alpha/bias，Compute 固定调 SwigluV1。
 - **影响对象**：数值结果（静默错误）
-- **影响详情**：950PR/CANN9.3：FP16 x=(4,64) 非尾轴激活、clamp_limit=1、glu_alpha=1.702 时 mode2/3 与 mode0 输出相同，clamp/alpha/bias 丢失；golden 缺 mxscale、忽略 group_index，钩子/比较器越界。
+- **影响详情**：950PR/CANN9.3：FP16 x=(4,64)、activate_dim=-2、axis=-1、swiglu_mode=2/3、clamp_limit=1、glu_alpha=1.702、glu_bias=1、FP8 E4M3FN rint，输出与 mode0 相同且参数静默失效，无报错。
 - **改进措施**：检测 对非尾轴激活（activate_dim=-2）固定同一输入分别跑 swiglu_mode=0/2/3，比较 y 与 mxscale；mode2/3 与 mode0 完全相同即命中。；修复 待定（#13043 closed，2026-12-17；修复/是否合入未核实，issue 同时列 4 项测试资产缺陷）
 - **来源**：https://gitcode.com/cann/ops-nn/issues/13043
 - **关联**：var:TRN-0387
 
 ### TRN-1037 `opstransformer_grouped_matmul_swiglu_quant_v2_bigk_scale` GMSQ V2 大 K out_scale 偏低 54%
 
-`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-18
+`故障` · `active` · `pretrain` · `documented` · `NEW` · 发现 2026-12-18
 
 - **原因对象**：量化 / cann / GMSQ V2 A8W4-MSD
-- **原因行为**：A8W4-MSD 通路高半字节中间点积在 half 缓存中超过 65504 被静默钳位/溢出，导致 out_scale 与通道 0 反量化重建值按比例偏低。
+- **原因行为**：A8W4-MSD 通路高半字节中间点积用 half(fp16) 缓存，超过 65504 时静默钳位/溢出。
 - **影响对象**：数值结果（静默错误）
 - **影响详情**：910B4/CANN9.3 A8W4-MSD M=8,N=256,E=2,K=2048,w=7：out_scale 106.456078 vs 233.031567（-54.32%），通道 0 重建 13519.92 vs 29595.01；K=1024（中间点积<65504）正常；两段 rc=0。
 - **改进措施**：检测 对 GroupedMatmulSwigluQuantV2 A8W4-MSD 取 K=1024 vs 2048（w=7、x=120、scale=1、xScale=1e-4），比较 out_scale 与反量化重建值和 FP64 参考；检查 half 缓存上界 65504。；修复 待定（#10014 open，2026-12-17；源码定位 half 中间缓存钳位，未见修复 PR）
@@ -7762,7 +7762,7 @@
 
 ### TRN-1021 `deepspeed_zero3_universal_ckpt_group_hparams_step_shared` ZeRO-3 universal ckpt 参数组超参串组
 
-`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-18
+`故障` · `active` · `pretrain` · `documented` · `NEW` · 发现 2026-12-18
 
 - **原因对象**：权重/检查点 / deepspeed / ZeRO-3 universal ckpt 加载
 - **原因行为**：ZeRO-3 universal 加载把保存的 param_groups[0] 复制进所有组，并让各子组共用同一 state_step 张量；ZeRO-1/2 路径按 zip 配对组。
@@ -7773,7 +7773,7 @@
 
 ### TRN-1031 `trl_peft_all_linear_lora_skips_routed_experts` PEFT all-linear 漏挂 MoE 路由专家
 
-`故障` · `pending_audit` · `sft` · `documented` · `NEW` · 发现 2026-12-18
+`故障` · `active` · `sft` · `documented` · `NEW` · 发现 2026-12-18
 
 - **原因对象**：权重/检查点 / peft / PEFT all-linear 专家映射
 - **原因行为**：transformers v5 把 routed experts 融成 3D 参数，peft 仅对部分 model_type 提供 all-linear 专家映射；未覆盖的 all-linear 对路由专家零匹配且不告警。
@@ -8372,7 +8372,7 @@
 
 ### TRN-1036 `msswift_v5_parallel_tool_response_misalign` ms-swift v5 并行工具结果错配调用
 
-`故障` · `pending_audit` · `sft` · `documented` · `NEW` · 发现 2026-12-18
+`故障` · `active` · `sft` · `documented` · `NEW` · 发现 2026-12-18
 
 - **原因对象**：数据管线 / ms-swift / v5 工具消息转换
 - **原因行为**：v5 OpenAIConverter 顺序发射并行 tool_calls/tool 与 tool_use/tool_result，normalize_messages 只回填 name 不对齐 batch；canonical 丢弃 id。
@@ -9528,6 +9528,18 @@
 - **改进措施**：检测 packed DPO 数据统计每 pair 梯度权重是否等权；对比 loss_func mean 与按 pair 总数归一；用偏斜长短偏好集检查每对等效学习率。；修复 issue 作者称已有修复（sum of pair losses / average pairs per pack，基于 PackingDataset.packed_idx）并将开 PR；未见 PR（open，2026-12-14）
 - **来源**：https://github.com/modelscope/ms-swift/issues/10795
 
+### TRN-1035 `trl_fused_lm_head_dory_per_token_logit_scale` TRL fused LM head 丢 Dory logit 缩放
+
+`故障` · `active` · `sft` · `documented` · `var` · 发现 2026-12-18
+
+- **原因对象**：损失计算 / trl / add_fused_lm_head 融合头
+- **原因行为**：fused head 直传 lm_head.weight/bias，只读 config 标量 logit_scale；Dory 逐 token logit_scale 被跳过，继承 nn.Linear 又躲过 isinstance。
+- **影响对象**：训练信号；输出分布（静默错误）
+- **影响详情**：Dory1.0-4B 实测：模型自身 loss 1.866，SFTTrainer 默认 fused head loss 11.562≈log(vocab)=11.784，lm_head.logit_scale.grad 为 None；逐行 scale 中位 114，融合路径只看到近余弦 logit。
+- **改进措施**：检测 对 lm_head 自定义 forward 的模型（如 Dory）比较 SFTTrainer 默认 fused loss 与 model(input_ids, labels).loss；检查 lm_head.logit_scale 是否有梯度。；修复 待定（#9111 open，2026-12-17；报告者建议用模型自身 lm_head.forward 或拒绝自定义 head，或把 per-row scale 折入 weight）
+- **来源**：https://github.com/huggingface/trl/issues/9111
+- **关联**：var:TRN-0514
+
 ## MoE路由
 
 ### TRN-0017 `bf16_token_count_rounding_flips_bias_sign` BF16 token 计数舍入翻转 MoE 路由 bias 更新方向
@@ -9916,7 +9928,7 @@
 
 ### TRN-1038 `opstransformer_moe_fused_topk_flt_max_sentinel` MoeFusedTopk 用 -FLT_MAX 哨兵致错组越界
 
-`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-18
+`故障` · `active` · `pretrain` · `documented` · `NEW` · 发现 2026-12-18
 
 - **原因对象**：MoE路由 / cann / MoeFusedTopk 排序填充
 - **原因行为**：910B 核函数用 -FLT_MAX（0xFF7FFFFF > -inf）填充 32 元素排序尾槽；有限大负值求和溢出 -inf 时填充组排在有效组前，或 -inf 输入下填充专家索引越界。
@@ -9925,18 +9937,6 @@
 - **改进措施**：检测 910B4 上对 aclnnMoeFusedTopk 喂大负值 addNum（有限但两项和溢出 -inf）及全 -inf 输入，断言 indices < expertNum 且与 FP64 参考一致；检查尾槽哨兵是否用 -inf。；修复 待定（#10074 open，2026-12-17；源码定位 910B 核函数排序填充常量，未见修复 PR）
 - **来源**：https://gitcode.com/cann/ops-transformer/issues/10074
 - **关联**：cross:INF-2933
-
-### TRN-1039 `opstransformer_moe_token_permute_routing_map_strided_out` MoeTokenPermuteWithRoutingMap 非连续出参错位
-
-`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-18
-
-- **原因对象**：MoE路由 / cann / MoeTokenPermute Routing
-- **原因行为**：dropAndPad=true 且 sortedIndicesOut 为非连续视图时，L2 把未连续出参直接传给 GatherV2，按物理前 N 项而非逻辑视图索引取行。
-- **影响对象**：训练样本流；数值结果（静默错误）
-- **影响详情**：910B4/CANN9.3：sortedIndicesOut strides=[2] 时逻辑视图 [1,3,0,2] 正确，但 permuteTokensOut 行首 [2,1,4,1]（应 [2,4,1,3]），3/4 行错、max_abs_err 3.0；rc=0。
-- **改进措施**：检测 对 aclnnMoeTokenPermuteWithRoutingMap 传非连续 sortedIndicesOut 视图（viewShape=[4], strides=[2]），比对 permuteTokensOut 与按逻辑 sortedIndices 的行置换参考；连续出参对照应正确。；修复 待定（#10075 open，2026-12-17；源码定位 L2 GatherV2 直传未连续出参，未见修复 PR）
-- **来源**：https://gitcode.com/cann/ops-transformer/issues/10075
-- **关联**：cross:INF-2934
 
 ## 重计算/卸载
 
@@ -11572,7 +11572,7 @@
 
 ### TRN-1017 `verl_gsm8k_math_reward_parser_false_accept` verl 数学奖励解析误接受畸形答案
 
-`故障` · `pending_audit` · `rl` · `documented` · `NEW` · 发现 2026-12-18
+`故障` · `active` · `rl` · `documented` · `NEW` · 发现 2026-12-18
 
 - **原因对象**：RL训练回路 / verl / gsm8k/math_dapo 奖励解析
 - **原因行为**：gsm8k.py 的 #### 正则未锚定，捕获前导数字后忽略尾随垃圾/单位；math_dapo 的归一化删单位/空格、label 正则任意位置取最后匹配，300 字符尾窗可被填充+答案利用。
@@ -11581,9 +11581,9 @@
 - **改进措施**：检测 对 gsm8k/math_dapo scorer 跑对抗集：尾随文本/单位/百分号/零宽字符/重复 ####/长填充+末尾答案，断言畸形或未承诺答案得分<=0。；修复 待定（#9333 open，2026-12-17；报告附 26 攻击与建议测试，未见 PR）
 - **来源**：https://github.com/verl-project/verl/issues/9333
 
-### TRN-1030 `trl_ref_model_lora_init_wrong_reference` TRL LoRA 非 PiSSA 初始化用错参考模型
+### TRN-1030 `trl_ref_model_lora_init_wrong_reference` TRL 遗漏 CorDA 等改基座 LoRA 初始化致参考模型错误
 
-`故障` · `pending_audit` · `rl` · `documented` · `NEW` · 发现 2026-12-18
+`故障` · `active` · `rl` · `documented` · `NEW` · 发现 2026-12-18
 
 - **原因对象**：RL训练回路 / trl / DPO/GRPO ref adapter 副本
 - **原因行为**：仅在 init_lora_weights 以 pissa/olora 开头时保留冻结 ref adapter；CorDA、ASTRA、LoRA-GA、LoftQ 及大写 OLoRA 绕过检查，ref 变成已被 adapter 改过的基座。

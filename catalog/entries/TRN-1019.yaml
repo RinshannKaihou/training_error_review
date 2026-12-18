@@ -4,13 +4,13 @@ slug: opsnn_arch35_foreachlog_subnormal_inf
 aliases: []
 title: ForeachLog arch35 正次正规数输出 -inf
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
     stack: cann
     component: arch35 ForeachLog Reg::Ln
-  behavior: arch35 foreach_log_regbase 的 LogOperation::Apply 直接调 Reg::Ln，全链路未做正次正规数位级预归一化；FP32/BF16 正次正规输入被当 0，ln 得 -inf。
+  behavior: arch35 foreach_log_regbase 的 LogOperation::Apply 直接调用 Reg::Ln，全链路未对 0<x<2^-126 的正次正规数做位级预归一化。
 effect:
   objects:
   - 数值结果
@@ -36,6 +36,7 @@ relations:
   target: TRN-0746
 - kind: cross
   target: INF-2921
+pattern: PAT-TRN-0104
 original:
   mechanism: cann/ops-nn arch35（Ascend 950）的 foreach_log：op_host/CMakeLists 与 op_kernel/CMakeLists 把 ascend950 路由到 arch35，tilingKey=0 走 op_kernel/arch35/foreach_log.cpp；foreach/foreach_log/op_kernel/arch35/foreach_log_regbase.h:30-42 的 LogOperation::Apply 直接调用 Reg::Ln<T>(dstReg, srcReg, mask)，共享 foreach_unary_regbase_common.h 的 UnaryNativeVF（FP32 -> Reg::Ln<float>）与 UnaryPromoteVF（BF16 -> Cast<float> -> Reg::Ln<float> -> CAST_RINT），全链路没有对正次正规数（0 < x < 2^-126）做位级预归一化。实测 Ascend950PR_957b/CANN 9.3.0/TTK 64bfa8a：FP32/BF16 正次正规 12,557/12,557 全部输出 -inf（数学真值 FP32 -103.2789~-87.3365、BF16 -92.1886~-87.3444），包括最小位型 0x00000001 / 0x007FFFFF / BF16 0x0001 / 0x007F；相邻最小正规 0x00800000 输出 -87.336548（0 ULP），同张量正规正数 98,293/98,293 全有限 0-1ULP；FP16 次正规全部 PASS。#13046 是同一 kernel 的 InplaceApplyLog 入口，行为一致。
   source: https://gitcode.com/cann/ops-nn/issues/13045（open，2026-12-17）与 https://gitcode.com/cann/ops-nn/issues/13046（open，2026-12-17）
@@ -46,3 +47,16 @@ original:
 migration:
   method: scan
   scanned: '2026-12-18'
+  updates:
+  - date: '2026-12-18'
+    fields:
+    - pattern
+  audit:
+    round: daily-audit-2026-12-18
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel: []
+    rewritten:
+    - behavior

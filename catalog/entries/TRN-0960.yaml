@@ -19,7 +19,7 @@ effect:
   visibility: 静默错误
 mitigation:
   detect: 用 basic_gnn/maml 等触发模型在 triton_experimental 下跑精度，或检查生成代码中 npu_triton_helpers.lt(tmp0,0) 是否被改成 ,1)。
-  fix: '修复 PR https://gitcode.com/Ascend/pytorch/merge_requests/51840（open，2026-12-16，针对 #6900 的 index_select/aten.index 全行变 0）与 https://gitcode.com/Ascend/pytorch/merge_requests/51887（open，2026-12-16，针对 #6928：仅 kernel.inside_reduction 时改写、正则排除 npu_triton_helpers）；均未合入/未发布'
+  fix: '修复 PR https://gitcode.com/Ascend/pytorch/merge_requests/51840（open，2026-12-16，针对 #6900 的 index_select/aten.index 全行变 0）与 https://gitcode.com/Ascend/pytorch/merge_requests/51887（closed 2026-12-17，针对 #6928；未合入/发布未核实）；新增 https://gitcode.com/Ascend/pytorch/merge_requests/51917（open，2026-12-17，针对 #6944：仅改写归约实际生成的行、正则排除 npu_triton_helpers）；均未发布'
 labels:
   stage:
   - shared
@@ -38,6 +38,10 @@ evidence:
   kind: gitcode_pr
 - url: https://gitcode.com/Ascend/pytorch/merge_requests/51887
   kind: gitcode_pr
+- url: https://gitcode.com/Ascend/pytorch/issues/6944
+  kind: gitcode_issue
+- url: https://gitcode.com/Ascend/pytorch/merge_requests/51917
+  kind: gitcode_pr
 relations:
 - kind: cross
   target: INF-2553
@@ -49,6 +53,7 @@ original:
   discovery: 2026-12-15 每日扫描
   notes:
   - '2026-12-17 新增同机制实例：#6900（910B triton_experimental 的 index_select/aten.index/_unsafe_index 索引含 0 时整行输出 0，2.16 dev）与 #6928（_apply_linearize 把 npu_triton_helpers.lt(var,0) 改成 lt(var,1)，index=0 行累加丢失）；修复 PR !51840（#6900）与 !51887（#6928）均 open（2026-12-16），!51887 限定 inside_reduction 并用正则负向前查排除 npu_triton_helpers。'
+  - '2026-12-18 新增同机制实例 #6944（open，2026-12-17，950DT/CANN9.3.0-beta.1）：reduction-dim 改写按行内是否含 triton_helpers. 判定归约行，误把 npu_triton_helpers.lt(idx,0) 的 0 当归约维度改成 1，动态索引 x[position] 含 -1 时读相邻地址错值；修复 PR !51917（open）只改归约实际生成的行并用正则排除 npu_triton_helpers。另 !51887 状态已于 2026-12-17 closed（未合入/发布未核实）。'
 migration:
   method: scan
   scanned: '2026-12-15'
@@ -66,6 +71,11 @@ migration:
     - visibility
   updates:
   - date: '2026-12-17'
+    fields:
+    - evidence
+    - mitigation.fix
+    - original.notes
+  - date: '2026-12-18'
     fields:
     - evidence
     - mitigation.fix

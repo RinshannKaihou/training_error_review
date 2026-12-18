@@ -37,6 +37,8 @@ original:
   behavior: 在 Ascend 950PR 上用 aclnnApplyAdamV2（FP32）做 Adam 更新时，只要一阶/二阶矩或 epsilon 落到 FP32 次正规区间，参数更新结果就会静默失真：mRef/vRef 明明与参考逐位一致，varRef 却出现 107.9%-3000% 的相对偏差，甚至 ±Inf 和 NaN；4 个全正规输入也因中间量下溢中招。接口两段都返回 0，训练 loss 可能变 NaN 或参数缓慢走坏。
   trigger_surface: Ascend 950PR arch35 + CANN 9.3.0 + aclnnApplyAdamV2 FP32（adam/mbart_adam）+ v_t/eps/m_t 落入 (0,2^-126) 或下溢。
   discovery: 2026-12-16 每日扫描
+  notes:
+  - '2026-12-18 回访：来源 cann/ops-nn #12828 已 closed（2026-12-17），修复/发布未核实。'
 migration:
   method: scan
   scanned: '2026-12-16'
@@ -53,3 +55,7 @@ migration:
     uncertain:
     - subsystem
     - effect
+  updates:
+  - date: '2026-12-18'
+    fields:
+    - original.notes

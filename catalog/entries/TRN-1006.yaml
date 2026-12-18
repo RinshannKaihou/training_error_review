@@ -38,6 +38,8 @@ original:
   behavior: 在 Ascend 950DT 上用 sparse_segment_mean 聚合稀疏 embedding/特征行时，只要输入表元素总数超过 2^32（如 fp16 的 (2097153,2048) 约 8.6GB）且索引指向靠后行，计算 idx*innerSize 的 uint32 乘法会回绕到 0，输出悄悄取成前面错误行的均值（如期望≈1.2 实测≈9.99）；元素数 ≤2^31 的对照正常，无越界、无报错。
   trigger_surface: Ascend950DT_9582（arch35/dav_3510）+ CANN 9.3.0 + sparse_segment_mean FP16/BF16/FP32 + x 元素数 >2^32（fp16 约 8.6GB）；>2^31 不触发
   discovery: 2026-12-17 每日扫描
+  notes:
+  - '2026-12-18 回访：来源 cann/ops-nn #12928 已 closed（2026-12-17），修复/发布未核实。'
 migration:
   method: scan
   scanned: '2026-12-17'
@@ -48,3 +50,7 @@ migration:
     - deepseek-v4.1-flash
     - qwen3.8-flash
     panel: []
+  updates:
+  - date: '2026-12-18'
+    fields:
+    - original.notes

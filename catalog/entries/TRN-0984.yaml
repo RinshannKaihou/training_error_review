@@ -36,6 +36,8 @@ original:
   behavior: 在 Ascend 910B/910_93 上用 ClippedSwiglu 处理大 groupNum（>=8192）、BF16 小 UB 或空张量边界输入时，算子可能静默算错输出和梯度：group_index 搬入字节数被 uint16 截断，group 统计的 Cast/ReduceSum 与标量读取之间缺少流水同步而读到旧值，BF16 小 UB 下 tiling 预算反而溢出；接口不报错，损失曲线可能只是缓慢异常，逐元素对拍或梯度检查才发现。
   trigger_surface: Ascend 910B/910_93 + ClippedSwiglu activation/clipped_swiglu + groupNum>=8192 或 BF16 小 UB 或空张量边界；CANN 9.3.0 源码核查。
   discovery: 2026-12-16 每日扫描
+  notes:
+  - '2026-12-18 回访：来源 cann/ops-nn #12895 已 closed（2026-12-17），修复/发布未核实。'
 migration:
   method: scan
   scanned: '2026-12-16'
@@ -48,3 +50,7 @@ migration:
     panel: []
     rewritten:
     - detail
+  updates:
+  - date: '2026-12-18'
+    fields:
+    - original.notes

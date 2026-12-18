@@ -36,6 +36,8 @@ original:
   behavior: 在 Ascend 910B/910_93 上用 NormRopeConcat（attention 的 norm+RoPE+concat 融合算子）处理无 Norm 的大 head 形状时，tiling 的 UB 预算漏算实际缓冲，核内分配会超 192KB 上限 66-78KB；小 UB 下还有无符号减法下溢，RoPE PreProcess 的 Cast 可能读未初始化 UB 带进 NaN/脏值。接口可能不报错地输出 NaN 或错值，mssanitizer/对拍才能抓到。
   trigger_surface: Ascend 910B/910_93 + NormRopeConcat + normType=NONE && normAddedType=NONE 大 head，或小 UB / RoPE PreProcess 边界；CANN 版本未知。
   discovery: 2026-12-16 每日扫描
+  notes:
+  - '2026-12-18 回访：来源 cann/ops-transformer #9953 已 closed（2026-12-17），修复/发布未核实。'
 migration:
   method: scan
   scanned: '2026-12-16'
@@ -55,3 +57,7 @@ migration:
         to: 数值异常
     rewritten:
     - detail
+  updates:
+  - date: '2026-12-18'
+    fields:
+    - original.notes

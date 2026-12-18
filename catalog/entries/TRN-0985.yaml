@@ -36,6 +36,8 @@ original:
   behavior: 用 GatherElementsV3 做索引收集时，只要 index 在非 gather 维比输入 x 小（这是 GatherElements 的合法用法，比如 x 3x3、index 2x2），算出的读地址偏移就会错位：静态例 x[2,3,4]、index[2,1,2]、dim=2 本应输出 [0,1,12,13] 却得到 [0,1,4,5]，可能读到别的元素甚至越界；接口不报错，训练里用于 token/特征选择时数据被静默换掉。
   trigger_surface: GatherElementsV3 + index 非 gather 维小于 x 对应维（合法形状）；cann/ops-nn master 5371098c，静态模型复现，未上板。
   discovery: 2026-12-16 每日扫描
+  notes:
+  - '2026-12-18 回访：来源 cann/ops-nn #12888 已 closed（2026-12-17），修复/发布未核实。'
 migration:
   method: scan
   scanned: '2026-12-16'
@@ -48,3 +50,7 @@ migration:
     panel: []
     rewritten:
     - detail
+  updates:
+  - date: '2026-12-18'
+    fields:
+    - original.notes

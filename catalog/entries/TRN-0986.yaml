@@ -42,6 +42,8 @@ original:
   behavior: 在 Ascend 950DT/950PR（arch35）上跑 RmsNormGrad 反向时，dx 与 dgamma 的计算顺序和 GPU 不一致，按新精度标准 2.1 的三方对拍会出现大批超差：训练不报错、loss 看起来正常，但反向梯度在精度测试或逐元素比对中被判失败；前向 RmsNorm 的同源极小方差 NaN 另在推理库 INF-2844。用 PR !20447 对齐计算顺序后超差消失。
   trigger_surface: Ascend 950DT/950PR arch35 + CANN 9.2.0 + RmsNormGrad；精度标准 2.1 三方对拍（414 条失败用例复现集）。
   discovery: 2026-12-16 每日扫描
+  notes:
+  - '2026-12-18 回访：来源 cann/ops-nn #12894 已 closed（2026-12-17），修复/发布未核实；机制判定不变。'
 migration:
   method: scan
   scanned: '2026-12-16'
@@ -54,3 +56,7 @@ migration:
     panel: []
     rewritten:
     - detail
+  updates:
+  - date: '2026-12-18'
+    fields:
+    - original.notes

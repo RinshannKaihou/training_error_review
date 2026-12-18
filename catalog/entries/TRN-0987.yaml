@@ -36,6 +36,8 @@ original:
   behavior: 在 Ascend 950（arch35）上用 SegmentSum 的确定性模式，当实际启动核数不是 64（例如 56 或 72 核）时，workspace 仍按固定 128 槽分配和归并：56 核会把 16 个未初始化槽当有效 ID，72 核则槽位与部分和区重叠并越界，结果可能漏行或读脏数据；算子无报错，只有逐元素对拍或改变核数时才暴露。
   trigger_surface: SegmentSum arch35 SIMT 确定性分支 + 启动核数非 64（56/72 核）；CANN 9.3.0，master da731cb3de。
   discovery: 2026-12-16 每日扫描
+  notes:
+  - '2026-12-18 回访：来源 cann/ops-nn #12890 已 closed（2026-12-17），修复/发布未核实。'
 migration:
   method: scan
   scanned: '2026-12-16'
@@ -46,3 +48,7 @@ migration:
     - deepseek-v4.1-flash
     - qwen3.8-flash
     panel: []
+  updates:
+  - date: '2026-12-18'
+    fields:
+    - original.notes

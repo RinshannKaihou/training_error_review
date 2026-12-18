@@ -76,6 +76,8 @@
 
 2026-12-11 同类新增：[#292](https://gitcode.com/Ascend/mssanitizer/issues/292)（open，950PR / CANN 9.3.0.P255 / mssanitizer 26.3.0）racecheck 把 GDN chunk32 用 mode 4 旗标保护的 AIV L1 复用报成 `Potential WAW hazard at L1`：AIC 读完上一块后 AIV 才写下一块，实际有序；26.2.0 按 Wait 推断核内闭环、26.3.0 改为按配对 Set 起点追踪，初始 H 上传那 8 对因此落进 WAW 判定，每个用例 18 条。属同步保护语义未被检测器建模的假阳性，不转述为模型计算数据竞争。
 
+2026-12-18 同工具新增：`Ascend/mssanitizer #306`（open，910B）算子卡死误报，增大 cache-size 参数可规避但工具未提示该参数；`#307`（open，Ascend310P3/dav_m200，CANN 9.3.T5，mssanitizer 27.0.0.dev）memcheck 把 count 模式 mask 当作元素个数，且对 UB 地址未做基址归一化，导致访问长度恒为 2^40−256 的量级误报与海量 size=32 越界误报（同一二进制精度 Pass），均为工具侧假阳性，不转述为模型计算已损坏。https://gitcode.com/Ascend/mssanitizer/issues/306 https://gitcode.com/Ascend/mssanitizer/issues/307
+
 ## B.14 msprobe 采集链静默丢层/覆盖/错位（CORE 过滤、热更新覆盖、异常不回滚、反向错位）
 
 `Ascend/msprobe` 2026-12-01 一批 open issue，均 CPU 可复现、dump 流程无告警：
@@ -94,6 +96,8 @@
 2026-12-06 同族新增（DeepInfer 整网采样面）：[#747](https://gitcode.com/Ascend/msprobe/issues/747)（open）无法 dump 出 DeepEP 仓自定义算子（class 类对象接口）；[#748](https://gitcode.com/Ascend/msprobe/issues/748)（open）对 `deep_gemm.bf16_gemm_nt` 这类 output 内置在入参里的接口采集不到输出；[#749](https://gitcode.com/Ascend/msprobe/issues/749)（open）整网 dump 需手工配置算子 API 路径；[#750](https://gitcode.com/Ascend/msprobe/issues/750)（open）不同模式 dump 方式不一致；[#751](https://gitcode.com/Ascend/msprobe/issues/751)（open）不支持在注册属性之前 import 属性。五条都使 DeepSeek-V4.1 Flash 整网精度 FAIL 的定位链缺层或缺算子，属采集覆盖面缺口，不转述为模型计算已损坏。
 
 2026-12-11 同族新增（monitor 控制面与 bf16 dump 口径）：[#752](https://gitcode.com/Ascend/msprobe/issues/752)（open，master c93ecf2 与 26.3.0 均复现）monitor 动态启停三项停止语义失效——运行中把 `dynamic_on` 写 false 被静默忽略、监测继续；`collect_times` 改 0 因 `step_final_hook` 先写数据后判停而多采一步；提前停止时回写配置只翻 `dynamic_on=false`、`collect_times=0` 残留，用户按文档只改回 true 会只采一步又停。用户以为已经关掉的监控仍在采、以为重启的监控只采一步，监控数据的启停边界不可信。[#758](https://gitcode.com/Ascend/msprobe/issues/758)（open，mindstudio-probe 26.2.0 / 910C / CANN 9.1.0）mindspore 侧把 bf16 tensor 隐式转 fp32 后再算 md5/dump，pytorch 侧不转；训推对齐（mindformers vs vllm）时运行张量完全一致，统计量 md5 却对不齐，属比较口径不一致的假红。两者都让精度对拍结论失真，按口径记盲区。
+
+2026-12-18 同族新增（DeepInfer 采集面与工具构建）：`Ascend/msprobe #766`（open）eager statistics 默认只自动注册 `_C_ascend` 命名空间自定义算子，vllm-ascend 的 `vllm_ascend::` / `vllm::` 算子全部漏采（1083 条 dump 仅 36 类算子、自定义算子只覆盖 `_C_ascend`）；`#768`（open，950DT×8×2/CANN 节点、vllm-ascend 0.34.0）eager L1 全量 statistics `list=[]` 对 uint16/uint64 张量 `torch.max` 触发 aclnnMax EZ1001，Tensor API hook 无兜底，vllm worker 退出、服务 504；`#767`（open）带 `include-mod=aclgraph_dump` 编译安装后拉起图模式服务报错。均使精度监测缺层或直接打断服务，按口径记盲区、不转述为模型计算已损坏。https://gitcode.com/Ascend/msprobe/issues/766 https://gitcode.com/Ascend/msprobe/issues/767 https://gitcode.com/Ascend/msprobe/issues/768
 
 ## B.15 torchtitan SDCReplayer 不覆盖模块自管反向状态，重放梯度乘 (k+1) 且签名不报
 
@@ -130,3 +134,13 @@
 - `cann/ops-nn #12990`（closed，2026-12-16）：10 个算子的接口 UT 因命名/路径/CMake 注册问题未被编译，测试门禁漏跑。https://gitcode.com/cann/ops-nn/issues/12990
 - `cann/ops-nn #12993`（open，2026-12-16）：dynamic_dual_level_mx_quant 的 golden 缺 aclnn/e2e 注册且 input hook 不支持可选输入，精度对拍资产不完整。https://gitcode.com/cann/ops-nn/issues/12993
 - `cann/ops-transformer #9957`（closed，2026-12-16）：moe_init_routing_v3 的 HiFloat8 golden 在 qm=7/8 边界对 NaN 的处理与 kernel 不一致，参考语义待对齐。https://gitcode.com/cann/ops-transformer/issues/9957
+
+2026-12-18 同族新增（测试资产/对拍器/CI 门禁假绿，均按口径记盲区，不占故障条目）：
+
+- `cann/ops-nn #13103`（open，Ascend950/CANN9.2.1）：dynamic_block_quant 的 golden 对中间 FP32 商做 `np.round(out_f32, 8)` 十进制预舍入，引入与算子实现不一致的 rounding 偏差，可误判或掩盖真实误差。https://gitcode.com/cann/ops-nn/issues/13103
+- `cann/ops-nn #13144`（open）：dequant_swiglu_quant 的 Torch 第三方参考把一维逐行 activation_scale 按最后一维广播（非方阵报错、方阵乘到列上），arch35 专项 Golden 把全零行 scale 写成 1（kernel 给 0），另 3 处文档与实现不一致；修复 PR `!20709`（open）只改测试参考与文档、算子实现未变。https://gitcode.com/cann/ops-nn/issues/13144 https://gitcode.com/cann/ops-nn/merge_requests/20709
+- `cann/ops-nn #13155`（open）：swiglu_mx_quant 与 swiglu_mx_quant_with_dual_axis 的 9.3.0 分支缺少 master 已合入（#20133/#20517）的第三方参考、input hook、比较器与文档修复，对拍资产不完整。https://gitcode.com/cann/ops-nn/issues/13155
+- `cann/ops-nn #13048`（closed）：FakeQuantWithMinMaxVarsPerChannel golden 与 opencann 已验证版本不一致，且模块顶层 import torch 在无 torch 的 TF 端点加载即失败。https://gitcode.com/cann/ops-nn/issues/13048
+- `cann/ops-nn #13101`（open）：activation/swi_glu arch35 ST CSV 多条用例把 output shape 写成输入 shape（未沿 split 维减半），与算子真实输出不一致。https://gitcode.com/cann/ops-nn/issues/13101
+- `cann/ops-transformer #10056`（open）：GMM TTK E2E 基础设施中，非 FP4 分支的非连续 NZ 权重视图未恢复连续基张量与图内视图，TTK 一维展平的私有类型输出（float4_e1m2/hifloat8）未恢复形状，测试比对失真。https://gitcode.com/cann/ops-transformer/issues/10056
+- `cann/ops-transformer #10069`（open）：scripts/ci/check_examples_ut.py 的 `^[MADRC]\t` 剥前缀解析会丢弃 git rename/copy（R100/C75 带相似度与两路径）和 typechange/非 ASCII 路径条目，纯 rename PR 解析出 0 个算子、examples/UT 门禁静默放行。https://gitcode.com/cann/ops-transformer/issues/10069

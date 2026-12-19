@@ -4,7 +4,7 @@ slug: megatron_triton_fusion_int32_offset_overflow
 aliases: []
 title: Megatron Triton 融合核 int32 偏移溢出
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -15,7 +15,7 @@ effect:
   objects:
   - 数值结果
   - 梯度
-  detail: 长上下文/大 batch 下 (tokens-1)*stride≥2^31 触发：AbsorbedMLA 29,129 local tokens 起可溢出，前向读错或反向 d_qkvzba 写错，可能 CUDA illegal memory access 或静默污染；KB 级配置无守卫无报错。
+  detail: 长上下文/大 batch 下 (tokens-1)*stride≥2^31 触发：AbsorbedMLA 29,129 local tokens 起可溢出，前向读错或反向 d_qkvzba 写错，可能 CUDA illegal memory access 或静默错读/错写。
   visibility: 静默错误
 mitigation:
   detect: 用长序列 MLA/GDN 配置与 fp64/torch 参考逐位比对；检查 kernel 中 pid/偏移乘法是否提升为 int64；issue 的 RTX PRO 6000 最小复现可直接跑。
@@ -58,13 +58,14 @@ migration:
     - evidence
     - original.notes
   audit:
-    round: daily-audit-2026-12-18
+    round: daily-audit-2026-12-19
     base:
     - glm-5.3-flash
     - deepseek-v4.1-flash
     - qwen3.8-flash
-    panel: []
-    issue_unfixed:
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
     - detail
-    held:
-    - issue_unfixed

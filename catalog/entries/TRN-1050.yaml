@@ -4,10 +4,10 @@ slug: verl_vllm_sparse_nccl_cutedsl_w13_corrupt
 aliases: []
 title: verl sparse_nccl 遇 CuTe-DSL 写坏 w13
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
-  - subsystem: RL训练回路
+  - subsystem: 权重/检查点
     stack: verl
     component: vllm_sparse_nccl 权重同步
   behavior: vLLM 0.35 在 SM90 默认选 FlashInfer CuTe-DSL MoE，加载后把 w13 改成 [up|gate] 交错布局；SparseNCCL 权重补丁按 checkpoint 行号直写，未重交错
@@ -40,3 +40,14 @@ original:
 migration:
   method: scan
   scanned: '2026-12-19'
+  audit:
+    round: daily-audit-2026-12-19
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel: []
+    corrected:
+      subsystem:
+        from: RL训练回路
+        to: 权重/检查点

@@ -4,7 +4,7 @@ slug: openrlhf_vlm_dynamic_batch_packing_mrope_drop
 aliases: []
 title: OpenRLHF VLM 动态批打包绕检查丢 M-RoPE
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 位置编码
@@ -13,6 +13,7 @@ cause:
   behavior: 检查只看 packing_samples 原值；dynamic_batch/ring_attn 后置开 packing，packed 分支传 1-D position_ids 且不建 mm_token_type_ids，跳过 M-RoPE
 effect:
   objects:
+  - 输出分布
   - 输入编码
   - 训练信号
   detail: Qwen3-VL+dynamic_batch：图像样本训练/vLLM logprob 均值差 0.063（基线 0.017）、最大 10.99，vllm_kl 升约 14 倍，0.8~1.0% token 被 IS 过滤；无报错
@@ -40,3 +41,19 @@ original:
 migration:
   method: scan
   scanned: '2026-12-19'
+  audit:
+    round: daily-audit-2026-12-19
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    corrected:
+      effect:
+        from: 输入编码
+        to: 输出分布
+    uncertain:
+    - subsystem

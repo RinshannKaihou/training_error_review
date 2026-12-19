@@ -4,13 +4,13 @@ slug: hccl_omnipipe_allreduce_tail_shard_offset
 aliases: []
 title: HCCL OmniPipe AllReduce 尾分片耗尽后偏移提前
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 集合通信
     stack: cann
     component: OmniPipe AllReduce 切片
-  behavior: OrchestrateLoop 按本 rank 已处理分片元素推进用户缓冲偏移；尾分片在末轮前耗尽时下一轮首片仍访问，拷入与回写偏移提前
+  behavior: 非对称内存路径上，OrchestrateLoop按本rank负责分片的已处理元素数推进用户缓冲偏移；各rank尾分片长度不等且最后一轮前耗尽时，尾rank下一轮仍为其他有效分片提供输入并接收结果，拷入回写使用提前偏移。
 effect:
   objects:
   - 数值结果
@@ -39,3 +39,15 @@ original:
 migration:
   method: scan
   scanned: '2026-12-19'
+  audit:
+    round: daily-audit-2026-12-19
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
+    - behavior

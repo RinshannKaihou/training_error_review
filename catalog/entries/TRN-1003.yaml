@@ -38,6 +38,8 @@ original:
   behavior: 在 torchtitan 上以 TP=2 且关闭 sequence parallel 训练 Qwen3.5（或带 MTP 的 DeepSeek V3）时，attention_norm.weight 与 MTP eh_proj.weight 的梯度范数会变成单 rank 训练时的 2 倍，其他参数梯度一致；无报错，直接从第一步更新开始这两组参数的步长/梯度裁剪就被放大，Qwen3.5 的 batch-invariant GRPO 配方正使用该并行组合。把 weight 的 TP sharding 声明改为与 SP 关闭匹配的 I 后全部梯度比值回到 1.000。
   trigger_surface: torchtitan main d51aa52c / 0.4.0 + tensor_parallel_degree=2 + enable_sequence_parallel=False + Qwen3.5 attention_norm 或 DeepSeek V3 MTP eh_proj；CPU threaded PG 复现
   discovery: 2026-12-17 每日扫描
+  notes:
+  - 2026-12-19 回访：#6843 已 closed（04:55）；修复/发布未核实，机制判定不变。
 migration:
   method: scan
   scanned: '2026-12-17'
@@ -50,3 +52,7 @@ migration:
     panel: []
     rewritten:
     - behavior
+  updates:
+  - date: '2026-12-19'
+    fields:
+    - original.notes

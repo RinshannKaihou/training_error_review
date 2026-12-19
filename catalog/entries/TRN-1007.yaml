@@ -18,7 +18,7 @@ effect:
   visibility: 静默错误
 mitigation:
   detect: 在 arch35 上构造超大 NDHWC shape（C=H=W=1024 fp32 使 loop2SrcStride=2^32）和输出单维≥2^31 用例，比较 MaxPool3DGrad 与 CPU 参考并检查 stride 是否截断；覆盖非零 pad。
-  fix: 修复 PR https://gitcode.com/cann/ops-nn/merge_requests/20521（open，2026-12-16；LoopMode stride 保持 64 位、SIMT 输出维 int64、起始坐标改为有符号安全计算；未合入/未发布）
+  fix: 修复 PR https://gitcode.com/cann/ops-nn/merge_requests/20521（merged，2026-12-18；LoopMode stride 保持 64 位、SIMT 输出维 int64、起始坐标改为有符号安全计算）；发布版本未核实
 labels:
   stage:
   - shared
@@ -38,6 +38,8 @@ original:
   behavior: 训练用到 3D 最大池化反向（如视频/3D 卷积网络的 MaxPool3DGrad）时，在 Ascend 950 的 NDHWC arch35 路径上，若 shape 很大（C=H=W=1024、fp32 时平面 stride 达到 2^32，或某个输出维≥2^31），LoopMode stride/输出维会被截成 32 位，反向梯度偏移算错并可能触发 MTE2 越界；非零 padding 的边缘坐标计算还依赖无符号回绕。issue 来自源码检视推导，尚无实机错值复现，接口本身不报错。
   trigger_surface: Ascend950（arch35）+ CANN 9.3.0 + MaxPool3DGrad NDHWC big kernel 或 SIMT 路径 + 超大 shape（C=H=W=1024 fp32 / 输出单维≥2^31）或非零 padding
   discovery: 2026-12-17 每日扫描
+  notes:
+  - 2026-12-19 回访：#12943 已 closed（02:59），修复 PR !20521 merged（07:38）；发布版本与端到端验证未核实。
 migration:
   method: scan
   scanned: '2026-12-17'
@@ -51,3 +53,8 @@ migration:
     - kimi-k3.1-pro
     - glm-5.3
     - qwen3.8-max
+  updates:
+  - date: '2026-12-19'
+    fields:
+    - mitigation.fix
+    - original.notes

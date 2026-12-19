@@ -41,6 +41,8 @@ original:
   trigger_surface: Ascend950PR_9589（arch35，UB 253952B）、CANN 9.3.0；BatchNorm/BatchNormV3/GroupNormV2/AddLayerNorm/InplaceAddLayerNorm 的特定尾块边界形状（FP16/BF16/FP32）。
   discovery: 2026-12-18 每日扫描
   source_kind: gitcode_issue
+  notes:
+  - 2026-12-19 回访：#13141 已 closed（07:54），修复 PR !20738 merged（01:23）；发布版本未核实，机制判定不变。
 migration:
   method: scan
   scanned: '2026-12-18'
@@ -58,3 +60,7 @@ migration:
     - behavior
     held:
     - issue_unfixed
+  updates:
+  - date: '2026-12-19'
+    fields:
+    - original.notes

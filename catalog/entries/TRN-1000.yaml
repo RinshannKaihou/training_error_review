@@ -42,6 +42,7 @@ original:
   discovery: 2026-12-17 每日扫描
   notes:
   - '2026-12-18 新增同机制模板实例 #10841（open，2026-12-17，ms-swift main 8d0f6fc）：DeepSeek-R1-Distill-Qwen 路径 _add_dynamic_eos 把权重 0 的 EOS 重新变回监督 label；Qwen2.5/Qwen3 模板在工具调用已以 <|im_end|> 结尾时再插一个 <|im_end|>\n，17 个采样 token 变 19 个 label，build_rollout_logps 返回 None（swift/template 与 swift/dev/template 两条路径均复现）。'
+  - 2026-12-19 回访：#10841 已 closed（13:05）；修复/发布未核实，机制判定不变。
 migration:
   method: scan
   scanned: '2026-12-17'
@@ -65,4 +66,7 @@ migration:
   - date: '2026-12-18'
     fields:
     - evidence
+    - original.notes
+  - date: '2026-12-19'
+    fields:
     - original.notes

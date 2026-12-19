@@ -37,6 +37,8 @@ original:
   trigger_surface: ms-swift v5 的 OpenAIConverter / normalize_messages，输入含同一 assistant turn 多个并行 tool_calls 且 tool 结果乱序（OpenAI tool_call_id 或 Anthropic tool_use_id）；CPU 可复现。
   discovery: 2026-12-18 每日扫描
   source_kind: github_issue
+  notes:
+  - 2026-12-19 回访：#10842 已 closed（11:51）；修复/发布未核实，机制判定不变。
 migration:
   method: scan
   scanned: '2026-12-18'
@@ -50,3 +52,7 @@ migration:
     - kimi-k3.1-pro
     - glm-5.3
     - qwen3.8-max
+  updates:
+  - date: '2026-12-19'
+    fields:
+    - original.notes

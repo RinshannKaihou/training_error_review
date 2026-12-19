@@ -97,6 +97,8 @@
 
 2026-12-11 同族新增（monitor 控制面与 bf16 dump 口径）：[#752](https://gitcode.com/Ascend/msprobe/issues/752)（open，master c93ecf2 与 26.3.0 均复现）monitor 动态启停三项停止语义失效——运行中把 `dynamic_on` 写 false 被静默忽略、监测继续；`collect_times` 改 0 因 `step_final_hook` 先写数据后判停而多采一步；提前停止时回写配置只翻 `dynamic_on=false`、`collect_times=0` 残留，用户按文档只改回 true 会只采一步又停。用户以为已经关掉的监控仍在采、以为重启的监控只采一步，监控数据的启停边界不可信。[#758](https://gitcode.com/Ascend/msprobe/issues/758)（open，mindstudio-probe 26.2.0 / 910C / CANN 9.1.0）mindspore 侧把 bf16 tensor 隐式转 fp32 后再算 md5/dump，pytorch 侧不转；训推对齐（mindformers vs vllm）时运行张量完全一致，统计量 md5 却对不齐，属比较口径不一致的假红。两者都让精度对拍结论失真，按口径记盲区。
 
+2026-12-18 再次上报：[#769](https://gitcode.com/Ascend/msprobe/issues/769)（open）与 B.14 的 #743 同机制（配置加载按 `(mtime_ns, size)` 判重漏检等长改写，默认 `config.json` 缺失时仅传参构造 `PrecisionDebugger` 抛异常不可操作），不新增机制。
+
 2026-12-18 同族新增（DeepInfer 采集面与工具构建）：`Ascend/msprobe #766`（open）eager statistics 默认只自动注册 `_C_ascend` 命名空间自定义算子，vllm-ascend 的 `vllm_ascend::` / `vllm::` 算子全部漏采（1083 条 dump 仅 36 类算子、自定义算子只覆盖 `_C_ascend`）；`#768`（open，950DT×8×2/CANN 节点、vllm-ascend 0.34.0）eager L1 全量 statistics `list=[]` 对 uint16/uint64 张量 `torch.max` 触发 aclnnMax EZ1001，Tensor API hook 无兜底，vllm worker 退出、服务 504；`#767`（open）带 `include-mod=aclgraph_dump` 编译安装后拉起图模式服务报错。均使精度监测缺层或直接打断服务，按口径记盲区、不转述为模型计算已损坏。https://gitcode.com/Ascend/msprobe/issues/766 https://gitcode.com/Ascend/msprobe/issues/767 https://gitcode.com/Ascend/msprobe/issues/768
 
 ## B.15 torchtitan SDCReplayer 不覆盖模块自管反向状态，重放梯度乘 (k+1) 且签名不报
@@ -144,3 +146,12 @@
 - `cann/ops-nn #13101`（open）：activation/swi_glu arch35 ST CSV 多条用例把 output shape 写成输入 shape（未沿 split 维减半），与算子真实输出不一致。https://gitcode.com/cann/ops-nn/issues/13101
 - `cann/ops-transformer #10056`（open）：GMM TTK E2E 基础设施中，非 FP4 分支的非连续 NZ 权重视图未恢复连续基张量与图内视图，TTK 一维展平的私有类型输出（float4_e1m2/hifloat8）未恢复形状，测试比对失真。https://gitcode.com/cann/ops-transformer/issues/10056
 - `cann/ops-transformer #10069`（open）：scripts/ci/check_examples_ut.py 的 `^[MADRC]\t` 剥前缀解析会丢弃 git rename/copy（R100/C75 带相似度与两路径）和 typechange/非 ASCII 路径条目，纯 rename PR 解析出 0 个算子、examples/UT 门禁静默放行。https://gitcode.com/cann/ops-transformer/issues/10069
+
+## B.19 HCCL 测试/调优脚本与 runtime/build 门禁假绿（2026-12-18 扫描）
+
+2026-12-18 新增的一批测试、调优、构建与预冒烟脚本缺陷，均会让「测试通过 / 构建成功 / 版本匹配」结论失真，按口径记盲区，不占训练故障条目，也不转述为通信或计算已损坏：
+
+- HCCL 工具链：`cann/hccl #1203`（open）hccl4py 性能阈值 NaN 时逐项 FAIL 但汇总可能成功；`#1204`（open）多进程测试收到成功消息后忽略子进程异常退出，可能误报通过；`#1194`（open）hccl4py 把超指针宽度的整数地址静默截断；`#1197`（open）调优 CSV 中不存在的日期会覆盖真实采样结果。同批 `#1195/#1198/#1199/#1200/#1201/#1202` 为 batch_send_recv、探测名单、告警与日志覆盖类工具缺陷。https://gitcode.com/cann/hccl/issues/1203 https://gitcode.com/cann/hccl/issues/1204 https://gitcode.com/cann/hccl/issues/1194 https://gitcode.com/cann/hccl/issues/1197
+- runtime / hcomm 预冒烟与版本检查：`cann/runtime #2117`（open）version.info 缺失时 ver_check.sh 返回 0 并报 matched；`#2110`（open）安装失败后仍启动预冒烟测试；`#2107`（open）复用工作区会运行上次解包的 rtstest_host；`#2108/#2109/#2116` 为 CDPATH、分支变量未生效、动态 stub wrapper map fail-open。`cann/hcomm #1737`（open）pre_smoke.sh 失败仍假绿退出 0。https://gitcode.com/cann/runtime/issues/2117 https://gitcode.com/cann/runtime/issues/2110 https://gitcode.com/cann/hcomm/issues/1737
+- 算子仓 CI 与参考资产：`cann/ops-nn #13277`（open）ut.sh/compile.sh 在缺 pr_filelist.txt 或未知 task_name/ut_type 时跳过构建/测试仍成功；`#13184`（open）compile_single 残留单算子包覆盖 Pre_compile 产物；`cann/ops-transformer #10076`（open）check_examples_ut.py PR 模式漏检 engram 算子 UT；`cann/ops-math #6356`（open）aclnnOneHot 参考实现未使用 offValue 且越界索引被 clamp 到末类，属参考侧缺陷。https://gitcode.com/cann/ops-nn/issues/13277 https://gitcode.com/cann/ops-nn/issues/13184 https://gitcode.com/cann/ops-transformer/issues/10076 https://gitcode.com/cann/ops-math/issues/6356
+- 构建与示例门禁：`cann/ge #1126–#1132`（open）AIR 增量构建配置失败后仍执行旧 Makefile 返回成功、Ninja 配置后仍调用 make、OM2 头文件/符号导出/文档检查漏检；`cann/ops-math #6344`（open）Asin 示例拷贝失败后仍以 0 退出。均属构建/示例门禁假绿。https://gitcode.com/cann/ge/issues/1126 https://gitcode.com/cann/ops-math/issues/6344

@@ -29,6 +29,8 @@ remarks: ''
 evidence:
 - url: https://gitcode.com/cann/ops-nn/issues/13099
   kind: gitcode_issue
+- url: https://gitcode.com/cann/ops-nn/issues/13222
+  kind: gitcode_issue
 relations:
 - kind: cross
   target: INF-2935
@@ -39,6 +41,8 @@ original:
   trigger_surface: Ascend910B2 + CANN 9.3.0.P253；aclnnIndexFill，index 为 rank>=2 的多维 INT64（如 [2,3]）且 dim 指向被填维；C++ 两段式调用。
   discovery: 2026-12-18 每日扫描
   source_kind: gitcode_issue
+  notes:
+  - '2026-12-19 同机制新实例：cann/ops-nn #13222（open，2026-12-18）InplaceIndexFill 原地版多维 index 仅按第 0 维长度填充、其余下标丢失致输出错误；同族另有 #13223 空 selfRef 跳过校验返回成功等 IndexFillTensor 边界用例，补证据不另建条。'
 migration:
   method: scan
   scanned: '2026-12-18'
@@ -49,3 +53,8 @@ migration:
     - deepseek-v4.1-flash
     - qwen3.8-flash
     panel: []
+  updates:
+  - date: '2026-12-19'
+    fields:
+    - evidence
+    - original.notes

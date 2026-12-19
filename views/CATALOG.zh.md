@@ -3,23 +3,23 @@
 > 本文件由 `python3 tools/catalog_tool.py build` 从 `catalog/entries/*.yaml` 生成，**不要手改**。
 > 字段说明见 `catalog/SCHEMA.md`，受控词表见 `catalog/vocab.yaml`。
 
-共 1043 条；状态：active 1004、merged 4、pending_audit 3、retired 32
+共 1059 条；状态：active 1004、merged 4、pending_audit 19、retired 32
 
 | 原因子系统 | 条数 |
 |---|---|
 | 硬件 | 9 |
-| 算子/内核 | 347 |
-| 编译器 | 77 |
-| 运行时/执行 | 22 |
-| 集合通信 | 21 |
+| 算子/内核 | 354 |
+| 编译器 | 78 |
+| 运行时/执行 | 23 |
+| 集合通信 | 23 |
 | 并行切分 | 47 |
 | KV缓存 | 2 |
 | 调度/服务 | 2 |
 | 输出解析 | 2 |
 | 解码/采样 | 3 |
-| 量化 | 44 |
-| 位置编码 | 13 |
-| 分词/模板 | 12 |
+| 量化 | 45 |
+| 位置编码 | 14 |
+| 分词/模板 | 14 |
 | 模型定义 | 20 |
 | 权重/检查点 | 57 |
 | 数据管线 | 53 |
@@ -27,7 +27,7 @@
 | 损失计算 | 43 |
 | MoE路由 | 35 |
 | 重计算/卸载 | 23 |
-| RL训练回路 | 123 |
+| RL训练回路 | 124 |
 | 观测/评测 | 23 |
 | 配置/参数 | 4 |
 | 构建/发布 | 1 |
@@ -385,7 +385,8 @@
 - **影响对象**：数值结果（不可复现）
 - **影响详情**：910B3/CANN 9.1.0 上 FP32 scatter_add_ 使用行广播索引（由一维 expand 得 stride [1,0]）时，相同输入重复执行偶发输出与 CPU 参考不一致；首次差异轮次不固定，输入未变，无报错
 - **改进措施**：检测 循环比对 NPU 输出与 CPU 参考（逐字节）；出错轮次不固定，单次校验不足；修复 待定（issue open；报告者按上游 commit 8ce9e83 头文件比对定位到 FP32 路径缺同步，修复未提交）
-- **来源**：https://gitcode.com/cann/ops-nn/issues/6782；https://gitcode.com/cann/ops-nn/merge_requests/12144
+- **来源**：https://gitcode.com/cann/ops-nn/issues/6782；https://gitcode.com/cann/ops-nn/merge_requests/12144；https://gitcode.com/cann/ops-nn/issues/13231
+- **关联**：cross:INF-2949
 
 ### TRN-0302 `conv3d_dx_enlarge_partial_tail_oob_read` Conv3D 反向 enlarge 尾组越界读致尾通道系统性错
 
@@ -3270,7 +3271,7 @@
 - **影响对象**：梯度；模型权重（静默错误）
 - **影响详情**：有限差分对照：fp32 pse 梯度 num +0.1325 vs npu 0；fp16 +0.1328 vs +1.6240；bf16 +0.1350 vs +0.2490；q/k/v 梯度正确且无报错
 - **改进措施**：检测 待定；修复 待定（issue 建议修复 pse 反向，或在文档声明 pse 不支持梯度回传；截至 2026-12-02 无修复 PR）
-- **来源**：https://gitcode.com/cann/ops-transformer/issues/9147
+- **来源**：https://gitcode.com/cann/ops-transformer/issues/9147；https://gitcode.com/Ascend/op-plugin/issues/917
 
 ### TRN-0850 `dropout_domask_prob1_copyout_misaligned` DropOutDoMask keep_prob=1 大张量输出错位
 
@@ -3564,7 +3565,7 @@
 - **原因行为**：9.3.0 的 CollapseExpandBroadcastBatch 对 batch stride=0 的 expand 输入折叠 batch 维；输入叠加内 2 轴转置或 slice 视图时折叠破坏 stride 语义，读写错位。
 - **影响对象**：数值结果（静默错误）
 - **影响详情**：转置/slice 视图 + expand batch 的 bmm 输出与参考不一致（精度错误）；普通 ND expand 正常。修复在折叠前校验内 2 轴连续，不连续即不折叠。
-- **改进措施**：检测 用内 2 轴转置或 slice 视图构造 bmm 的 expand batch 输入，与连续布局参考对拍；覆盖矩阵维 k/n=1 的边界（IsContiguous 会跳过 shape==1 维）。；修复 回退 PR https://gitcode.com/cann/ops-nn/merge_requests/20054 （open，移除 9.3.0 的 expand 折叠）；修复 PR https://gitcode.com/cann/ops-nn/merge_requests/20059 （open，折叠前显式校验矩阵维 ND 连续）。均未发布。
+- **改进措施**：检测 用内 2 轴转置或 slice 视图构造 bmm 的 expand batch 输入，与连续布局参考对拍；覆盖矩阵维 k/n=1 的边界（IsContiguous 会跳过 shape==1 维）。；修复 回退 PR https://gitcode.com/cann/ops-nn/merge_requests/20054（状态本批次未更新，未核实）；修复 PR https://gitcode.com/cann/ops-nn/merge_requests/20059（merged，2026-12-18，折叠前显式校验矩阵维 ND 连续）；发布版本未核实
 - **来源**：https://gitcode.com/cann/ops-nn/pull/20059；https://gitcode.com/cann/ops-nn/pull/20054
 - **关联**：cross:INF-2808
 
@@ -3577,7 +3578,7 @@
 - **影响对象**：数值结果；梯度（静默错误）
 - **影响详情**：长上下文/大 batch 下 (tokens-1)*stride≥2^31 触发：AbsorbedMLA 29,129 local tokens 起可溢出，前向读错或反向 d_qkvzba 写错，可能 CUDA illegal memory access 或静默污染；KB 级配置无守卫无报错。
 - **改进措施**：检测 用长序列 MLA/GDN 配置与 fp64/torch 参考逐位比对；检查 kernel 中 pid/偏移乘法是否提升为 int64；issue 的 RTX PRO 6000 最小复现可直接跑。；修复 待定（issue open，2026-12-14；未见 PR；同类修复为 program_id 与偏移乘法转 int64）
-- **来源**：https://github.com/NVIDIA/Megatron-LM/issues/10578；https://github.com/NVIDIA/Megatron-LM/issues/10596
+- **来源**：https://github.com/NVIDIA/Megatron-LM/issues/10578；https://github.com/NVIDIA/Megatron-LM/issues/10596；https://github.com/NVIDIA/Megatron-LM/issues/10861
 - **关联**：var:TRN-0147
 
 ### TRN-0955 `torch_npu_cached_dropout_eval_uses_training_mask` 缓存 Dropout 评估模式仍用训练掩码
@@ -3907,7 +3908,7 @@
 - **原因行为**：NDHWC big kernel 把 LoopMode Src/DstStride 强转 uint32 写入 uint64 字段；SIMT 输出 Di/H/W 为 int32；pad 起始坐标按无符号回绕，超大 shape 下偏移截断。
 - **影响对象**：梯度（静默错误）
 - **影响详情**：C=H=W=1024 fp32 时 loop2SrcStride=1024^3*4=2^32 截为 0，GM 平面偏移错并 MTE2 搬运越界；输出单维≥2^31 时 int64 索引被 int32 截断；pad 起点依赖无符号回绕。issue 为源码检视推导，未附实机错值。
-- **改进措施**：检测 在 arch35 上构造超大 NDHWC shape（C=H=W=1024 fp32 使 loop2SrcStride=2^32）和输出单维≥2^31 用例，比较 MaxPool3DGrad 与 CPU 参考并检查 stride 是否截断；覆盖非零 pad。；修复 修复 PR https://gitcode.com/cann/ops-nn/merge_requests/20521（open，2026-12-16；LoopMode stride 保持 64 位、SIMT 输出维 int64、起始坐标改为有符号安全计算；未合入/未发布）
+- **改进措施**：检测 在 arch35 上构造超大 NDHWC shape（C=H=W=1024 fp32 使 loop2SrcStride=2^32）和输出单维≥2^31 用例，比较 MaxPool3DGrad 与 CPU 参考并检查 stride 是否截断；覆盖非零 pad。；修复 修复 PR https://gitcode.com/cann/ops-nn/merge_requests/20521（merged，2026-12-18；LoopMode stride 保持 64 位、SIMT 输出维 int64、起始坐标改为有符号安全计算）；发布版本未核实
 - **来源**：https://gitcode.com/cann/ops-nn/issues/12943；https://gitcode.com/cann/ops-nn/merge_requests/20521
 
 ### TRN-1008 `cann_multilabel_margin_loss_is_target_count` MultilabelMarginLoss 重复标签掩码写成计数
@@ -3978,7 +3979,7 @@
 - **影响对象**：数值结果（静默错误）
 - **影响详情**：910B2/CANN9.3.0.P253：self fp32[4,8]、dim=0、index int64[2,3]{0,1,2,3,0,1}、value=9，期望 4/4 行填 9，实际只填 2/4 行（16/32 元素错）；两段 rc=0、sync=0。
 - **改进措施**：检测 给 aclnnIndexFill 传多维 index（如 [2,3]）与同样下标展平的一维 index 对拍，检查填充位置数；断言 index.numel() 个下标全生效。；修复 待定（#13099 open，2026-12-17，单接口自动化 P1 发现；未见修复 PR）
-- **来源**：https://gitcode.com/cann/ops-nn/issues/13099
+- **来源**：https://gitcode.com/cann/ops-nn/issues/13099；https://gitcode.com/cann/ops-nn/issues/13222
 - **关联**：cross:INF-2935
 
 ### TRN-1027 `opsnn_arch35_welford_tail_overcount` Ascend 950 Welford 尾块多计 32 元素
@@ -4002,7 +4003,7 @@
 - **影响对象**：数值结果；梯度（静默错误）
 - **影响详情**：910B3/CANN9.3.0：Threshold x=16777217,th=16777216,v=-3 输出 -3（应 16777217）；ThresholdBackward self=16777217,th=16777216 输出 0（应 grad=3）；两段均返回 0、无告警。
 - **改进措施**：检测 对 int32 Threshold/ThresholdBackward 取 |x|≥2^24 的相邻整数（16777216/16777217、33554431/33554432）与精确整数 golden 对拍；检查是否按整数比较。；修复 待定（#13035/#13059 open，2026-12-17；#13059 指出 A2 legacy threshold_v2.py 与 950 arch35 原生 int32 行为不一致；未见修复 PR）
-- **来源**：https://gitcode.com/cann/ops-nn/issues/13035；https://gitcode.com/cann/ops-nn/issues/13059
+- **来源**：https://gitcode.com/cann/ops-nn/issues/13035；https://gitcode.com/cann/ops-nn/issues/13059；https://gitcode.com/cann/ops-nn/issues/13253
 - **关联**：cross:INF-2923
 
 ### TRN-1029 `opstransformer_moe_finalize_routing_v2_cuth_k4` MoeFinalizeRoutingV2 CutH 漏算/清零专家 k=1
@@ -4094,7 +4095,7 @@
 - **原因行为**：AlltoAllMatmul/MatmulAlltoAll 非转置情况下接受非连续 x2 视图但不做 stride 换算，直接按连续行主序读 storage；x2 的转置/隔列视图与逻辑值不符。
 - **影响对象**：数值结果（静默错误）
 - **影响详情**：修复 PR !20060 确认 AlltoAllMatmul/MatmulAlltoAll 非转置路径对非连续 x2 静默按连续内存计算，输出与逻辑矩阵乘参考显著偏离，两段接口仍返回 0、无校验错误；同族 MC2 算子已有 4 条来源（#8841/#8737/#8857/#8896）。
-- **改进措施**：检测 给 AlltoAllMatmul/MatmulAlltoAll 传入转置或隔列切片的非连续 x2 视图，与按逻辑值计算（或先 .contiguous()）的参考对拍；不支持的输入期望首段返回 161002。；修复 修复 PR https://gitcode.com/cann/ops-transformer/merge_requests/20060（open，2026-12-17）：修复非转置情况下非连续 x2 的静默错值，关联 issue #8841；未合入/未发布
+- **改进措施**：检测 给 AlltoAllMatmul/MatmulAlltoAll 传入转置或隔列切片的非连续 x2 视图，与按逻辑值计算（或先 .contiguous()）的参考对拍；不支持的输入期望首段返回 161002。；修复 修复 PR https://gitcode.com/cann/ops-transformer/merge_requests/20060（merged，2026-12-18）：修复非转置情况下非连续 x2 的静默错值，关联 issue #8841；发布版本未核实
 - **来源**：https://gitcode.com/cann/ops-transformer/issues/8841；https://gitcode.com/cann/ops-transformer/merge_requests/20060
 - **关联**：cross:INF-2603
 
@@ -4106,8 +4107,89 @@
 - **原因行为**：CopyInGamma 补到 AlignUp(D,8)，Pass1 读到 AlignUp(D,64)，MultiReduceSum 自 AlignUp(D,16) 清零；D%16∈1..8 漏 8 float，NaN 经 0*NaN 入和。
 - **影响对象**：梯度（数值异常）
 - **影响详情**：950 arch35 混精（dy/x fp16/bf16、gamma fp32，cols<=6144）且 D%16∈[1..8]、UB 尾部残留 NaN/Inf 时，该 AI Core 负责的所有行 dx 偶发整行变 NaN；无报错，loss 随后变 NaN。
-- **改进措施**：检测 在 950 arch35 上先跑会往 UB 留 NaN 的算子，再对混精 RmsNormGrad（fp16/bf16 dy/x + fp32 gamma，D%16∈1..8，cols<=6144）检查 dx 是否整行 NaN；或直接审 MultiReduceSum 清零范围是否覆盖 AlignUp(D,8)。；修复 修复 PR https://gitcode.com/cann/ops-nn/merge_requests/20623（open，2026-12-17，无关联 issue）：IsSameType<T_GAMMA,float> 时把清零起点改为 AlignUp(cols_,FLOAT_NUM_BLOCK)；未合入/未发布
+- **改进措施**：检测 在 950 arch35 上先跑会往 UB 留 NaN 的算子，再对混精 RmsNormGrad（fp16/bf16 dy/x + fp32 gamma，D%16∈1..8，cols<=6144）检查 dx 是否整行 NaN；或直接审 MultiReduceSum 清零范围是否覆盖 AlignUp(D,8)。；修复 修复 PR https://gitcode.com/cann/ops-nn/merge_requests/20623（merged，2026-12-18，无关联 issue）：IsSameType<T_GAMMA,float> 时把清零起点改为 AlignUp(cols_,FLOAT_NUM_BLOCK)；发布版本未核实
 - **来源**：https://gitcode.com/cann/ops-nn/merge_requests/20623
+
+### TRN-1053 `ops_transformer_fusion_attention_sink_ignored` npu_fusion_attention 训练接口静默忽略 sink
+
+`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-19
+
+- **原因对象**：算子/内核 / cann / npu_fusion_attention sink
+- **原因行为**：CANN 9.3.0-beta.2/950PR 训练接口接收合法 sink 却不参与 softmax 分母；sink=None/zeros/ones/arange 输出逐元素相同，bf16/fp16 sink 也不校验
+- **影响对象**：数值结果（静默错误）
+- **影响详情**：BNSD/BSND/TND 三布局 max_abs_out_diff=0；sink=ones 与 FP32 参考 cosine 0.999987，sink=[1,2,3,4] 降至 0.989489；训练中 sink 完全不生效
+- **改进措施**：检测 对比 sink=None/zeros/ones/arange 四种输入的 npu_fusion_attention 输出是否逐元素相同；按 softmax(concat([scores,sink],-1))[..., :-1]@V 参考对账；修复 待定（#10093 open，2026-12-18；训练接口未接入 sink 且缺 dtype 校验，报告者建议支持 sink 并拒绝非 float32；未见 PR）
+- **来源**：https://gitcode.com/cann/ops-transformer/issues/10093
+- **关联**：cross:INF-2961
+
+### TRN-1054 `ops_transformer_rope_5162a_tail_uninit` ApplyRotaryPosEmb 5162A interleave 尾块随机错
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-19
+
+- **原因对象**：算子/内核 / cann / ApplyRotaryPosEmb 尾块
+- **原因行为**：InterleaveModeVF 的 tailOneVL 分支只按 pregTail 加载 vregFormerIn，vregLatterIn 未加载；整寄存器交织不接 mask，未初始化 lane 混入有效位
+- **影响对象**：数值结果（不可复现）
+- **影响详情**：Ascend 5162A 上 interleave 模式尾块不足一个向量寄存器时输出随机错误，TTK 精度 Pass Ratio 84%；无报错，其他 arch 路径不变
+- **改进措施**：检测 5162A 上覆盖 interleave 模式尾块长度小于 1 个向量寄存器的 shape 跑 TTK 并多次比对；检查 tailOneVL 分支 vregLatterIn 是否初始化；修复 修复 PR https://gitcode.com/cann/ops-transformer/merge_requests/20147（merged，2026-12-18，关联 #10089）：__NPU_ARCH__==5162 时在 Reg::DeInterleave 前 Reg::Duplicate(vregLatterIn, 0.0f)，仅 +3 行；5162A 精度验证待补充，发布未核实
+- **来源**：https://gitcode.com/cann/ops-transformer/issues/10089；https://gitcode.com/cann/ops-transformer/merge_requests/20147
+- **关联**：cross:INF-2954
+
+### TRN-1055 `opsnn_chunkloss_large_h_silent_wrong` aclnnChunkLoss H>65535 静默错 loss 与 dH
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-19
+
+- **原因对象**：算子/内核 / cann / ChunkLoss arch22 LoadL1AB
+- **原因行为**：arch22 Host Tiling 未限制 H≤65535，LoadL1AB 把 32 位行步长写入 16 位 Nd2NzParams::srcDValue；H=65792/65800 回绕为 256/264，读错行
+- **影响对象**：训练信号；梯度（静默错误）
+- **影响详情**：910B4 FP16 H=65792/65800：rc=0 但 maxOut[1]=0（应 12.796875）、loss 1.38629436（约 2 倍）、dH[1,:256] -0.0249939（应 -1.19e-7）；BF16/M=4 同现
+- **改进措施**：检测 用 H∈{65280,65288,65792,65800} 同余配对直调 aclnnChunkLoss，比对 loss/maxOut/sumOut/dH 与 FP64 参考；覆盖 FP16/BF16、H mod 256=0/8；修复 待定（#13248 open，2026-12-18；候选根因 uint16 srcDValue 需维护方确认，建议若不支持 H>65535 就在第一段拒绝并补文档；PR !20969 为同算子 Arch22/35 正向精度优化（关联 #12510/#12511），未核实是否覆盖本问题）
+- **来源**：https://gitcode.com/cann/ops-nn/issues/13248
+
+### TRN-1056 `opsnn_bmmv3_fp32_batchbias_no_splitk` BatchMatMulV3 fp32 batch bias 不切 K 误差放大
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-19
+
+- **原因对象**：算子/内核 / cann / BatchMatMulV3 asw_basic
+- **原因行为**：asw_basic 的 isSplitK 判断排除 isBroadcast_/isBatchBias_，fp32 逐 batch bias 走单链累加，朝零截断偏差随 K 放大为 K²
+- **影响对象**：数值结果（静默错误）
+- **影响详情**：Ascend950PR fp32 (25,2,8205)×(25,8205,10)+bias(25,1,10)：meanSigned 随 K=512→8205 由 -4.2e-5 增至 -1.04e-2（无 bias 基线 -1.3e-3 的 8 倍），TTK 0.001 容差 FAIL
+- **改进措施**：检测 fp32 + 逐 batch bias 的 BatchMatMulV3/Baddbmm 在 K=512/1024/2048/8205 与 fp64 参考比 meanSigned；检查 asw_basic isSplitK 是否排除 isBatchBias_；修复 规避：PR #15162 commit ba439624 已让 aclnnBaddbmm 对 fp32+逐 batch bias 门控回退（未核实发布）；kernel 侧修复待定（#13241 open，2026-12-18，建议广播/逐 batch bias fp32 保留切 K 或更高精度累加）
+- **来源**：https://gitcode.com/cann/ops-nn/issues/13241
+
+### TRN-1057 `opsnn_conv2d_bbmode_innerbatch_m_split` conv2d BB 模式 M 跨核切分时 innerBatch 错
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-19
+
+- **原因对象**：算子/内核 / cann / Conv2d Arch35 BBmode
+- **原因行为**：EnableInnerBatch 在选 mDim 前执行；mDim=2 跨核 M 切分与 innerBatch 同时生效，A1 交错进 M 未映射每 batch 的 M 块
+- **影响对象**：数值结果（静默错误）
+- **影响详情**：Ascend960DT/CANN 9.3.0 InceptionV1 fp16 shape 80,480,14,14（key 0x81c2）：mDim=2/mCut=1、tiling key 33218 innerBatch=1，TTK 精度 FAIL 0.587%
+- **改进措施**：检测 覆盖 mDim>1 与 EnableInnerBatch 同时成立的 conv2d shape 跑 TTK 精度对照；打印 mDim/mCut/innerBatch 并断言跨核 M 切分时 innerBatch 关闭；修复 修复 PR https://gitcode.com/cann/ops-nn/merge_requests/20795（open，2026-12-18）：fix(conv) BB 模式下 M 跨核切分时关闭 innerBatch（未合入/未发布）
+- **来源**：https://gitcode.com/cann/ops-nn/issues/13260
+
+### TRN-1058 `opsnn_inplace_indexcopy_offset_write_garbage` InplaceIndexCopy 非零 offset 写坏未覆盖元素
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-19
+
+- **原因对象**：算子/内核 / cann / aclnnInplaceIndexCopy
+- **原因行为**：uint8 非零 storage_offset 视图在 dim=0 原地拷贝时按错误基址/步长写入，未覆盖位置变成不稳定垃圾值；两段接口与同步仍返回 0
+- **影响对象**：数值结果（静默错误）
+- **影响详情**：A2 910B2 uint8[8] storage_offset=4、dim=0、index{0,3,6}：5/8 个未覆盖位置为垃圾值；仅 offset 改 0 的对照 0 mismatch；CANN 9.3.0.P253 稳定复现
+- **改进措施**：检测 对非零 storage_offset 的 uint8 一维视图做 dim=0 index_copy_，逐字节比对未覆盖位置与哨兵并检查 storage 尾部；同时跑 offset=0 对照；修复 待定（#13217 open，2026-12-18，单接口自动化 P1；未见 PR）
+- **来源**：https://gitcode.com/cann/ops-nn/issues/13217
+- **关联**：cross:INF-2948
+
+### TRN-1059 `op_plugin_mul_scalar_internal_overlap` mul_.Scalar 内部重叠未校验静默写两次
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-19
+
+- **原因对象**：算子/内核 / torch_npu / op_api mul_.Scalar 重叠检查
+- **原因行为**：op_api::mul_(Tensor,Scalar) 直接调 aclnnInplaceMuls，未走 assert_no_internal_overlap；stride-0 expand 写目标被接受并按共享地址重复相乘
+- **影响对象**：数值结果（静默错误）
+- **影响详情**：A2/torch_npu 2.14/CANN 9.2.1：_foreach_mul_.Scalar([base, base.expand(2,7,19)],2.0) 不报错，base[0,0] 变 4.0（CPU/CUDA 抛内部重叠错误）；ScalarList 与直接 expand.mul_ 同现
+- **改进措施**：检测 对 stride-0 expanded 视图做 mul_(2.0) 或 _foreach_mul_.ScalarList，断言抛 RuntimeError 且不写入；与 CPU 行为逐项对照；修复 修复 PR https://gitcode.com/Ascend/op-plugin/merge_requests/6636（merged，2026-12-18，关联 #920）：opapi 增加 at::assert_no_internal_overlap(self)，foreach 保留逐项执行与报错时机；同族 addcmul/addcdiv/lerp 重叠校验见 PR !6644（open）
+- **来源**：https://gitcode.com/Ascend/op-plugin/issues/920；https://gitcode.com/Ascend/op-plugin/merge_requests/6636
+- **关联**：cross:INF-2942
 
 ## 编译器
 
@@ -4346,7 +4428,7 @@
 - **原因行为**：二维逐元素 bias 的 aten.addmm 被 lowering 拆成 MatMul+Add，bias 生产者 Mul 内联进 FP32 Add epilogue 丢失原 BF16/FP16 输出的舍入边界，融合后逐元素偏离融合前。
 - **影响对象**：数值结果（静默错误）
 - **影响详情**：BF16 五轮矩阵多项式图首轮 200252/1048576 元素不同、最大绝对差 3.05e-5，五轮更新放大，完整输出 83 判据回归失败；恢复 10 处 bias 舍入即逐位一致。
-- **改进措施**：检测 MM 融合开关 A/B 对拍完整网络输出（uint8 逐字节）；保留片段级真实中间输入回放。；修复 修复载体更新：master 侧 https://gitcode.com/Ascend/torchair/merge_requests/3969 本批次快照 2026-11-09T22:58Z 已 merged（保留 MatMul bias 与别名语义、按原生 tiling 选择 BMM 输入布局，#939）；26.2.0 分支 !3950 状态未核实。发布版本未核实。
+- **改进措施**：检测 MM 融合开关 A/B 对拍完整网络输出（uint8 逐字节）；保留片段级真实中间输入回放。；修复 修复载体：master https://gitcode.com/Ascend/torchair/merge_requests/3969 与 26.2.0 https://gitcode.com/Ascend/torchair/merge_requests/3950 均已 merged（2026-12-18），#939 closed；发布版本与端到端验证未核实
 - **来源**：https://gitcode.com/Ascend/torchair/issues/939；https://gitcode.com/Ascend/torchair/merge_requests/3950
 - **关联**：var:TRN-0280；cross:INF-2396
 
@@ -5001,6 +5083,18 @@
 - **来源**：https://gitcode.com/Ascend/pytorch/issues/6955；https://gitcode.com/Ascend/pytorch/pull/51972
 - **关联**：cross:INF-2919
 
+### TRN-1060 `triton_ascend_masked_gather_negated_mask_wrong_page` triton-ascend 取反掩码 masked gather 错选页
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-19
+
+- **原因对象**：编译器 / triton-ascend / SIMD masked gather 代码生成
+- **原因行为**：A3 上 valid & ~current 与 valid & (pos < start) 等价条件生成不同代码；取反版本把部分有效位置页号从 1 选成 0，编译运行无报错
+- **影响对象**：数值结果（静默错误）
+- **影响详情**：Ascend910_9362 SIMD 模式 512 元素中 32 个错误（out[1,2,:] 由 +1.0 变 -1.0）；A5 950PR 同用例 0/512；显式 pos<start 版本全对
+- **改进措施**：检测 用取反布尔掩码与显式等价比较写两个 Triton kernel，在 SIMD 模式下对两页表做 masked gather 并与参考逐元素比对；检查生成 adapterir；修复 待定（#3963 open，2026-12-18；issue 附 wrong adapterir；未见 PR）
+- **来源**：https://github.com/triton-lang/triton-ascend/issues/3963
+- **关联**：cross:INF-2955
+
 ## 运行时/执行
 
 ### TRN-0020 `fsdp_cpu_offload_rng_tracker_device_mismatch` CPU offload 下 RNG tracker 设备错配致随机值重复
@@ -5247,6 +5341,17 @@
 - **改进措施**：检测 在 MindSpore 3.0 Ascend PyNative + MSAdapter 下调用 torch.tensor([1,1,2], device='npu:0') 检查 .device；覆盖列表/NumPy/标量及后续索引/梯度。；修复 待定（#29900 open，2026-12-15；未见 PR）
 - **来源**：https://gitcode.com/mindspore/mindspore/issues/29900
 
+### TRN-1061 `msadapter_subclass_requires_grad_override` MSAdapter 外层 requires_grad 覆盖子类梯度标志
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-19
+
+- **原因对象**：运行时/执行 / mindspore / MSAdapter Tensor 子类初始化
+- **原因行为**：Tensor 子类 __new__ 调 _make_subclass(...,True)，tensor_init_wrapper 对显式 requires_grad=False 又调 _init_subclass_grad 覆盖子类梯度标志
+- **影响对象**：梯度（静默错误）
+- **影响详情**：next_gen MSAdapter CPU 复现：子类固定传 True 时省略参数得 requires_grad=True，显式 requires_grad=False 得 False（PyTorch 应 True），无异常栈
+- **改进措施**：检测 定义 __new__ 固定调用 Tensor._make_subclass(cls,data,True) 的 Tensor 子类，分别省略与显式传入 requires_grad=False，断言两者 requires_grad 均为 True 且源 Tensor 不变；CPU 即可；修复 修复 PR #844（mirror https://atomgit.com/mindspore/mindspore/merge_requests/93730，open，2026-12-18）：移除通用初始化包装，由子类明确转交或自行选择第三参；未核实合入/发布
+- **来源**：https://atomgit.com/mindspore/mindspore/issues/29938；https://atomgit.com/mindspore/mindspore/merge_requests/93730
+
 ## 集合通信
 
 ### TRN-0030 `allreduce_silent_wrong_value` all-reduce 完成但 payload 已错的静默集合通信错误
@@ -5487,6 +5592,28 @@
 - **影响详情**：双进程 910B：组内 BFP16+PROD 返回 start/enq/end=0 且 HcclGetCommAsyncError asyncErr=0；同 group 首算子失败后合法 AllReduce 16/16 输出保持 -777.0 哨兵（对照组全为 10.0）；错误完全不可见。
 - **改进措施**：检测 在 group 内提交一个非法算子（如 BFP16+PROD 的 AllReduce）后再提交合法 AllReduce，检查返回码、asyncErr 与输出是否更新；对比非组独立调用应报 HCCL_E_NOT_SUPPORT。；修复 待定（#1730 open，2026-12-17，已定位 hccl_group.cc groupLaunch/HcclLegacyGroupEnd 多处丢弃 CHK_RET；未见修复 PR）
 - **来源**：https://gitcode.com/cann/hcomm/issues/1730
+
+### TRN-1051 `hccl_omnipipe_allreduce_tail_shard_offset` HCCL OmniPipe AllReduce 尾分片耗尽后偏移提前
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-19
+
+- **原因对象**：集合通信 / cann / OmniPipe AllReduce 切片
+- **原因行为**：OrchestrateLoop 按本 rank 已处理分片元素推进用户缓冲偏移；尾分片在末轮前耗尽时下一轮首片仍访问，拷入与回写偏移提前
+- **影响对象**：数值结果（静默错误）
+- **影响详情**：1536 rank、39,566,716 FP32、CCL 200MiB 仿真：尾 rank 第二轮首片访问 [25116,25404) 而非 [25472,25760)，原地 SUM 复读上轮结果并漏写，首异常值 3071（应 1536）
+- **改进措施**：检测 对 OmniPipe 三级 AllReduce 构造各 rank 分片长度不等（尾片在末轮前耗尽）的用例，比对每轮读写区间与原地 SUM 输出；检查 count 是否使尾片提前耗尽；修复 待定（#1205 open，2026-12-18；建议本地拷入/回写统一用逻辑轮起点 loop×maxCountPerLoop，各分片实际搬运长度仍由 multiLoopAllRankSplitData 决定；仅 CPU 区间仿真，未真机验证，未见修复 PR）
+- **来源**：https://gitcode.com/cann/hccl/issues/1205
+
+### TRN-1052 `hccl_broadcast_omnipipe_tail_slice_forward` HCCL OmniPipe Broadcast 非等长尾片漏转超发
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-19
+
+- **原因对象**：集合通信 / cann / OmniPipe Scatter 切片转发
+- **原因行为**：三级 OmniPipe Broadcast 的 Scatter 阶段用 X 轴首步偏移生成收发地址却按 Y 轴偏移裁剪长度；X 轴尾片转发上界只按 root XY 段末尾限幅，未取实际片长
+- **影响对象**：数值结果（静默错误）
+- **影响详情**：4×4×256（4096 rank）非等长尾片：Y 轴少转 768 B、X 轴多规划 4096 B 超片尾，后续 AllGather 可扩散错数据；等长片正常，离线切片断言复现
+- **改进措施**：检测 离线生成非等长尾片 OmniPipe Broadcast 切片计划，断言 X/Y 转发区间首尾相接、不超片尾且覆盖 Z 轴读取范围；ST 新增 BroadcastOmniPipe.ScatterForwardsExactlyTheLastPieceBeforeZ；修复 修复 PR https://gitcode.com/cann/hccl/merge_requests/4994（open，2026-12-18）：按 X 轴实际起点统一计算长度与地址，X 轴转发取 XY 段末尾与本轮实际片长的较小值；本地切片断言通过，未跑完整 CANN 构建/仓内 ST/设备精度测试
+- **来源**：https://gitcode.com/cann/hccl/merge_requests/4994
 
 ## 并行切分
 
@@ -6110,7 +6237,7 @@
 - **原因行为**：V1 runner 构造 AscendSampler 时不转发 logprobs_mode，配置 processed 等模式的引擎仍以默认 raw 模式初始化采样器。
 - **影响对象**：输出分布；训练信号（静默错误）
 - **影响详情**：V1 runner 下配置 processed_logprobs 等非 raw_logprobs 模式时，Ascend 采样器静默以默认 raw 口径工作，rollout 侧报告的概率/logit 语义与配置不符，RL 训推一致性度量（MiniMax-M3.1-Flash）随之漂移；无报错。
-- **改进措施**：检测 断言 AscendSampler 的模式字段与 model_config.logprobs_mode 一致；比对训练侧与 rollout 侧 logprob 口径；修复 修复 PR https://github.com/vllm-project/vllm-ascend/pull/20146（open，2026-10-28）——runner→sampler 边缘转发模式；构造回归覆盖四模式+缺省回退（未修复代码四断言全失败）
+- **改进措施**：检测 断言 AscendSampler 的模式字段与 model_config.logprobs_mode 一致；比对训练侧与 rollout 侧 logprob 口径；修复 修复 PR https://github.com/vllm-project/vllm-ascend/pull/20146（closed，2026-12-18，未合入，未发布）——runner→sampler 边缘转发模式；构造回归覆盖四模式+缺省回退
 - **来源**：https://github.com/vllm-project/vllm-ascend/pull/20146
 - **关联**：cross:INF-2250
 
@@ -6630,6 +6757,17 @@
 - **来源**：https://gitcode.com/cann/ops-transformer/issues/10014
 - **关联**：cross:INF-2930
 
+### TRN-1046 `megatron_fp8_scale_subnormal_zero_nan` Megatron FP8 量化次正规 amax 缩放为 0 致全 NaN
+
+`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-19
+
+- **原因对象**：量化 / megatron-lm / scale_from_amax
+- **原因行为**：amax>0 但 amax/max_quantized_value 在 amax.dtype 或窄 scale_dtype 下溢为 0 时仍取该 0 为 scale，下游量化除零产出 Inf/NaN
+- **影响对象**：数值结果；模型权重（数值异常）
+- **影响详情**：FP32 128×128 权重全为 1e-43 时 scale=0.0，量化输出 16384/16384 全 NaN；FP16 scale_dtype<2^-24 同类下溢，调用无报错
+- **改进措施**：检测 对全正次正规权重块调 quantize_* 后断言 scale>0 且输出有限；覆盖 FP32 amax=1e-43 与 FP16 scale_dtype<2^-24；修复 issue 报告修复 PR #10851（未核实状态/发布）：按 amax.dtype 与 scale_dtype 的最小正规×eps 下限 clamp，零块仍取 1.0
+- **来源**：https://github.com/NVIDIA/Megatron-LM/issues/10850
+
 ## 位置编码
 
 ### TRN-0055 `config_default_swallows_cli_override` Megatron VLM 入口漏传 --rotary-base
@@ -6776,6 +6914,17 @@
 - **改进措施**：检测 对 Qwen2.5-VL 视频样本比较 agent loop/Megatron 训练侧 processor.get_rope_index 与 rollout 侧返回的位置 id（含 second_per_grid_ts），检查采样 fps≠2 时 temporal id 是否一致。；修复 待定（#9311 open，2026-12-16；建议 agent loop 与 Megatron model_forward/fused 把 second_per_grid_ts 透传给 get_rope_index，并对不接受该参数的 processor 做门控；未见 PR）
 - **来源**：https://github.com/verl-project/verl/issues/9311
 
+### TRN-1048 `openrlhf_vlm_dynamic_batch_packing_mrope_drop` OpenRLHF VLM 动态批打包绕检查丢 M-RoPE
+
+`故障` · `pending_audit` · `rl` · `documented` · `NEW` · 发现 2026-12-19
+
+- **原因对象**：位置编码 / openrlhf / VLM packed position_ids
+- **原因行为**：检查只看 packing_samples 原值；dynamic_batch/ring_attn 后置开 packing，packed 分支传 1-D position_ids 且不建 mm_token_type_ids，跳过 M-RoPE
+- **影响对象**：输入编码；训练信号（静默错误）
+- **影响详情**：Qwen3-VL+dynamic_batch：图像样本训练/vLLM logprob 均值差 0.063（基线 0.017）、最大 10.99，vllm_kl 升约 14 倍，0.8~1.0% token 被 IS 过滤；无报错
+- **改进措施**：检测 VLM 开 dynamic_batch_enable/ring_attn_size 后检查 Actor.forward 是否走 packed 分支；对比 actor 与 vLLM 逐 token logprob 并检查 mm_token_type_ids/3D position_ids 是否传入；修复 待定（issue 未给 PR；建议在动态批/ring attn 改写 packing_samples 后重新执行 VLM 约束检查，或 packed 分支保留 M-RoPE 的 token_type_ids 与 3D position_ids）
+- **来源**：https://github.com/OpenRLHF/OpenRLHF/issues/1518
+
 ## 分词/模板
 
 ### TRN-0086 `tokenizer_train_infer_id_mismatch` tokenizer 前后不一致或 vocab 填充错，embedding 行错位
@@ -6913,6 +7062,28 @@
 - **影响详情**：CPU 复现：截断响应 2 个 logprob 有 3 个活跃 label，EOS 权重 0 同；两者 rollout_per_token_logps 为 None，正常 EOS 权重 1 为 3/3；OPSD teacher 掩码也可能与 student 不一致。
 - **改进措施**：检测 用 qwen4_moe 模板对截断响应与 EOS 权重 0 响应做 encode/collate，比较 completion_mask.sum 与 rollout_logprobs 长度并检查 rollout_per_token_logps 是否为 None。；修复 待定（#10822 open，2026-12-16；应为模板保留采样 token 及零权重、正常 EOS 仅监督一次，未见 PR）
 - **来源**：https://github.com/modelscope/ms-swift/issues/10822；https://github.com/modelscope/ms-swift/issues/10841
+
+### TRN-1047 `msswift_qwen4moe_pt_template_wrapper` ms-swift Qwen4Moe 预训练注入 20 token 包装
+
+`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-19
+
+- **原因对象**：分词/模板 / ms-swift / Qwen4MoeTemplate 预训练编码
+- **原因行为**：Qwen4MoeTemplate 编码不检查 use_chat_template 与 add_non_thinking_prefix，megatron pt 也强制加 system/think/im_end 包装
+- **影响对象**：输入编码；训练样本流（静默错误）
+- **影响详情**：megatron pt 每段原文多 18 token 前缀+2 token 后缀；max_length=2048 下 2029..2048 token 块溢出被丢弃（19.17%），连续 10 次取不到样本即 ValueError
+- **改进措施**：检测 use_chat_template=False 编码单 token 原文断言 delta=0；检查输出是否含 <|im_start|>system/<think>；统计 packing 溢出丢弃率；修复 待定（issue 建议 use_chat_template=False 时回退原始 token 编码或暴露 --add_eos；已验证规避 --template dummy（delta=1）或逐样本 add_eos:false（delta=0）；未见 PR）
+- **来源**：https://github.com/modelscope/ms-swift/issues/10847
+
+### TRN-1049 `trl_gemma3_token_type_ids_bos_shift` TRL Gemma3 图片 prompt 的 token_type_ids 错位
+
+`故障` · `pending_audit` · `rl` · `documented` · `NEW` · 发现 2026-12-19
+
+- **原因对象**：分词/模板 / trl / Gemma3 processor 分词
+- **原因行为**：图片 prompt 的 prompts_text 已含 <bos>，processor 再次分词未加 add_special_tokens=False，token_type_ids 比 input_ids 多一个 BOS 并整体后移一位
+- **影响对象**：输入编码；训练信号（静默错误）
+- **影响详情**：Gemma3 评分 pass：input_ids (2,287)、token_type_ids (2,288)；每行首图 token 被标文本、末图后 token 被标图，补全 logprob 平均偏 0.03 nats（最大 0.13），无异常
+- **改进措施**：检测 用 forward_pre_hook 在 scoring pass 比对 token_type_ids[:, :len(input_ids)] 与 input_ids==image_token_id，断言形状一致且 mismatch=0；修复 待定（issue 作者称已备好每个 trainer 一条测试的 PR，未给 PR 链接；建议 add_special_tokens=bos_token is None or not prompts_text[0].startswith(bos_token)）
+- **来源**：https://github.com/huggingface/trl/issues/9113
 
 ## 模型定义
 
@@ -7757,8 +7928,8 @@
 - **原因行为**：DTensor.clone() 未走 DTensor 分支，回落到 mint.clone/copy.deepcopy 返回普通 Tensor，丢失 mesh/placements/全局形状；to() 能保留布局，只有 clone 丢。
 - **影响对象**：优化器状态（静默错误）
 - **影响详情**：Ascend FSDP 训练 Device Engram：Sinkhorn.load_state_dict 对动量 to().clone()，to() 保留 Shard(0)、clone() 返回普通 Tensor 丢 mesh/placements/全局形状；续训数值可一致，但再次存档动量丢片。
-- **改进措施**：检测 在 Ascend 上构造 DTensor（Shard(0)），调用 .clone() 后断言 isinstance(dt.clone(), DTensor) 且 mesh/placements/全局形状不变；在 Sinkhorn.load_state_dict 的动量路径复验存盘分片。；修复 待定（#29903 open，2026-12-16；建议 msadapter/_tensor.py 与 msadapter/ops/other.py 的 clone 入口加 DTensor 分支复用原 _spec，未见 PR）
-- **来源**：https://atomgit.com/mindspore/mindspore/issues/29903
+- **改进措施**：检测 在 Ascend 上构造 DTensor（Shard(0)），调用 .clone() 后断言 isinstance(dt.clone(), DTensor) 且 mesh/placements/全局形状不变；在 Sinkhorn.load_state_dict 的动量路径复验存盘分片。；修复 修复 PR https://atomgit.com/mindspore/mindspore/merge_requests/93701（open，2026-12-18，mirror mindspore-ai/mindspore#815）：保留两个 clone 入口的 DTensor 布局；#29903 未见独立 PR，未核实合入/发布
+- **来源**：https://atomgit.com/mindspore/mindspore/issues/29903；https://atomgit.com/mindspore/mindspore/issues/29931
 
 ### TRN-1021 `deepspeed_zero3_universal_ckpt_group_hparams_step_shared` ZeRO-3 universal ckpt 参数组超参串组
 
@@ -11592,6 +11763,17 @@
 - **改进措施**：检测 用 CorDA/ASTRA/LoRA-GA/LoftQ 及大小写变体 OLoRA 创建 LoRA，学习率 0 跑 1 步 DPO/GRPO，断言 loss==ln(2) 且 reference 与初始策略 logits 一致；检查 peft_config 中是否存在冻结 ref adapter。；修复 待定（#9092 open，2026-12-17；报告者称由测试 PEFT LoRA init 时发现，未见 PR）
 - **来源**：https://github.com/huggingface/trl/issues/9092
 
+### TRN-1050 `verl_vllm_sparse_nccl_cutedsl_w13_corrupt` verl sparse_nccl 遇 CuTe-DSL 写坏 w13
+
+`故障` · `pending_audit` · `rl` · `documented` · `NEW` · 发现 2026-12-19
+
+- **原因对象**：RL训练回路 / verl / vllm_sparse_nccl 权重同步
+- **原因行为**：vLLM 0.35 在 SM90 默认选 FlashInfer CuTe-DSL MoE，加载后把 w13 改成 [up|gate] 交错布局；SparseNCCL 权重补丁按 checkpoint 行号直写，未重交错
+- **影响对象**：模型权重；输出内容（静默错误）
+- **影响详情**：vLLM 0.35 + verl main，Qwen3-30B-A3B bf16：首次全量 seed 后 w13 gate/up 行错位，无报错生成乱码；4 个 prompt 贪心 token 0/4 与 fresh load 一致，moe_backend=triton 对照 4/4
+- **改进措施**：检测 SM90 + vLLM 0.35 下 sparse_nccl 首轮 seed 后比对引擎 w13 与 fresh load 张量并逐 token 比对贪婪输出；检查 moe_backend 实际选择与 w13 布局；修复 规避：vLLM sparse 示例固定 moe_backend="triton"（issue 实测 4/4 恢复）；vllm#73265 文档已声明 FlashInfer/AITER 不支持 sparse NCCL，vllm#66002 仅提议告警；未见 verl 侧修复 PR
+- **来源**：https://github.com/verl-project/verl/issues/9357
+
 ## 观测/评测
 
 ### TRN-0096 `metric_flush_key_set_rank_local_contamination` GRPO/RLOO 指标 flush 按本地 key 集合聚合致混列/死锁
@@ -11727,7 +11909,7 @@
 - **影响对象**：指标/日志（静默错误）
 - **影响详情**：无 crash；padding 行越多，rollout_corr/log_ppl_abs_diff、training_ppl 等训推 gap 指标越小（同批加 0/1/3 行单调漂移），真实 token 的 logprob 不变；下游 is_padding 过滤救不回已算入的均值。
 - **改进措施**：检测 待定；修复 待定
-- **来源**：https://github.com/verl-project/verl/issues/7771
+- **来源**：https://github.com/verl-project/verl/issues/7771；https://github.com/verl-project/verl/issues/9342
 
 ### TRN-0265 `wandb_step_commit_drops_later_logs_same_step` torchtitan W&B 每次 log 即提交 step，验证指标被丢
 

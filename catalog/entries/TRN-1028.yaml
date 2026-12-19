@@ -32,6 +32,8 @@ evidence:
   kind: gitcode_issue
 - url: https://gitcode.com/cann/ops-nn/issues/13059
   kind: gitcode_issue
+- url: https://gitcode.com/cann/ops-nn/issues/13253
+  kind: gitcode_issue
 relations:
 - kind: cross
   target: INF-2923
@@ -42,6 +44,8 @@ original:
   trigger_surface: Atlas A2 910B3 + CANN 9.3.0.P253；aclnnThreshold（A2 legacy threshold_v2.py）或 aclnnThresholdBackward（op_api），INT32 的 self/gradOutput/threshold 且 |x|>2^24；C++ 复现。
   discovery: 2026-12-18 每日扫描
   source_kind: gitcode_issue
+  notes:
+  - '2026-12-19 同机制新实例：cann/ops-nn #13253（open，2026-12-18）InplaceThreshold INT32 输入 |x|>2^24 时静默错误（16777217 误判为 <=16777216 且原地透传值被改写），与 #13035/#13059 同一 fp32 比较机制，补证据不另建条。'
 migration:
   method: scan
   scanned: '2026-12-18'
@@ -55,3 +59,8 @@ migration:
     - kimi-k3.1-pro
     - glm-5.3
     - qwen3.8-max
+  updates:
+  - date: '2026-12-19'
+    fields:
+    - evidence
+    - original.notes

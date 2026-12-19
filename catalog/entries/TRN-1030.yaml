@@ -38,6 +38,8 @@ original:
   trigger_surface: TRL DPOTrainer/GRPOTrainer(beta!=0)/KTOTrainer/RLOOTrainer + peft LoraConfig 且 init_lora_weights 为 corda/astra/lora_ga/loftq/OLoRA；Qwen2.5-0.5B 单卡或 CPU 可复现。
   discovery: 2026-12-18 每日扫描
   source_kind: github_issue
+  notes:
+  - 2026-12-19 回访：#9092 已 closed（13:53）；修复/发布未核实，机制判定不变。
 migration:
   method: scan
   scanned: '2026-12-18'
@@ -50,3 +52,7 @@ migration:
     panel: []
     rewritten:
     - title
+  updates:
+  - date: '2026-12-19'
+    fields:
+    - original.notes

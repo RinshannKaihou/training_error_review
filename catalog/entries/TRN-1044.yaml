@@ -18,7 +18,7 @@ effect:
   visibility: 静默错误
 mitigation:
   detect: 给 AlltoAllMatmul/MatmulAlltoAll 传入转置或隔列切片的非连续 x2 视图，与按逻辑值计算（或先 .contiguous()）的参考对拍；不支持的输入期望首段返回 161002。
-  fix: '修复 PR https://gitcode.com/cann/ops-transformer/merge_requests/20060（open，2026-12-17）：修复非转置情况下非连续 x2 的静默错值，关联 issue #8841；未合入/未发布'
+  fix: '修复 PR https://gitcode.com/cann/ops-transformer/merge_requests/20060（merged，2026-12-18）：修复非转置情况下非连续 x2 的静默错值，关联 issue #8841；发布版本未核实'
 labels:
   stage:
   - shared
@@ -41,6 +41,8 @@ original:
   trigger_surface: 'cann/ops-transformer MC2 AlltoAllMatmul/MatmulAlltoAll，非转置模式，x2 为非连续视图（transpose/隔列切片）；issue #8841 与修复 PR !20060。'
   discovery: 2026-12-18 每日扫描
   source_kind: gitcode_issue
+  notes:
+  - 2026-12-19 回访：修复 PR !20060 已 merged（08:55）；发布版本未核实，机制判定不变。
 migration:
   method: scan
   scanned: '2026-12-18'
@@ -56,3 +58,8 @@ migration:
     - qwen3.8-max
     uncertain:
     - title
+  updates:
+  - date: '2026-12-19'
+    fields:
+    - mitigation.fix
+    - original.notes

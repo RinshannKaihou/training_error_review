@@ -21,5 +21,8 @@
 | 纯编译融合未命中或回退慢速备用核（如 [cann/ops-nn #8308](https://gitcode.com/cann/ops-nn/issues/8308)、[Ascend/pytorch #5855](https://gitcode.com/Ascend/pytorch/issues/5855)） | 计算精度与梯度完全无损，仅耗时或融合覆盖率退化，按纯性能问题退役（`TRN-0647`、`TRN-0627`），不占静默正确性故障编号。 |
 | C++ `aclnn` 两段式直调契约外负向用例（如 `eps=-1`、`groupList` 负数、非大模型传统 CV/ML 算子） | 正常 PyTorch / LLM 训练路径在前端或契约层不可达的 GIGO 负向输入及脱离大模型训练路径的传统算子，2026-11-17 批量退役并不再收录。 |
 | [cann/ops-nn #12024](https://gitcode.com/cann/ops-nn/issues/12024)（InplaceAddRmsNorm/AddRmsNorm arch35 混合 dtype 静默错值） | 上游 2026-12-05 以「非问题」关闭：公开 aclnn 路径的 executor 组合匹配对 x1=fp16+x2=fp32 直接以 161002 拒绝，ascend950 binary.json 注册组合全为同 dtype；静默错值只在 TTK 内核直调的内部测试路径复现，正常训练调用的公开路径不可达。 |
+| [cann/ops-math #6325](https://gitcode.com/cann/ops-math/issues/6325)（aclnnPowTensorScalar A2 未校验 exponent 取值范围/整型负指数） | 契约外非法入参（负指数、超范围 exponent）未被拒绝的 GIGO 负向用例，正常 PyTorch/训练路径不接受这类 exponent，按 2026-11-17 GIGO 口径拒收。 |
+| [cann/ops-transformer #10099](https://gitcode.com/cann/ops-transformer/issues/10099)（FlashAttentionScoreGrad keepProb=NaN 绕过 host 范围校验） | 非法入参校验缺口：keepProb 传 NaN 才触发，合法 dropout 概率路径不可达；修复 PR !20181 也只是拒绝 NaN，无静默错值，按 GIGO/校验口径拒收。 |
+| [cann/ops-nn #13242](https://gitcode.com/cann/ops-nn/issues/13242)（clipped_swiglu_grad 未拦截 NaN/+Inf 及超 float 上界 limit） | 非法入参校验缺口：NaN/+Inf/超出 float 上界的 limit 属契约外输入，正常训练不会传入，无合法配置下的静默正确性证据，拒收。 |
 
 种子期没有「引用被证伪后又恢复」的条目。出现时按日期追加（须附完整规范 URL）。

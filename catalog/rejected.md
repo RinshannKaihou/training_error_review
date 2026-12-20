@@ -25,4 +25,9 @@
 | [cann/ops-transformer #10099](https://gitcode.com/cann/ops-transformer/issues/10099)（FlashAttentionScoreGrad keepProb=NaN 绕过 host 范围校验） | 非法入参校验缺口：keepProb 传 NaN 才触发，合法 dropout 概率路径不可达；修复 PR !20181 也只是拒绝 NaN，无静默错值，按 GIGO/校验口径拒收。 |
 | [cann/ops-nn #13242](https://gitcode.com/cann/ops-nn/issues/13242)（clipped_swiglu_grad 未拦截 NaN/+Inf 及超 float 上界 limit） | 非法入参校验缺口：NaN/+Inf/超出 float 上界的 limit 属契约外输入，正常训练不会传入，无合法配置下的静默正确性证据，拒收。 |
 
+| [cann/ops-math #6372](https://gitcode.com/cann/ops-math/issues/6372)（aclnnHistc RegBase min/max 标量校验缺口，修复 !9705 open） | RegBase 路径对 uint64>INT64_MAX、超出 float 值域的有限 double、complex 标量等契约外非法入参未返回 161002；正常合法标量路径无静默错误，按 GIGO 口径拒收。 |
+| [cann/ops-nn #13298](https://gitcode.com/cann/ops-nn/issues/13298)（aclnnApplyAdamax CheckScalarValues 未拦截 NaN/Inf 标量，修复 !21064 open） | 非法入参校验缺口：epsilon/beta1Power/beta1/beta2/lr 传 NaN/Inf 才绕过范围校验，正常训练不会传入，按 GIGO 口径拒收。 |
+| [cann/ops-math #6368](https://gitcode.com/cann/ops-math/issues/6368)（aclnnSilentCheckV2 CheckAttrParams NaN/Inf 阈值/beta1 绕过，修复 !9700 open） | 非法配置入参校验缺口：cThreshL1/cThreshL2/beta1 传 NaN/Inf 才绕过，合法配置下无静默失效证据，按 GIGO 口径拒收。 |
+| [cann/ops-nn #13303](https://gitcode.com/cann/ops-nn/issues/13303)（InplaceApplyAddSign float32 精度比对，修复 !21045 open） | 单次乘加融合与两步舍入的结构差异，相消点相对误差被放大、多数元素为 ULP 级；属舍入差异/精度容差，未证实训练任务影响，不入编目。 |
+
 种子期没有「引用被证伪后又恢复」的条目。出现时按日期追加（须附完整规范 URL）。

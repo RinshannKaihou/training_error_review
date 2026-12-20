@@ -4,7 +4,7 @@ slug: trl_grpo_constant_reward_sum_then_normalize
 aliases: []
 title: TRL GRPO 同酬组浮点残差致非零 advantage
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: RL训练回路
@@ -33,6 +33,7 @@ evidence:
 relations:
 - kind: var
   target: TRN-0911
+pattern: PAT-TRN-0092
 original:
   mechanism: 'huggingface/trl #9137（open，2026-12-19，main 24adb7d5）：GRPOTrainer 默认聚合 sum_then_normalize（grpo_trainer.py L3074-L3102）在组内对 reward 求均值、中心化后除以 nanstd+1e-4。当一个 prompt 的 8 条 completion 对两个 reward function 都取相同值时，理论 advantage 应为 0；但 fp32 下加权总酬 1.2 的精确值是 1.2000000476837158，CPU 组均值却是 1.1999999284744263，1-ULP 残差除以 nanstd+1e-4 被放大。issue 是 #8944（已合并，修 normalize_then_sum）的后续：实测 weight=0.2 得到 advantage=0.001190575654618442、首步 grad_norm=0.000845428672619164，weight=0.3 得到 -0.001190575654618442，weight=0.25 才为 {0.0}；scale_rewards=''batch'' 同现，''none'' 下减法也留残差。报告者局部实验（对组内非缺失加权总酬完全相等的组只用公共基线）使三组均归零，但尚未上 GPU/分布式/长跑。'
   source: https://github.com/huggingface/trl/issues/9137
@@ -42,3 +43,14 @@ original:
 migration:
   method: scan
   scanned: '2026-12-20'
+  updates:
+  - date: '2026-12-20'
+    fields:
+    - pattern
+  audit:
+    round: daily-audit-2026-12-20
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel: []

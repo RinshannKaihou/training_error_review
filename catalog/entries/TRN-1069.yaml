@@ -4,7 +4,7 @@ slug: opstransform_recurrent_kda_arch22_pipe_barrier
 aliases: []
 title: RecurrentKda arch22 缺屏障读陈旧尾元素
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -15,7 +15,7 @@ effect:
   objects:
   - 数值结果
   - 隐状态
-  detail: 910B4 仅两状态写回都关时 attnOut BF16 各 V 分块末 2 元素错：48 例中 flags=00 12/12 FAIL（max_abs 0.0042~0.1926），flags=01/10/11 36/36 PASS；同输入 100 次 5 个不同输出哈希。
+  detail: 910B4 仅 outputFinalState/inplaceFinalState 均关时，attnOut 每个 V 分块最后 2 个元素读到上一步/上一段陈旧值并非确定；flags=00 12/12 FAIL，max_abs 最大约0.19，其余 PASS，同输入 100 次 5 个哈希。
   visibility: 不可复现
 mitigation:
   detect: 待定
@@ -44,3 +44,15 @@ original:
 migration:
   method: scan
   scanned: '2026-12-20'
+  audit:
+    round: daily-audit-2026-12-20
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
+    - detail

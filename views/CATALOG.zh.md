@@ -3,7 +3,7 @@
 > 本文件由 `python3 tools/catalog_tool.py build` 从 `catalog/entries/*.yaml` 生成，**不要手改**。
 > 字段说明见 `catalog/SCHEMA.md`，受控词表见 `catalog/vocab.yaml`。
 
-共 1069 条；状态：active 1021、merged 4、pending_audit 12、retired 32
+共 1069 条；状态：active 1031、merged 4、pending_audit 2、retired 32
 
 | 原因子系统 | 条数 |
 |---|---|
@@ -4181,7 +4181,7 @@
 
 ### TRN-1062 `megatron_dsa_online_softmax_masked_tile_nan` Megatron DSA 在线 softmax 全掩码首块 NaN
 
-`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-20
+`故障` · `active` · `pretrain` · `documented` · `NEW` · 发现 2026-12-20
 
 - **原因对象**：算子/内核 / megatron-lm / DSA 在线 softmax kernel
 - **原因行为**：在线 softmax 以 running_max=-inf 起步且不守卫全掩码块：首块 topk_indices 全为未来 token 时 exp(-inf-(-inf)) 变 NaN 并永久污染 running_sum。
@@ -4192,12 +4192,12 @@
 
 ### TRN-1063 `megatron_batch_invariant_triton_matmul_tf32` Megatron batch-invariant FP32 走 TF32
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-20
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-20
 
 - **原因对象**：算子/内核 / megatron-lm / matmul_persistent kernel
 - **原因行为**：Triton matmul_persistent 调 tl.dot 未传 input_precision；Ampere+ 的 FP32 输入默认按 TF32 计算，不读 allow_tf32=False。
 - **影响对象**：数值结果（静默错误）
-- **影响详情**：allow_tf32=False 且 set_batch_invariant_mode(backend='triton') 时，128x128 FP32 矩阵 mm 与 FP64 最大误差 4.06e-2（原生 1.14e-5，约 3500 倍），输出降为 TF32；te_native 不受影响。
+- **影响详情**：allow_tf32=False且batch-invariant backend='triton'时，Ampere+ FP32 mm/addmm仍按TF32；与FP64最大误差torch.mm 1.144409e-05、triton 4.056549e-02；te_native不受影响。
 - **改进措施**：检测 待定；修复 待定（issue open，2026-12-19；建议 FP32 输入显式指定 input_precision 或遵循 allow_tf32；未见修复 PR）
 - **来源**：https://github.com/NVIDIA/Megatron-LM/issues/10887
 
@@ -4214,7 +4214,7 @@
 
 ### TRN-1068 `opsmath_cdist_backward_subnormal_nan_grad_decay` aclnnCdistBackward 次正规 NaN 与梯度衰减
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-20
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-20
 
 - **原因对象**：算子/内核 / cann / CdistGrad arch22 次正规路径
 - **原因行为**：arch22 CdistGrad 的 DivHighPrec 对次正规 |diff|/cdist 无预缩放，商溢出为 NaN；p=2 路径无条件在 cdist 加 1e-38，次正规距离下梯度被放大分母衰减 87%–99.99%。
@@ -4225,12 +4225,12 @@
 
 ### TRN-1069 `opstransform_recurrent_kda_arch22_pipe_barrier` RecurrentKda arch22 缺屏障读陈旧尾元素
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-20
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-20
 
 - **原因对象**：算子/内核 / cann / RecurrentKda arch22
 - **原因行为**：arch22 RecurrentKda 在 auto-sync=off 下 ReduceSumDispatch 后漏 PipeBarrier<PIPE_V>；flags=00 跳过状态写回后 Cast 紧跟归约，读陈旧值且非确定。
 - **影响对象**：数值结果；隐状态（不可复现）
-- **影响详情**：910B4 仅两状态写回都关时 attnOut BF16 各 V 分块末 2 元素错：48 例中 flags=00 12/12 FAIL（max_abs 0.0042~0.1926），flags=01/10/11 36/36 PASS；同输入 100 次 5 个不同输出哈希。
+- **影响详情**：910B4 仅 outputFinalState/inplaceFinalState 均关时，attnOut 每个 V 分块最后 2 个元素读到上一步/上一段陈旧值并非确定；flags=00 12/12 FAIL，max_abs 最大约0.19，其余 PASS，同输入 100 次 5 个哈希。
 - **改进措施**：检测 待定；修复 修复 PR https://gitcode.com/cann/ops-transformer/merge_requests/20194（open，2026-12-19，补 PipeBarrier<PIPE_V>()；未合入/未发布）
 - **来源**：https://gitcode.com/cann/ops-transformer/issues/10114；https://gitcode.com/cann/ops-transformer/merge_requests/20194
 - **关联**：cross:INF-2987
@@ -6815,7 +6815,7 @@
 
 ### TRN-1070 `opsnn_fake_quant_affine_subnormal_ftz` FakeQuant arch35 次正规除法 FTZ 错掩码
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-20
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-20
 
 - **原因对象**：量化 / cann / FakeQuant arch35 kernel
 - **原因行为**：arch35 的 Reg::Div<float> 对次正规 scale/x 执行 FTZ，0<|scale|<2^-126 时商变 ±Inf/NaN，mask 大面积 False、out 被钳到边界。
@@ -6827,12 +6827,12 @@
 
 ### TRN-1071 `opsnn_add_rms_norm_dynamic_quant_overflow_mode` AddRmsNormDynamicQuant 溢出模式污染输出
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-20
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-20
 
 - **原因对象**：量化 / cann / AddRmsNormDynamicQuant
-- **原因行为**：arch35 SingleRow 外层 SetOverflowMode<T_Y>(0) 覆盖整行循环，把 CTRL[60] 置饱和；非量化 bf16/fp16 输出 x_out/y4 的 Cast 遵循该位，NaN/溢出被改写。
+- **原因行为**：arch35 SingleRow 外层 SetOverflowMode<T_Y>(0) 覆盖整行循环；当量化输出 T_Y 为 hifloat8/fp8_e4m3fn/fp8_e5m2 时 CTRL[60] 置为饱和模式 0。
 - **影响对象**：数值结果；隐状态（静默错误）
-- **影响详情**：950PR V1/V2 的 SingleRow 分支中，x1/x2 全 NaN 时 y4/x_out 正确率 0%（PERF 分支 100%）；x1=x2=50000 fp16 时 x_out 应为 +inf 却写错；bfloat16/float16×hifloat8/fp8 各组合均复现。
+- **影响详情**：950PR V1/V2 SingleRow 且 dst_type 为 hifloat8/fp8_e4m3fn/fp8_e5m2 时，x1 全 NaN 致 y4/x_out 正确率 0%（PERF 100%）；float16 下 x1=x2=50000 的 x_out 应为 +inf 却写错。
 - **改进措施**：检测 待定；修复 修复 PR https://gitcode.com/cann/ops-nn/merge_requests/21077（open，2026-12-19，收窄 SetOverflowMode 作用域；未合入/未发布）
 - **来源**：https://gitcode.com/cann/ops-nn/merge_requests/21077
 - **关联**：cross:INF-2986
@@ -7146,12 +7146,12 @@
 
 ### TRN-1047 `msswift_qwen4moe_pt_template_wrapper` ms-swift Qwen4Moe 预训练注入 20 token 包装
 
-`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-19
+`故障` · `active` · `pretrain` · `documented` · `NEW` · 发现 2026-12-19
 
 - **原因对象**：分词/模板 / ms-swift / Qwen4MoeTemplate 预训练编码
 - **原因行为**：Qwen4MoeTemplate 编码不检查 use_chat_template 与 add_non_thinking_prefix，megatron pt 也强制加 system/think/im_end 包装
 - **影响对象**：输入编码；训练样本流（静默错误）
-- **影响详情**：megatron pt 每段原文多 18 token 前缀+2 token 后缀；max_length=2048 下 2029..2048 token 块溢出被丢弃（19.17%），连续 10 次取不到样本即 ValueError
+- **影响详情**：megatron pt 每个 CPT 块 +20 token；离线 packed max_length=2048 且 truncation_strategy=delete 时 2029..2048 token 块静默溢出被丢弃（19.17%），连续 10 次取不到样本即 ValueError。
 - **改进措施**：检测 use_chat_template=False 编码单 token 原文断言 delta=0；检查输出是否含 <|im_start|>system/<think>；统计 packing 溢出丢弃率；修复 待定（issue 建议 use_chat_template=False 时回退原始 token 编码或暴露 --add_eos；已验证规避 --template dummy（delta=1）或逐样本 add_eos:false（delta=0）；未见 PR）
 - **来源**：https://github.com/modelscope/ms-swift/issues/10847
 
@@ -11857,7 +11857,7 @@
 
 ### TRN-1064 `trl_grpo_constant_reward_sum_then_normalize` TRL GRPO 同酬组浮点残差致非零 advantage
 
-`故障` · `pending_audit` · `rl` · `documented` · `var` · 发现 2026-12-20
+`故障` · `active` · `rl` · `documented` · `var` · 发现 2026-12-20
 
 - **原因对象**：RL训练回路 / trl / GRPO sum_then_normalize
 - **原因行为**：默认 sum_then_normalize 对组内加权总酬减均值再除(nanstd+1e-4)；同酬组 fp32 均值有 1-ULP 残差，被小 std 放大成非零 advantage。
@@ -11869,23 +11869,23 @@
 
 ### TRN-1065 `trl_sync_ref_model_resume_resets_ref` TRL sync_ref_model resume 参考模型重置
 
-`故障` · `pending_audit` · `rl` · `documented` · `NEW` · 发现 2026-12-20
+`故障` · `active` · `rl` · `documented` · `NEW` · 发现 2026-12-20
 
 - **原因对象**：RL训练回路 / trl / SyncRefModelCallback 检查点
 - **原因行为**：sync_ref_model=True 时 SyncRefModelCallback 周期把策略混入 ref_model，但 checkpoint 只存 policy；resume 后 ref_model 回到初始权重且无告警。
-- **影响对象**：训练信号；模型权重（静默错误）
+- **影响对象**：模型权重；训练信号（静默错误）
 - **影响详情**：DPO 4 步在 step2 存 ckpt，resume 跑 step3-4 后 ref_model 与不中断 run 最大差 3.603e-2（期望 0）；KTO/GRPO/RLOO 共用同一路径，resume 后 DPO loss 偏离。
 - **改进措施**：检测 待定；修复 待定（issue open，2026-12-19；报告者称可把 ref_model 参数随 checkpoint 保存并在 resume 加载；未见修复 PR）
 - **来源**：https://github.com/huggingface/trl/issues/9144
 
 ### TRN-1066 `verl_lora_bucket_overwrite_layerwise_logprob` verl 未合并 LoRA bucket 同步读错权重
 
-`故障` · `pending_audit` · `rl` · `documented` · `NEW` · 发现 2026-12-20
+`故障` · `active` · `rl` · `documented` · `NEW` · 发现 2026-12-20
 
 - **原因对象**：RL训练回路 / verl / BucketReceiver 零拷贝视图
 - **原因行为**：接收端把复用 IPC buffer 的零拷贝视图交给回调后即 ack，sender 用下一桶覆盖；vLLM layerwise reload 延迟消费旧视图，读到下一桶字节。
 - **影响对象**：模型权重；训练信号；输出分布（静默错误）
-- **影响详情**：Qwen3-4B 2048MB bucket、unmerged LoRA+dummy 时 L6/L27 gate_up_proj 混入错桶；step1 rollout/actor logprob 差 mean 0.761/max 48.8；4096MB 或 clone 后 0.011/1.76。
+- **影响详情**：Qwen3-4B 2048MB、未合并LoRA+dummy时L6/L27 gate_up_proj读错；step1 logprob差mean0.761/max48.8；4096MB为0.011/1.80/0.998/0.088，clone后2048MB为0.011/1.76/0.998/0.094
 - **改进措施**：检测 待定；修复 待定（issue open，2026-12-19；报告者给出 one-line 修复：load_weights 前对每个 bucket tensor clone，并称已有 PR + CPU 测试但未附 PR 编号）
 - **来源**：https://github.com/verl-project/verl/issues/9371
 

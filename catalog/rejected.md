@@ -29,5 +29,8 @@
 | [cann/ops-nn #13298](https://gitcode.com/cann/ops-nn/issues/13298)（aclnnApplyAdamax CheckScalarValues 未拦截 NaN/Inf 标量，修复 !21064 open） | 非法入参校验缺口：epsilon/beta1Power/beta1/beta2/lr 传 NaN/Inf 才绕过范围校验，正常训练不会传入，按 GIGO 口径拒收。 |
 | [cann/ops-math #6368](https://gitcode.com/cann/ops-math/issues/6368)（aclnnSilentCheckV2 CheckAttrParams NaN/Inf 阈值/beta1 绕过，修复 !9700 open） | 非法配置入参校验缺口：cThreshL1/cThreshL2/beta1 传 NaN/Inf 才绕过，合法配置下无静默失效证据，按 GIGO 口径拒收。 |
 | [cann/ops-nn #13303](https://gitcode.com/cann/ops-nn/issues/13303)（InplaceApplyAddSign float32 精度比对，修复 !21045 open） | 单次乘加融合与两步舍入的结构差异，相消点相对误差被放大、多数元素为 ULP 级；属舍入差异/精度容差，未证实训练任务影响，不入编目。 |
+| [cann/ops-nn #13284](https://gitcode.com/cann/ops-nn/issues/13284)（aclnnAddRelu alpha=NaN 被 `!(alpha>1||alpha<1)` 误判为 alpha==1，跳过缩放，2026-12-20 closed） | 契约外非法标量：alpha=NaN 不在合法取值域，正常训练不会传入，按 GIGO 口径拒收。 |
+| [cann/ops-math #6376](https://gitcode.com/cann/ops-math/issues/6376)（aclnnDropoutDoMask CheckProbability 仅判 prob>1 或 prob<0，NaN 绕过） | 契约外非法入参：prob=NaN 才绕过校验，合法 dropout 概率路径不可达，按 GIGO 口径拒收。 |
+| [cann/ops-math #6375](https://gitcode.com/cann/ops-math/issues/6375)（ReduceSumV2 axes=2 未拦截、返回成功并产出 [rows,0]） | 契约外非法 axes 输入；合法 axes 路径无静默错误证据，按 GIGO 口径拒收。 |
 
 种子期没有「引用被证伪后又恢复」的条目。出现时按日期追加（须附完整规范 URL）。

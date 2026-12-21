@@ -19,7 +19,7 @@ effect:
   visibility: 静默错误
 mitigation:
   detect: 用 forward_pre_hook 在 scoring pass 比对 token_type_ids[:, :len(input_ids)] 与 input_ids==image_token_id，断言形状一致且 mismatch=0
-  fix: 待定（issue 作者称已备好每个 trainer 一条测试的 PR，未给 PR 链接；建议 add_special_tokens=bos_token is None or not prompts_text[0].startswith(bos_token)）
+  fix: issue 2026-12-20 closed completed（维护者指派报告者修复，未记录关联 PR/commit；发布状态未核实）；修复规则仍为 add_special_tokens 仅在渲染文本不以 BOS 开头时开启
 labels:
   stage:
   - rl
@@ -37,6 +37,8 @@ original:
   behavior: 用 TRL 的 GRPO/RLOO/Distillation 在 Gemma3 多模态数据上训练时，scoring pass 里 token_type_ids 因重复 BOS 比 input_ids 长一位并错位：每行的第一个图像 token 被当成文本、最后一个图像 token 之后的 token 被当成图像，图像的因果/双向注意力块随之错位；训练不会报错，但评分 logprob 相对真实前向平均偏 0.03 nats（最大 0.13），打分与压缩梯度都建立在错位的图上。
   trigger_surface: TRL main 726b6fdc（TRL 1.21.0.dev0）+ Gemma3 多模态模型（含 vision）+ GRPO/RLOO/Distillation 图片 prompt 评分 pass；transformers 5.27.1
   discovery: 2026-12-19 每日扫描
+  notes:
+  - 2026-12-21 回访：issue 于 2026-12-20T06:49Z 由维护者 albertvillanova 关闭为 completed（2026-12-18 指派给报告者，要求同步修 GRPO/RLOO/Distillation 并补无 BOS 模板用例）；events 未记录关联 PR/commit，发布状态未核实。
 migration:
   method: scan
   scanned: '2026-12-19'
@@ -50,3 +52,10 @@ migration:
     - kimi-k3.1-pro
     - glm-5.3
     - qwen3.8-max
+  updates:
+  - date: '2026-12-21'
+    fields:
+    - original.notes
+  - date: '2026-12-21'
+    fields:
+    - mitigation.fix

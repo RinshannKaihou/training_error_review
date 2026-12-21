@@ -4,7 +4,7 @@ slug: opsmath_non_finite_check_autosync_off_hazards
 aliases: []
 title: NonFiniteCheck 手动同步缺屏障
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -33,6 +33,7 @@ evidence:
 relations:
 - kind: var
   target: TRN-1074
+pattern: PAT-TRN-0106
 original:
   mechanism: 'cann/ops-math #6382（open，2026-12-20，master 6f62196）：math/non_finite_check/CMakeLists.txt 对 dav_3510 / dav_9201 / dav_9202 显式配置 AUTO_SYNC false。在 Ascend 910B3 上用 bisheng --cce-auto-sync=off --cce-enable-sanitizer -gline-tables-only 编译并跑 mssanitizer --tool=racecheck，non_finite_check_n_d.h 存在三处同步缺陷：1）L211 T2 maxValue=workLocal.GetValue(0)（PIPE_S 读 tempValBuf）后直接 L218 ReduceMin<T2>(workLocal,...)（PIPE_V 覆写同一 tempValBuf），L222 minValue=workLocal.GetValue(0) 后下一 tile L207 ReduceMax<T2>(workLocal,...) 复用同一 TBuf，均缺 HardEvent::S_V；2）BF16 路径 L193 Cast(copyInLTFloat, copyInLT) 经 TQue<VECIN> 传给 L207 ReduceMax，VECIN 只插 MTE2→V 不插 PipeBarrier<PIPE_V>，形成 V→V RAW；3）blockIdx==0 初始化 foundFlagGM 时 L111 DataCopyPad(foundFlagGM, dupLT, ...) 后直接 L113 SyncAll() 与 L207 ReduceMax 复用 tempValBuf，缺 MTE3_V/MTE3_S 等待。'
   source: https://gitcode.com/cann/ops-math/issues/6382
@@ -42,3 +43,14 @@ original:
 migration:
   method: scan
   scanned: '2026-12-21'
+  updates:
+  - date: '2026-12-21'
+    fields:
+    - pattern
+  audit:
+    round: daily-audit-2026-12-21
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel: []

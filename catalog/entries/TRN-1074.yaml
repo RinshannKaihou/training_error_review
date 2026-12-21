@@ -4,7 +4,7 @@ slug: opsnn_foreach_nonfinite_unscale_autosync_off_hazards
 aliases: []
 title: ForeachNonFiniteCheckAndUnscale 漏同步
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -31,6 +31,7 @@ evidence:
 - url: https://gitcode.com/cann/ops-nn/issues/13338
   kind: gitcode_issue
 relations: []
+pattern: PAT-TRN-0106
 original:
   mechanism: 'cann/ops-nn #13338（open，2026-12-20，master 8ead13e）：foreach/foreach_non_finite_check_and_unscale/op_kernel 的 CMakeLists.txt 对 ascend310p / ascend910b / ascend910_93 / kirinx90 / kirin9030 显式配置 AUTO_SYNC false。在 Ascend 910B3（dav-2201）、CANN 9.1.0 上用 bisheng --cce-auto-sync=off --cce-enable-sanitizer -gline-tables-only 编译并用 mssanitizer --tool=racecheck 运行，foreach_non_finite_check_and_unscale_n_d.h 实测三类缺陷：1）L193 float maxValue = workLocal.GetValue(0)（PIPE_S 读）后直接 L199 ReduceMin<float>(workLocal, ...)（PIPE_V 覆写同一 workLocal），L203 minValue=workLocal.GetValue(0) 后下一 tile L189 ReduceMax 复用同一缓冲，两处缺 HardEvent::S_V；2）FP16/BF16（ORIG_DTYPE_SCALED_GRADS != DT_FLOAT）路径中 CastToFloat L242 Cast 与 Compute L189 ReduceMax、Compute L211 Muls 与 CastToOriginalType L252 Cast 之间因 TQue 只同步搬运不插 PIPE_V 屏障，产生 V→V RAW；3）L195/L205 foundInfGM.SetValue(0, 1.0) 后未调 DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>，标量写回可能未及时落盘；对照同家族 ops-math NonFiniteCheckND 已有刷回。复现驱动为 2 核、每核 4 tile（N=4096, scaledGradsUbSize=4096）。该算子是混合精度训练梯度反缩放与 Inf 检测的标准路径；racecheck 证据明确，但 issue 未给端到端数值错误。'
   source: https://gitcode.com/cann/ops-nn/issues/13338
@@ -40,3 +41,17 @@ original:
 migration:
   method: scan
   scanned: '2026-12-21'
+  updates:
+  - date: '2026-12-21'
+    fields:
+    - pattern
+  audit:
+    round: daily-audit-2026-12-21
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max

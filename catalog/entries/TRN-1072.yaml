@@ -4,7 +4,7 @@ slug: trl_vlm_collators_drop_bos
 aliases: []
 title: TRL SFT/DPO/KTO 视觉 collator 丢 BOS
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 分词/模板
@@ -15,7 +15,7 @@ effect:
   objects:
   - 输入编码
   - 训练轨迹
-  detail: LLaVA/LLaVA-NeXT/Idefics2 经 SFT/DPO/KTO 视觉 collator 后首 token=3148（USER）而非 bos_token_id=1；tiny LLaVA 复现，训练照常运行无报错，与推理侧带 BOS 的序列不一致。
+  detail: 'tiny-Llava DPO 复现（SFT 与 KTO 同样复现）中，input_ids 有效段首 token=3148，bos_token_id=1，解码开头为 ''USER: <image>'' 而非 ''<s>''；训练照常、无报错。'
   visibility: 静默错误
 mitigation:
   detect: 在 collator 输出上解码首 token 并与 tokenizer.bos_token_id 比对；对自带 BOS 的模板（Gemma3/Idefics3）同时确认没有重复 BOS。
@@ -40,3 +40,15 @@ original:
 migration:
   method: scan
   scanned: '2026-12-21'
+  audit:
+    round: daily-audit-2026-12-21
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
+    - detail

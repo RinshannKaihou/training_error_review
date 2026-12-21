@@ -3,7 +3,7 @@
 > 本文件由 `python3 tools/catalog_tool.py build` 从 `catalog/entries/*.yaml` 生成，**不要手改**。
 > 字段说明见 `catalog/SCHEMA.md`，受控词表见 `catalog/vocab.yaml`。
 
-共 1078 条；状态：active 1031、merged 4、pending_audit 11、retired 32
+共 1078 条；状态：active 1041、merged 4、pending_audit 1、retired 32
 
 | 原因子系统 | 条数 |
 |---|---|
@@ -4203,7 +4203,7 @@
 
 ### TRN-1067 `opsnn_threshold_backward_fp16_threshold_narrow` aclnnThresholdBackward FP16 阈值窄化丢梯度
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-20
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-20
 
 - **原因对象**：算子/内核 / cann / ThresholdGradV2D arch22
 - **原因行为**：arch22 ThresholdGradV2D 的 FP16 分支把 float threshold 直接窄化为 half 比较；向上舍入时 half(threshold)>threshold，self 等于半精阈值的梯度被判 0。
@@ -4237,7 +4237,7 @@
 
 ### TRN-1074 `opsnn_foreach_nonfinite_unscale_autosync_off_hazards` ForeachNonFiniteCheckAndUnscale 漏同步
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-21
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-21
 
 - **原因对象**：算子/内核 / cann / NonFiniteCheck foreach 核
 - **原因行为**：CMake 显式 AUTO_SYNC false：FP32/FP16/BF16 缺 S→V 同步，FP16/BF16 缺 PIPE_V 屏障，foundInfGM 标量写后缺 DataCacheCleanAndInvalid。
@@ -4248,7 +4248,7 @@
 
 ### TRN-1075 `opsnn_deep_norm_grad_autosync_off_missing_barriers` DeepNormGrad 手动同步缺 6 类屏障
 
-`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-21
+`故障` · `active` · `pretrain` · `documented` · `NEW` · 发现 2026-12-21
 
 - **原因对象**：算子/内核 / cann / DeepNormGrad kernel
 - **原因行为**：CMake 显式 AUTO_SYNC false；CutD/MergeN/InitGmData 缺 PIPE_V 及 V→S、S→V、S→MTE2、MTE3→V 同步，CANN 9.3.0 预编译核同样缺。
@@ -4259,7 +4259,7 @@
 
 ### TRN-1076 `opsnn_l2_loss_workspace_clobbers_syncall` l2_loss 原始 workspace 覆盖 SyncAll 系统区
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-21
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-21
 
 - **原因对象**：算子/内核 / cann / l2_loss kernel
 - **原因行为**：把原始 workspace 而非 GetUserWorkspace 传入核，多核归约写 offset 0 覆盖 SyncAll 的 16MiB 系统区；FP32 reduceWork 仅 64B 且缺多类屏障。
@@ -4270,29 +4270,29 @@
 
 ### TRN-1077 `opsnn_mse_loss_grad_copyout_32x_gm_oob` mse_loss_grad CopyOut 按字节当块数越界写
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-21
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-21
 
 - **原因对象**：算子/内核 / cann / mse_loss_grad CopyOut
 - **原因行为**：CopyOut 的 DataCopyParams.blockLen 填字节数却按 32B 块计数，放大 32 倍越界写 GM；CopyIn 同被 uint16 截断，TQue 深度 1 与 InitBuffer 2 不匹配。
 - **影响对象**：梯度；数值结果（静默错误）
-- **影响详情**：Ascend 910B/CANN 9.x 源码审计：输出梯度 GM 越界写可踩坏相邻张量或被 uint16 截断；tileNum==0 时 CopyIn(-1) 下溢，host tiling 空/负 shape 除零并静默返回 GRAPH_SUCCESS；未附上板实测。
+- **影响详情**：源码级：输出梯度 GM 越界写可踩坏相邻张量或被 uint16 截断；tileNum==0 时 CopyIn(-1) 下溢；typeLength==0 时 tiling 静默 GRAPH_SUCCESS，inputNum==0 致除零，负 shape 强转 UINT64_MAX。
 - **改进措施**：检测 用 memcheck 跑正常 tile 与多 tile 用例观察越界写；校验 CopyOut 使用 DataCopyPad+DataCopyExtParams，并覆盖 tileNum==0、空/负 shape、FP16/BF16 大规模输入。；修复 待定（issue 给出 DataCopyPad/DataCopyExtParams、TQue 深度改 2、补 PIPE_V 屏障、修 OOB UB slice、tile 校验与 64 位偏移、host tiling 返回 graphStatus；未见修复 PR/MR）
 - **来源**：https://gitcode.com/cann/ops-nn/issues/13355
 
 ### TRN-1078 `opsnn_kl_div_loss_grad_tque_depth_barriers` kl_div_loss_grad 队列深度错配与缺屏障
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-21
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-21
 
 - **原因对象**：算子/内核 / cann / kl_div_loss_grad kernel
 - **原因行为**：inQueGrad/inQueTarget/outQueY 模板深度 1 而 InitBuffer 按 2 初始化；Compute 与四类策略缺 PIPE_V 屏障，偏移用 uint32 截断。
 - **影响对象**：梯度；数值结果（静默错误）
-- **影响详情**：Ascend 910B/CANN 9.x 源码审计：FP16/BF16 双缓冲队列深度错配可破坏 UB 缓冲复用，FP32/FP16/BF16 四策略都有 RAW 冒险，>2^32 元素偏移被截断；issue 未附上板错值实测。
+- **影响详情**：Ascend 910B/CANN 9.x 源码审计：多 tile/双缓冲、FP32/FP16/BF16 四策略或元素数超 UINT32_MAX 时，调用可正常返回不报错，反向梯度可能出现 RAW 竞争/偏移错位导致的静默梯度错误；未给板上实测偏差。
 - **改进措施**：检测 将 TQue 深度与 InitBuffer 对齐后跑 4 个 reduction 策略的多 tile golden 对照，并覆盖大元素数 >UINT32_MAX 的偏移；mssanitizer racecheck 检查 PIPE_V 冒险。；修复 待定（issue 给出队列深度改 2、补 PipeBarrier<PIPE_V>()、globalBufferIndex 与 offset 改 uint64_t 并加 multi-tile golden UT；未见修复 PR/MR）
 - **来源**：https://gitcode.com/cann/ops-nn/issues/13345
 
 ### TRN-1079 `opsnn_l2_loss_workspace_clobbers_syncall_kl_div_v2` kl_div_v2 原始 workspace 覆盖 SyncAll 系统区
 
-`故障` · `pending_audit` · `shared` · `documented` · `var` · 发现 2026-12-21
+`故障` · `active` · `shared` · `documented` · `var` · 发现 2026-12-21
 
 - **原因对象**：算子/内核 / cann / kl_div_v2 kernel
 - **原因行为**：传原始 workspace 而非 GetUserWorkspace，多核写 workGM 覆盖 SyncAll 系统区 offset 0；DataCopyParams 长度按 uint16 截断，8 步向量链缺 PIPE_V 屏障。
@@ -4304,7 +4304,7 @@
 
 ### TRN-1080 `opsmath_non_finite_check_autosync_off_hazards` NonFiniteCheck 手动同步缺屏障
 
-`故障` · `pending_audit` · `shared` · `documented` · `var` · 发现 2026-12-21
+`故障` · `active` · `shared` · `documented` · `var` · 发现 2026-12-21
 
 - **原因对象**：算子/内核 / cann / NonFiniteCheck kernel
 - **原因行为**：CMake 对 dav_3510/9201/9202 关 AUTO_SYNC：FP32/FP16/BF16 缺 S→V 同步，BF16 缺 PIPE_V 屏障；block0 初始化 foundFlagGM 后缺 MTE3 同步。
@@ -7247,12 +7247,12 @@
 
 ### TRN-1072 `trl_vlm_collators_drop_bos` TRL SFT/DPO/KTO 视觉 collator 丢 BOS
 
-`故障` · `pending_audit` · `sft` · `documented` · `NEW` · 发现 2026-12-21
+`故障` · `active` · `sft` · `documented` · `NEW` · 发现 2026-12-21
 
 - **原因对象**：分词/模板 / trl / SFT/DPO/KTO VLM collator
 - **原因行为**：视觉 collator 对渲染文本一律 add_special_tokens=False；LLaVA/LLaVA-NeXT/Idefics2 模板不产出 BOS，训练序列缺起始 BOS。
 - **影响对象**：输入编码；训练轨迹（静默错误）
-- **影响详情**：LLaVA/LLaVA-NeXT/Idefics2 经 SFT/DPO/KTO 视觉 collator 后首 token=3148（USER）而非 bos_token_id=1；tiny LLaVA 复现，训练照常运行无报错，与推理侧带 BOS 的序列不一致。
+- **影响详情**：tiny-Llava DPO 复现（SFT 与 KTO 同样复现）中，input_ids 有效段首 token=3148，bos_token_id=1，解码开头为 'USER: <image>' 而非 '<s>'；训练照常、无报错。
 - **改进措施**：检测 在 collator 输出上解码首 token 并与 tokenizer.bos_token_id 比对；对自带 BOS 的模板（Gemma3/Idefics3）同时确认没有重复 BOS。；修复 待定（issue 作者称已有本地修复与回归测试，未给 PR 链接；建议只在渲染文本不以 BOS 开头时开 add_special_tokens）
 - **来源**：https://github.com/huggingface/trl/issues/9149
 
@@ -7483,11 +7483,11 @@
 
 ### TRN-1073 `mindformers_indexshare_key_dropped_layout_mismatch` mindformers IndexShare 旧键静默丢弃与布局错
 
-`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-21
+`故障` · `active` · `pretrain` · `documented` · `NEW` · 发现 2026-12-21
 
 - **原因对象**：模型定义 / mindformers / ConfigConverter
 - **原因行为**：ConfigConverter 未映射键仅记 warning：旧键 dsa_index_share_size 被丢、freq=1，IndexShare 静默未开；offset 的 0/1-indexed 规则与 Megatron 不同。
-- **影响对象**：隐状态；训练轨迹（静默错误）
+- **影响对象**：性能/资源；隐状态；训练轨迹（静默错误）
 - **影响详情**：12 层 freq4 offset1：本实现 FFSSSFSSSFSS、Megatron FSSSFSSSFSSS；层数 4~78 × freq 2~8 × offset 0~5 共 175 组中 135 组逐层不同；旧键配置照常启动、共享实际未开启且无报错。
 - **改进措施**：检测 转换配置后打印实际 dsa_index_topk_freq 与每层 is_index_leader 布局，与 Megatron is_dsa_skip_topk_layer 逐层对比；对旧键名做显式报错或迁移校验。；修复 待定（issue 于 2026-12-20 closed，正文称修改见关联 PR，未给出 PR 编号；旧键映射、1-indexed offset、键名统一、num_layers 整除限制、pipeline chunk 校验、负 offset 校验需一并核对，发布状态未核实）
 - **来源**：https://atomgit.com/mindspore/mindformers/issues/2594

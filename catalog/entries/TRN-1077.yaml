@@ -4,7 +4,7 @@ slug: opsnn_mse_loss_grad_copyout_32x_gm_oob
 aliases: []
 title: mse_loss_grad CopyOut 按字节当块数越界写
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -15,7 +15,7 @@ effect:
   objects:
   - 梯度
   - 数值结果
-  detail: Ascend 910B/CANN 9.x 源码审计：输出梯度 GM 越界写可踩坏相邻张量或被 uint16 截断；tileNum==0 时 CopyIn(-1) 下溢，host tiling 空/负 shape 除零并静默返回 GRAPH_SUCCESS；未附上板实测。
+  detail: 源码级：输出梯度 GM 越界写可踩坏相邻张量或被 uint16 截断；tileNum==0 时 CopyIn(-1) 下溢；typeLength==0 时 tiling 静默 GRAPH_SUCCESS，inputNum==0 致除零，负 shape 强转 UINT64_MAX。
   visibility: 静默错误
 mitigation:
   detect: 用 memcheck 跑正常 tile 与多 tile 用例观察越界写；校验 CopyOut 使用 DataCopyPad+DataCopyExtParams，并覆盖 tileNum==0、空/负 shape、FP16/BF16 大规模输入。
@@ -40,3 +40,17 @@ original:
 migration:
   method: scan
   scanned: '2026-12-21'
+  audit:
+    round: daily-audit-2026-12-21
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
+    - detail
+    uncertain:
+    - behavior

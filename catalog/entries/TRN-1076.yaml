@@ -4,7 +4,7 @@ slug: opsnn_l2_loss_workspace_clobbers_syncall
 aliases: []
 title: l2_loss 原始 workspace 覆盖 SyncAll 系统区
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -31,6 +31,7 @@ evidence:
 - url: https://gitcode.com/cann/ops-nn/issues/13357
   kind: gitcode_issue
 relations: []
+pattern: PAT-TRN-0107
 original:
   mechanism: 'cann/ops-nn #13357（open，2026-12-21，master 8ead13e）：experimental/loss/l2_loss。1）op_host/l2_loss_tiling.cpp:73-77 预留 usrSize(16MiB)+sysWorkspaceSize(16MiB)，但 op_kernel/l2_loss.cpp:22 把原始 workspace 直接传给 op.Init，而不是 AscendC::GetUserWorkspace(workspace)；多核路径（ELEMENTWISE_TPL_SCH_MODE_1）的 InitGlobalMemory(workGm,...) 与 SetAtomicAdd 会写到系统 workspace offset 0，覆盖 AscendC::SyncAll<true>() 使用的系统区。2）op_kernel/l2_loss.h:129-130/174-179/203/226：FP32 下 reduceWork 指向 tmpBuffer 末尾仅 16 个 float=64 字节的 SLOT_STRIDE 区，ReduceSum<float> 写入 ceil(tileLen/64) 个 float（现有 8448 元素 UT 已是 528B，满 24560 tile 达 1536B），越过 tileSumBuf 和 UB 末尾；half/bf16 下 reduceWork 与 tileFloat 别名。3）L198-267 的 Cast→Muls→Mul→ReduceSum 无 PipeBarrier<PIPE_V>，ReduceSum→GetValue、Duplicate→SetValue、SetValue→DataCopy、Cast→DataCopyPad、SetAtomicAdd→SyncAll 等跨 pipe 依赖均未同步；DataCacheCleanAndInvalid 在 SyncAll 之前，Core 0 之后的 workGm.GetValue(0) 可能读到陈旧 cache line。4）tileNum==0 时 static_cast<uint64_t>(tileNum-1) 下溢并仍调用 CopyIn(0)/DeQue；tiling 对 currentWorkspace 未判空、blockSize/elemsPerBlock/tileDataNum==0 未拦截且未把 ReduceSum work buffer 计入 UB 预算。'
   source: https://gitcode.com/cann/ops-nn/issues/13357
@@ -40,3 +41,17 @@ original:
 migration:
   method: scan
   scanned: '2026-12-21'
+  updates:
+  - date: '2026-12-21'
+    fields:
+    - pattern
+  audit:
+    round: daily-audit-2026-12-21
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max

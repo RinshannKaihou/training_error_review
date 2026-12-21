@@ -4,7 +4,7 @@ slug: opsnn_kl_div_loss_grad_tque_depth_barriers
 aliases: []
 title: kl_div_loss_grad 队列深度错配与缺屏障
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -15,7 +15,7 @@ effect:
   objects:
   - 梯度
   - 数值结果
-  detail: Ascend 910B/CANN 9.x 源码审计：FP16/BF16 双缓冲队列深度错配可破坏 UB 缓冲复用，FP32/FP16/BF16 四策略都有 RAW 冒险，>2^32 元素偏移被截断；issue 未附上板错值实测。
+  detail: Ascend 910B/CANN 9.x 源码审计：多 tile/双缓冲、FP32/FP16/BF16 四策略或元素数超 UINT32_MAX 时，调用可正常返回不报错，反向梯度可能出现 RAW 竞争/偏移错位导致的静默梯度错误；未给板上实测偏差。
   visibility: 静默错误
 mitigation:
   detect: 将 TQue 深度与 InitBuffer 对齐后跑 4 个 reduction 策略的多 tile golden 对照，并覆盖大元素数 >UINT32_MAX 的偏移；mssanitizer racecheck 检查 PIPE_V 冒险。
@@ -40,3 +40,12 @@ original:
 migration:
   method: scan
   scanned: '2026-12-21'
+  audit:
+    round: daily-audit-2026-12-21
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel: []
+    rewritten:
+    - detail

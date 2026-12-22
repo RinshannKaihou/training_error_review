@@ -4,7 +4,7 @@ slug: trl_fp8_ckpt_vllm_server_weight_sync_garbage
 aliases: []
 title: TRL FP8 ckpt 接 vLLM server 同步错权重
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: RL训练回路
@@ -16,7 +16,7 @@ effect:
   - 模型权重
   - 输出分布
   - 训练信号
-  detail: Qwen3-0.6B-FP8 GRPO server：vLLM 0.35 首同步 500（112 参数 cold start loaded）；vLLM<0.35 不报错，sampling logp 差 3.4~4.2（对照 0.012~0.020），AsyncGRPO 3.9~12.2
+  detail: Qwen3-0.6B-FP8 GRPO server：vLLM0.35首同步返回500，报112参数未加载；vLLM<0.35或0.35设layerwise不报错，sampling logp差3.4~4.2（对照0.012~0.020），AsyncGRPO3.9~12.2
   visibility: 静默错误
 mitigation:
   detect: GRPO/AsyncGRPO server 模式启动后检查 /server_info 的 quantization 字段；用 FP8 checkpoint 对比 trainer 与 vLLM 的 sampling logp 差（正常 ~0.01，异常 3~4）。
@@ -41,3 +41,15 @@ original:
 migration:
   method: scan
   scanned: '2026-12-22'
+  audit:
+    round: daily-audit-2026-12-22
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
+    - detail

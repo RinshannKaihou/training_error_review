@@ -10,7 +10,7 @@ cause:
   - subsystem: 编译器
     stack: torch_npu
     component: TE C++ wrapper
-  behavior: C++ wrapper 把顺序组合核逻辑网格设为向量核数 64；foreach_add_ 两个张量需 65 个逻辑块（65536→63 块 + 1→第 64），尾张量分支未发射
+  behavior: 生成的C++ wrapper把顺序组合核逻辑网格大小设为向量核数64；torch._foreach_add_两输入共需65个逻辑块（首占0..63，尾需64）时，编号64分支没有执行。
 effect:
   objects:
   - 数值结果
@@ -42,3 +42,19 @@ original:
 migration:
   method: scan
   scanned: '2026-12-22'
+  audit:
+    round: daily-audit-2026-12-22
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
+    - behavior
+    issue_unfixed:
+    - detail
+    held:
+    - issue_unfixed

@@ -4,7 +4,7 @@ slug: opstransformer_rope_interleaved_global_tiling_race
 aliases: []
 title: RoPE interleaved tiling 全局变量竞态/陈旧状态
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 位置编码
@@ -16,7 +16,7 @@ effect:
   - 数值结果
   - 隐状态
   - 训练轨迹
-  detail: 910B3/B4/CANN 9.1.0：SplitB 后 SplitS 序列化非零 ubCalcB*；SetGatherSrcOffset 缺 S_V、BroadCastTriToB1nd/InterleavedInversion repeatTimes==0；修复 PR !20310 open
+  detail: Ascend 910B3/B4、CANN 9.1.0、FP16/BF16，RoPE mode=1 且 SplitB→SplitS 或并发 tiling 时，进程不报错，RoPE 输出可能错位，位置编码偏差静默进入 attention 与训练。
   visibility: 静默错误
 mitigation:
   detect: 顺序对 SplitB 与 SplitS 形状调用 interleaved DoOpTiling 检查第二次 tiling 中 ubCalcB* 是否非零；并用 host verifier 检查 S_V/zero-repeat；补屏障后 racecheck 对比。
@@ -41,3 +41,12 @@ original:
 migration:
   method: scan
   scanned: '2026-12-22'
+  audit:
+    round: daily-audit-2026-12-22
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel: []
+    rewritten:
+    - detail

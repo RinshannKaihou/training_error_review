@@ -305,3 +305,59 @@ A3 两个样例余弦失败但绝对误差通过。用户报告同机替代参�
 检查六个输出的 CPU 参考计算和类型，逐条回放旧失败输入。
 
 [flash-linear-attention-npu PR #1579](https://github.com/flashserve/flash-linear-attention-npu/pull/1579)
+
+## 测试盲区 · 单测沿用错误的算子注册名，推导回调未被真实入口调用（2026-12-23）
+
+UpsampleTrilinear3dBackward 的定义与 tiling 使用 Backward 后缀，#957 指出形状推导注册名却以 Grad 结尾。注册表单测也查询同一错误名称。 直接调用函数能检查推导逻辑，但无法证明真实算子能找到回调。单测若复制注册代码里的字符串，也会遗漏这类错误。
+
+从正式算子定义取名称查询注册表，断言可找到对应推导回调，再通过图接口验证动态形状和 dtype。
+
+[ops-cv #957](https://gitcode.com/cann/ops-cv/issues/957)
+
+## 测试盲区 · 只测单个通道块，跨块步长错误未被发现（2026-12-23）
+
+ThreeInterpolateBackward 的 #2229 报告现有单测通道数均不超过 16。相同探针下，C 为 16 时无错，C 为 32 时有 16 个通道出错，两次接口均返回成功。 !3614 引用 #2229 并已合入，说明修改了 ThreeInterpolateBackward 的搬运。未附原 C=32 样本对照或新增单测清单，不能判断该回归是否已受覆盖。 在 5HD 格式中仅有一个通道块时不会发生跨块取数。报告怀疑是跨块步长问题，未据此认定具体代码根因。
+
+为各通道和点位赋不同值，交叉测试 C 为 16、17、32、33 和多个点数，单独检查第二块首个有效通道。
+
+[ops-cv #2229](https://gitcode.com/cann/ops-cv/issues/2229) · [ops-cv !3614](https://gitcode.com/cann/ops-cv/merge_requests/3614)
+
+## 测试盲区 · 串行累加参考无法单独验证设备上的半精度多次累加（2026-12-23）
+
+#2237 指出 ThreeInterpolateBackward 的单测按服务端串行累加结果做逐位校验。报告中 arch22 的 48 项累加得到 3.087891，FP32 对照为 3.062099。#1404 提供 arch35 的独立累加位宽案例。 !2069 已合入，将逐次 FP16 累加改为以 FP32 按行累加，最后再舍入。 服务端参考与设备原子累加的执行路径和舍入次数可能不同。只验证服务端的逐位一致性无法判断设备多次累加的偏差，也不能将一个架构上的修复推广至另一个。
+
+构造多个输入贡献到同一目标的用例，分别比较设备、逐步 FP16 舍入和 FP32 累加后一次回转的结果，按接口约定评估误差。
+
+[ops-cv #2237](https://gitcode.com/cann/ops-cv/issues/2237) · [ops-cv #1404](https://gitcode.com/cann/ops-cv/issues/1404) · [ops-cv !2069](https://gitcode.com/cann/ops-cv/merge_requests/2069)
+
+## 测试盲区 · 单测缺少独立初始化，批量运行时失败（2026-12-23）
+
+!3707 已合入，报告指出 UpsampleTrilinear3dBackward 单测在与其他算子一起运行时因初始化状态未设置而失败。 单独运行通过不能证明用例独立于其他套件的执行顺序。提案未指出生产算子存在数值错误。
+
+分别独立执行、全量执行和改变套件顺序，确认先初始化再调用，并在结束后恢复状态。
+
+[ops-cv !3707](https://gitcode.com/cann/ops-cv/merge_requests/3707)
+
+## 测试盲区 · Kernel 标量被扩成长度一，原生零维路径未覆盖（2026-12-23）
+
+#432、!532 指出 ApplyAdamV2 输入被提升为 (1,) 而输出仍为 ()，tiling 失败且未发射。!654 已合入并报告原生零维动态与二进制通路均可执行。 错误的维度提升使标量验证失败或改测向量。
+
+分别传入 ()、(1,) 和 (0,)，检查输入输出物理描述及实际发射次数。
+
+[ops-test-kit !532](https://gitcode.com/cann/ops-test-kit/merge_requests/532) · [ops-test-kit #432](https://gitcode.com/cann/ops-test-kit/issues/432) · [ops-test-kit !654](https://gitcode.com/cann/ops-test-kit/merge_requests/654)
+
+## 测试盲区 · 局部 dV 测试执行器没有使用门控类型和变长元数据（2026-12-23）
+
+#462 的补充回归记录说明 #465 改为按配置构造门控、cu_seqlens、chunk_indices。A2 复测 200 组各三种子加三组定向用例，603/603 通过。#473 为回移。 用例中的 g_dtype 及变长配置没有实际传给执行器，报告覆盖范围大于实际调用范围。
+
+保存每例实际 dtype、序列边界和块索引。核对设备与 CPU 标杆的实参与计划配置，单独统计各组合。
+
+[flash-linear-attention-npu #462](https://github.com/flashserve/flash-linear-attention-npu/issues/462) · [flash-linear-attention-npu PR #473](https://github.com/flashserve/flash-linear-attention-npu/pull/473) · [flash-linear-attention-npu PR #465](https://github.com/flashserve/flash-linear-attention-npu/pull/465) · [#462 讨论](https://github.com/flashserve/flash-linear-attention-npu/issues/462#issuecomment-5550291622) · [#462 讨论](https://github.com/flashserve/flash-linear-attention-npu/issues/462#issuecomment-5553491313) · [代码 executor_chunk_bwd_dv_local.py](https://github.com/flashserve/flash-linear-attention-npu/blob/a8268703b4cfa63b8d47cc8e2fd2ad35eac3ebd6/tests/atk/chunk_bwd_dv_local/executor_chunk_bwd_dv_local.py)
+
+## 测试盲区 · A5 合并前反向的冒烟测试排除了两个稳定超差用例（2026-12-23）
+
+A2 通过 84/84，A5 通过 82/84。种子 20260849、20260854 的最大相对误差比分别为 6.0784、10.7367，上限 5。迁移后完整重放仍为这两条超差。 merge_fwd_bwd_kernel 的 arch35 默认集合排除 ID 32、37，自动回归不能反映完整矩阵。
+
+默认结果同时列出排除项及原因。固定种子全量重跑，逐项对比设备输出与双标杆，查明哪个输出首次偏离。
+
+[flash-linear-attention-npu PR #1431](https://github.com/flashserve/flash-linear-attention-npu/pull/1431) · [代码 README.md](https://github.com/flashserve/flash-linear-attention-npu/blob/308d928cbd602950bc95f4f03e9a310e3e0bd41a/tests/atk/smoke/cases/merge_fwd_bwd_kernel/README.md) · [代码 suite.json](https://github.com/flashserve/flash-linear-attention-npu/blob/308d928cbd602950bc95f4f03e9a310e3e0bd41a/tests/atk/smoke/cases/merge_fwd_bwd_kernel/suite.json)

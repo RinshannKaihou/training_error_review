@@ -35,6 +35,8 @@ evidence:
   kind: other
 - url: https://gitcode.com/cann/ops-cv/blob/76bda72ab083a01190c008e2206e61d63a98f371/image/grid_sampler2_d_grad/tests/ut/op_host/op_api/test_aclnn_grid_sampler2d_backward.cpp
   kind: other
+- url: https://gitcode.com/cann/ops-cv/issues/1408
+  kind: gitcode_issue
 relations:
 - kind: var
   target: TRN-0275
@@ -44,6 +46,13 @@ original:
   behavior: 作者报告仅文本提示的 SAM3 微调出现梯度爆炸。其对照中，干净内存的原生反向和手写反向均得到零范数，复用预填非零内容的缓冲时，原生反向返回非零梯度，范数达 5,873,643。报告表中的 grad_output 空间尺寸与所列空 grid 不匹配，因此这些数值只作作者陈述，未据此认定原表可直接复现。MR 新增测试提供形状相容的空网格用例，未给端到端训练回归。
   trigger_surface: FP32 网格采样反向，grid 高为零而输入特征非空，outputMask 请求 inputGrad。修复同时覆盖零通道输入且 gridGrad 非空的情形。
   discovery: 2026-12-23 NPU 历史补查
+  notes:
+  - '2026-12-23 #1408 报告 A2 的两段调用都返回成功，但非空的被选梯度仍为预填值。作者同时指出当时所读源码中已有清零分支。 与 TRN-1143 症状一致。未证明实测运行包包含 !1913，不能据此认定修复失效或存在另一个根因。 核对运行包版本和实际算子路径，在同一形状、outputMask 和预填值下对照已合入修复的版本。'
 migration:
   method: scan
   scanned: '2026-12-23'
+  updates:
+  - date: '2026-12-23'
+    fields:
+    - evidence
+    - original.notes

@@ -4,7 +4,7 @@ slug: opsnn_hardshrink_backward_fp16_lambd_overflow
 aliases: []
 title: HardshrinkBackward FP16 阈值溢出丢梯度
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -32,6 +32,7 @@ evidence:
 relations:
 - kind: var
   target: TRN-1067
+pattern: PAT-TRN-0110
 original:
   mechanism: 'cann/ops-nn #13572（open，2026-12-22，Ascend950PR_957b/arch35，CANN 9.3.0，activation/hard_shrink_grad/op_kernel/arch35/hard_shrink_grad.h）：aclnnHardshrinkBackward 接收 float16 的 gradOutput/self/gradInput 与超出 FP16 上界但仍为有限 FLOAT 的阈值 lambd（实测 70000.0f）时，两段接口均返回 ACLNN_SUCCESS，但内核把 lambd 窄化为 half 后变成 +inf；self=±inf 的元素被 ±inf 阈值判为在 shrink 区间外，输出 gradInput 被清零（应为原 grad）。真机归档 n5_14：8/64 个 self=±inf 位置输出 0.0，max_abs=5.0，对齐真值的 cross_check L1 为 mare=2048/rmse=8779；把 lambd 降到 65504/65519 则 0/64 错，65520 起溢出复现。与 TRN-1067（ThresholdBackward 阈值向上舍入）同属 FP16 阈值标量窄化族。'
   source: https://gitcode.com/cann/ops-nn/issues/13572
@@ -41,3 +42,14 @@ original:
 migration:
   method: scan
   scanned: '2026-12-23'
+  updates:
+  - date: '2026-12-23'
+    fields:
+    - pattern
+  audit:
+    round: daily-audit-2026-12-23
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel: []

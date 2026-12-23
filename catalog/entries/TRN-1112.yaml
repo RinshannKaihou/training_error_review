@@ -4,19 +4,19 @@ slug: opsnn_fused_linear_online_maxsum_k0_v7168
 aliases: []
 title: FusedLinearOnlineMaxSum K=0/V>7168 错值
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
-  - subsystem: 损失计算
+  - subsystem: 算子/内核
     stack: cann
     component: FusedLinearOnlineMaxSum
-  behavior: K==0 时 MatmulInputEmptyProcess 把循环次数 mLoopNum(常为1)当清零行数传，每轮只清首行，output[5] 残留预填值/NaN；V>7168 时 output[1] 槽严重异常。
+  behavior: K==0且batch行数使内部循环走mLoop0>=1时，MatmulInputEmptyProcess主循环误把mLoopNum当清零行数传给MatmulInputEmptyMmOut，每轮只清首行。
 effect:
   objects:
-  - 训练信号
   - 数值结果
+  - 训练信号
   detail: 950PR/CANN 9.3.0：K=0,B=15,V=16 fp16/int32 时 output[5] rows1..7 共112元素未写、残留 1.0（应清零）；非连续输出 213 有限超差+9 NaN；V>7168 槽1 异常；两段接口返回成功。
-  visibility: 数值异常
+  visibility: 静默错误
 mitigation:
   detect: 对 aclnnFusedLinearOnlineMaxSum 跑 K=0 且 B 使 mLoop0>=1（B=15/17）的用例，检查 output[5] 是否全清零；另测 V>7168 的槽1输出与参考对比。
   fix: 待定（#13576 open，2026-12-22；根因 L395 误传 mLoopNum，issue 给出逐行 dump 对齐与机制2候选；未见修复 PR）
@@ -42,3 +42,25 @@ original:
 migration:
   method: scan
   scanned: '2026-12-23'
+  audit:
+    round: daily-audit-2026-12-23
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    corrected:
+      subsystem:
+        from: 损失计算
+        to: 算子/内核
+      effect:
+        from: 训练信号
+        to: 数值结果
+      visibility:
+        from: 数值异常
+        to: 静默错误
+    rewritten:
+    - behavior

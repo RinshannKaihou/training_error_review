@@ -33,6 +33,7 @@ evidence:
 - url: https://gitcode.com/cann/ops-nn/merge_requests/21414
   kind: gitcode_pr
 relations: []
+pattern: PAT-TRN-0111
 original:
   mechanism: 'cann/ops-nn #13336（open，2026-12-20）：DeepNormGrad（aclnnDeepNormGrad）在 ascend910b / ascend910_93 / ascend310p（deep_norm_grad/op_kernel/CMakeLists.txt:9-12）和 dav_3510（:13-16）显式配置 AUTO_SYNC false。作者反汇编 CANN 9.3.0 运行时预编译发行二进制 DeepNormGrad_01/02/03_high_performance.o（分别服务 FP32/FP16/BF16），确认 CutD/MergeN 路径的 BAR.V、SET_FLAG.V.S、SET_FLAG.S.V、SET_FLAG.S.MTE2（为 0）、SET_FLAG.MTE3.V 指令数与 --cce-auto-sync=off 裸基线完全一致，安装头文件与 ops-nn@9.3.0/master 源码逐字节一致。用与 Host arch22/deep_norm_grad_tiling.cpp 对齐的切分参数在 910B 实机覆盖 CutD/MergeN/LargeNSmallD × FP16/BF16/FP32 共 9 组，mssanitizer racecheck 基线共 81 条 ERROR（非 81 个独立缺陷），6 项单点因果消融归因 6 类：deep_norm_grad_cut_d.h:459->461、645->647 的 Adds->Muls 缺 PIPE_V RAW；:464->466 Mul->Muls 原地覆写 inputGamma 缺 PIPE_V WAR；:480-481->559-560 MainComputeFirstPart 的 Adds 后缺 HardEvent::V_S 即标量 GetValue；deep_norm_grad_merge_n.h:463/466->下一轮 365/367 缺 PIPE_V WAR；deep_norm_grad_common.h:126-134 ReduceSumCustom 的 GetValue 后缺 S_V 与 S_MTE2；deep_norm_grad_common.h:346->347 InitGmData 连调两次 InitOutput 缺 MTE3->V 与 PIPE_V WAW。issue 重点是各路径缺同步原语与验证数据，未给端到端错值。'
   source: https://gitcode.com/cann/ops-nn/issues/13336
@@ -57,3 +58,6 @@ migration:
     - evidence
     - mitigation.fix
     - original.notes
+  - date: '2026-12-23'
+    fields:
+    - pattern

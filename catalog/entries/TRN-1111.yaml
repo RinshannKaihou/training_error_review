@@ -4,17 +4,17 @@ slug: opsnn_fused_cross_entropy_maxsum_subnormal_smallv
 aliases: []
 title: FusedCEWithMaxSum 小 V 次正规输出全 Inf/0
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
-  - subsystem: 损失计算
+  - subsystem: 算子/内核
     stack: cann
     component: FusedCEWithMaxSum arch35
-  behavior: 小 V 快路（1≤V≤8）对次正规 sumExp 求倒数时上溢 +Inf 或下溢 0，softMaxOutOptional 整块全 +Inf/0；V≥9 走另一路径正常；另有大 V 机制 M2。
+  behavior: 小V快路（1≤V≤8，fp32/fp16/bf16）在次正规边界下输出槽1 softMaxOutOptional全量+Inf、全量0或全量NaN；另有机制M2涉及V=3/7/16/65。
 effect:
   objects:
-  - 训练信号
   - 数值结果
+  - 训练信号
   detail: 950PR/CANN 9.3.0：fp32 BT=32,V=8，logitsMax=86、sumExp=5.75e-39 应 2.86186 得全 +Inf；sumExp=1e38 应 1.486 得全 0；V=9 对照 PASS；lossOut 233/233 PASS 仅槽1异常。
   visibility: 数值异常
 mitigation:
@@ -40,3 +40,22 @@ original:
 migration:
   method: scan
   scanned: '2026-12-23'
+  audit:
+    round: daily-audit-2026-12-23
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    corrected:
+      subsystem:
+        from: 损失计算
+        to: 算子/内核
+      effect:
+        from: 训练信号
+        to: 数值结果
+    rewritten:
+    - behavior

@@ -4,7 +4,7 @@ slug: ops_transformer_recurrent_gated_delta_overflow_order
 aliases: []
 title: RecurrentGatedDeltaRule 累加顺序致状态溢出
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -15,8 +15,8 @@ effect:
   objects:
   - 数值结果
   - 隐状态
-  detail: 910B/CANN 9.3.0：单 token 单头无门控、β=1/64、状态 2^121、key 全 1 本应抵消得 0，实测状态全 -Inf、输出全 NaN；异号 value 2^126/2^127 同样把第 0 列更新成 -Inf、输出 NaN。
-  visibility: 静默错误
+  detail: 910B/CANN 9.3.0：单token单头无门控、Dk=64/Dv=32；β=1/64、key全1：e=122时状态全-Inf、输出全NaN，e=121通过；β=0.5、value=-2^e、S=2^e：e=127时状态第0列-Inf、输出NaN，e=126通过。
+  visibility: 数值异常
 mitigation:
   detect: 在 910B 上用 FP32 状态 2^121/2^126 与全 1 key 或异号 value 构造单 token 更新，对照 FP64 参考检查状态/输出是否出现 -Inf/NaN，并与先乘 β 的等价写法比对。
   fix: 待定（#10191/#10192 open，2026-12-22；两 issue 给出 probe 与 arch22 源码行号，未见修复 PR）
@@ -48,3 +48,21 @@ migration:
   - date: '2026-12-23'
     fields:
     - relations
+  audit:
+    round: daily-audit-2026-12-23
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    corrected:
+      visibility:
+        from: 静默错误
+        to: 数值异常
+    rewritten:
+    - detail
+    uncertain:
+    - behavior

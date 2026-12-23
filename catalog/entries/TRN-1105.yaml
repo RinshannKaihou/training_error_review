@@ -4,7 +4,7 @@ slug: ops_transformer_ring_attention_update_exp_underflow
 aliases: []
 title: RingAttentionUpdate 指数下溢丢历史权重
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -15,7 +15,7 @@ effect:
   objects:
   - 数值结果
   - 隐状态
-  detail: 950PR/CANN 9.3.0 SBH S=16/B=N=1/D=64：历史 out=1、当前 0，softmaxSum 2^126 与 1；gap=80 与参考一致，gap=90 历史权重归零且合并和为 1；910B 正常，接口返回 0。
+  detail: 950PR/CANN9.3.0 SBH S=16/B=N=1/D=64：历史out=1、当前0，两侧softmaxSum均为严格正FP32正规数（如2^126与1）；gap=80与参考一致，gap=90历史权重归零且合并softmaxSum退化为1；910B正常，接口返回成功、无报错。
   visibility: 静默错误
 mitigation:
   detect: 构造两侧 softmaxSum 为正正规数、softmaxMax 差 80/90 的 SBH 输入，在 950 与 910B 上分别跑 RingAttentionUpdate 并与 CPU 参考比合并输出/softmaxSum。
@@ -42,3 +42,15 @@ original:
 migration:
   method: scan
   scanned: '2026-12-23'
+  audit:
+    round: daily-audit-2026-12-23
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
+    - detail

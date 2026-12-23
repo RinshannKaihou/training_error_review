@@ -4,7 +4,7 @@ slug: ops_transformer_fag_arch22_atomicmax_inherit
 aliases: []
 title: FAG arch22 BasicDet 继承 AtomicMax 清负 dQ
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -15,7 +15,7 @@ effect:
   objects:
   - 梯度
   - 训练轨迹
-  detail: 910B4/CANN 9.3.0.P252/P250、MindSpore nsa_compress_attention：前向通过，反向 dQ 与双标杆比较失败，受同卡前序操作影响且可跨进程复现；tiling key 4398046537318；一行修复 PR !20427 open。
+  detail: 910B4/CANN 9.3.0.P252/P250、MindSpore nsa_compress_attention：前向通过，反向 dQ 与双标杆比较失败，受同一物理设备前序操作影响且可跨进程复现；tiling key 4398046537318。
   visibility: 静默错误
 mitigation:
   detect: 同卡跑前序算子后执行 TND FP16 NSA 反向（tiling key 4398046537318），检查 dQ 中负值是否被清零；对比清空上下文的独占进程结果。
@@ -42,3 +42,17 @@ original:
 migration:
   method: scan
   scanned: '2026-12-23'
+  audit:
+    round: daily-audit-2026-12-23
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
+    - detail
+    uncertain:
+    - behavior

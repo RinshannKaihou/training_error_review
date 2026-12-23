@@ -4,13 +4,13 @@ slug: trl_bema_callback_resume_state_lost
 aliases: []
 title: TRL BEMA 回调 resume 状态丢失
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 权重/检查点
     stack: trl
     component: BEMACallback
-  behavior: BEMACallback 把 θ0、EMA 和 running_model 存在回调实例里，不写入 checkpoint；resume 时 on_train_begin 从恢复权重重建三者，BEMA 模型偏离不中断 run。
+  behavior: BEMACallback 未将 θ0、EMA、running_model 写入 checkpoint；resume 时 on_train_begin 用恢复权重重建这些状态，而非恢复原偏差修正状态。
 effect:
   objects:
   - 模型权重
@@ -33,6 +33,7 @@ evidence:
 relations:
 - kind: var
   target: TRN-1065
+pattern: PAT-TRN-0109
 original:
   mechanism: 'huggingface/trl #9145（open，2026-12-22，main 971b6fb）：BEMACallback 把初始参数 θ0、EMA 与 BEMA 模型 running_model 保存在回调对象内部，checkpoint 不保存这些状态；train(resume_from_checkpoint=...) 时 on_train_begin 直接以恢复后的模型权重重建 θ0/EMA/running_model，而不是恢复原 run 的偏差修正状态。最小 CPU 复现：tiny-Qwen2ForCausalLM 训 4 步、save_steps=2、update_freq=1、update_after=1，不中断 run 与从 checkpoint-2 resume 跑 step3-4，模型权重一致但 running_model 最大差 1.953e-3（期望 0）。评论者 Li-Jicheng 已认领，称将保存并恢复 θ0、EMA、running_model 并加回归测试，尚无 PR。'
   source: https://github.com/huggingface/trl/issues/9145
@@ -42,3 +43,19 @@ original:
 migration:
   method: scan
   scanned: '2026-12-23'
+  updates:
+  - date: '2026-12-23'
+    fields:
+    - pattern
+  audit:
+    round: daily-audit-2026-12-23
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
+    - behavior

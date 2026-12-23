@@ -4,13 +4,13 @@ slug: verl_delta_sharded_retry_false_commit_stale_weights
 aliases: []
 title: verl delta_sharded 重试假成功致旧权重
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: RL训练回路
     stack: verl
     component: delta_sharded 权重同步
-  behavior: delta_sharded 默认 verify_every=0；apply 失败后重调 update_weights 拿未变 trainer 权重比对未确认 delta 快照，返回成功并推进 applied step，缺失更新未送达。
+  behavior: delta_sharded默认verify_every=0，apply失败后失败尝试未让所有sender/rank的delta基线失效，trainer权重未变时重试update_weights仍返回成功并推进step，缺失更新未安装。
 effect:
   objects:
   - 模型权重
@@ -41,3 +41,15 @@ original:
 migration:
   method: scan
   scanned: '2026-12-23'
+  audit:
+    round: daily-audit-2026-12-23
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
+    - behavior

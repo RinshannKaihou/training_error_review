@@ -13,6 +13,7 @@ cause:
   behavior: arch35 NORM/同步接收只判 expert_id<1000000 无下界，越界/负专家号被计入 actualTokenNum 并搬进 y；out_num>session_num 未校验致越界写；V2 不拒非连续 Tensor。
 effect:
   objects:
+  - 数值结果
   - 训练样本流
   - 梯度
   detail: 950DT/CANN 9.3.0：18 token 中 6 个越界/负专家号（8/9/999999/-1/-5）仍 actualTokenNum=18（golden 12），ΣgroupList≠actual；out_num 超容量越界写仍成功；V2 行 stride=2H 的 y 被接受。
@@ -42,3 +43,21 @@ original:
 migration:
   method: scan
   scanned: '2026-12-23'
+  audit:
+    round: daily-audit-2026-12-23
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    corrected:
+      effect:
+        from: 训练样本流
+        to: 数值结果
+    issue_unfixed:
+    - detail
+    held:
+    - issue_unfixed

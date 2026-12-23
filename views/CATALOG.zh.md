@@ -3,12 +3,12 @@
 > 本文件由 `python3 tools/catalog_tool.py build` 从 `catalog/entries/*.yaml` 生成，**不要手改**。
 > 字段说明见 `catalog/SCHEMA.md`，受控词表见 `catalog/vocab.yaml`。
 
-共 1145 条；状态：active 1080、merged 4、pending_audit 29、retired 32
+共 1149 条；状态：active 1080、merged 4、pending_audit 33、retired 32
 
 | 原因子系统 | 条数 |
 |---|---|
 | 硬件 | 9 |
-| 算子/内核 | 404 |
+| 算子/内核 | 408 |
 | 编译器 | 87 |
 | 运行时/执行 | 24 |
 | 集合通信 | 23 |
@@ -4595,7 +4595,7 @@
 - **影响对象**：梯度（静默错误）
 - **影响详情**：T=70 时前 64 行梯度与参考的误差约 2.98e-8，尾部 6 行误差达 0.438 且出现全零行。T=64 的整块输入正常。
 - **改进措施**：检测 对照 T=64、70、137，按完整块与尾行分别比对 dx。用已知哨兵预填输出核查写入覆盖，保持输入与上游梯度有限。；修复 https://github.com/flashserve/flash-linear-attention-npu/pull/1294 提议改为 triton.cdiv，已关闭未合并。维护者建议迁移至 AscendC 对应实现，原路径未核实有发布修复。
-- **来源**：https://github.com/flashserve/flash-linear-attention-npu/issues/958；https://github.com/flashserve/flash-linear-attention-npu/issues/1293；https://github.com/flashserve/flash-linear-attention-npu/pull/1294；https://github.com/flashserve/flash-linear-attention-npu/issues/1293#issuecomment-6997027212
+- **来源**：https://github.com/flashserve/flash-linear-attention-npu/issues/958；https://github.com/flashserve/flash-linear-attention-npu/issues/1293；https://github.com/flashserve/flash-linear-attention-npu/pull/1294；https://github.com/flashserve/flash-linear-attention-npu/issues/1293#issuecomment-6997027212；https://github.com/flashserve/flash-linear-attention-npu/pull/53
 
 ### TRN-1133 `fla_kda_recompute_a2_beta_tail_w_nondeterminism` A2 KDA 反向重算的 w 在相同输入下重复执行不一致
 
@@ -4707,7 +4707,7 @@
 - **影响对象**：梯度（静默错误）
 - **影响详情**：SAM3 LoRA 微调中，仅使用文本提示时几何采样网格为空。作者报告本应为零的输入梯度随内存复用变为非零，出现梯度爆炸。
 - **改进措施**：检测 按 MR 的合法形状取 FP32 input/dx=[1,1,5,8]、grid=[1,0,3,2]、gradOutput=[1,1,0,3]，预填非零哨兵后运行完整反向，逐元素断言 dx 为零。分别覆盖仅请求 dx、同时请求两个梯度、C=0 且 gridGrad 非空。另用非空网格对照。；修复 https://gitcode.com/cann/ops-cv/merge_requests/1913 于 2026-10-12 合入。按 outputMask 对非空 inputGrad 和 gridGrad 分别执行 Fill(0) 与 ViewCopy，返回实际工作区大小。发布版本未核实。
-- **来源**：https://gitcode.com/cann/ops-cv/issues/1156；https://gitcode.com/cann/ops-cv/merge_requests/1913；https://gitcode.com/cann/ops-cv/blob/76bda72ab083a01190c008e2206e61d63a98f371/image/grid_sampler2_d_grad/op_host/op_api/aclnn_grid_sampler2d_backward.cpp；https://gitcode.com/cann/ops-cv/blob/76bda72ab083a01190c008e2206e61d63a98f371/image/grid_sampler2_d_grad/tests/ut/op_host/op_api/test_aclnn_grid_sampler2d_backward.cpp
+- **来源**：https://gitcode.com/cann/ops-cv/issues/1156；https://gitcode.com/cann/ops-cv/merge_requests/1913；https://gitcode.com/cann/ops-cv/blob/76bda72ab083a01190c008e2206e61d63a98f371/image/grid_sampler2_d_grad/op_host/op_api/aclnn_grid_sampler2d_backward.cpp；https://gitcode.com/cann/ops-cv/blob/76bda72ab083a01190c008e2206e61d63a98f371/image/grid_sampler2_d_grad/tests/ut/op_host/op_api/test_aclnn_grid_sampler2d_backward.cpp；https://gitcode.com/cann/ops-cv/issues/1408
 - **关联**：var:TRN-0275
 
 ### TRN-1144 `fla_kda_bwd_state_scan_round_before_subtract_dg` KDA 反向状态更新先降精度再相减，放大块尾门控梯度误差
@@ -4754,6 +4754,50 @@
 - **影响详情**：Muse / NaViT 类场景中，作者报告输入梯度仅首元素出现约 512 或更大的偏差，同输入单独回放常恢复正常。3D 反向的独立报告中，BF16 在 6 次独立进程试验中均出现首次与后续 inputGrad 逐位不一致，gridGrad 不变。
 - **改进措施**：检测 固定输入，在干净和预填已知非零值的工作区下分别跑小网格反向，另测大网格后复用工作区。逐元素对照独立参考，单独检查 dx[0]，比较同一进程首次与后续执行及多进程首轮结果。3D 另测 BF16 反射填充与 FP32 对照。；修复 !2426 修复 #1543 的 3D 路径。!3085 与 !3106 于 2026-11-28 合入 2D 修复，将清槽移入 ZeroTmpOutVf，经 SyncAll 后再计算。!3085 同时移除 3D 重复的 dx 清零，输出仍由框架按 InitValue(0) 初始化。 https://gitcode.com/cann/ops-cv/merge_requests/3085 发布版本未核实。
 - **来源**：https://gitcode.com/cann/ops-cv/issues/2176；https://gitcode.com/cann/ops-cv/merge_requests/3085；https://gitcode.com/cann/ops-cv/merge_requests/3106；https://gitcode.com/cann/ops-cv/issues/1543；https://gitcode.com/cann/ops-cv/merge_requests/2426；https://gitcode.com/cann/ops-cv/blob/c332b0ef71f82e4de950634b64ec3e1c5b1ec59d/image/grid_sampler2_d_grad/op_kernel/arch35/grid_sampler2_d_grad_simt_det.h
+
+### TRN-1148 `ops_cv_upsample_bilinear2d_aa_tail_nan` 抗锯齿双线性插值将有限输入转换为局部 NaN
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-23
+
+- **原因对象**：算子/内核 / cann / aclnnUpsampleBilinear2dAA
+- **原因行为**：CANN 9.0.0 单卡对照确认抗锯齿双线性插值尾块计算引入非有限值，最后一个通道局部出现 NaN，其余有限位置与 CPU 参考一致。
+- **影响对象**：数值结果（数值异常）
+- **影响详情**：910B2C、CANN 9.0.0 单卡的有限输入产生 2048 个 NaN，集中于末通道最后 32 行前 64 列。CPU 参考和关闭抗锯齿的对照均无 NaN。
+- **改进措施**：检测 按相同形状对比 CPU 与 NPU 的双线性插值，分别统计输入、输出及各通道的非有限值数量。保留关闭抗锯齿的对照，并单独核对末 32 行。；修复 https://gitcode.com/cann/ops-cv/merge_requests/3505 和 https://gitcode.com/cann/ops-cv/merge_requests/3511 于 2026-12-03 合入。两份说明均报告原形状和 2100 个泛化用例验证通过，未核实正式发布版本或集群回归。
+- **来源**：https://gitcode.com/cann/ops-cv/issues/2612；https://gitcode.com/cann/ops-cv/merge_requests/3505；https://gitcode.com/cann/ops-cv/merge_requests/3511
+
+### TRN-1149 `gdn_a5_intra_nd_nz_halfrow_stride` A5 GDN 反向按半行偏移搬运整行使查询梯度不稳定
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-23
+
+- **原因对象**：算子/内核 / cann / GDN Bwd Intra PackMatrix
+- **原因行为**：Intra 将 128 个 16 位元素的一行分两次按 64 元素偏移重排。A5 的 256 字节寄存器配合全量掩码每次都搬一整行，第二次越过行界。
+- **影响对象**：梯度（静默错误）
+- **影响详情**：同一变长输入重复 100 轮，父链 GVA 5 用例 32 的 dq 有 7 轮发生差异。修改后为 0 轮，误差比从 7.259 降至 1.000。
+- **改进措施**：检测 在 A5 保留同一输入并重复比较 ND 转 NZ 前后的每个块与父链 dq，先复测变长 GVA 5、用例 32，再对照旧版支持的 GVA 1 至 4。；修复 https://github.com/flashserve/flash-linear-attention-npu/pull/1142 将每行改为一次完整装载和写回，并静态断言行宽为 256 字节。2026-11-21 合入 main，发布版本未核实。
+- **来源**：https://github.com/flashserve/flash-linear-attention-npu/pull/1142；https://github.com/flashserve/flash-linear-attention-npu/blob/d6280f6f1df538bccccba8900f34f47c072430b2/fla/ops/ascendc/gdn/chunk_gdn_bwd/chunk_gdn_bwd_intra/op_kernel/chunk_gdn_bwd_intra_vector.h
+
+### TRN-1150 `kda_a5_prepare_dq_raw_dot_precision` A5 KDA 反向准备阶段的长点积使小值梯度超差
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-23
+
+- **原因对象**：算子/内核 / cann / KDA Bwd Prepare
+- **原因行为**：KDA 反向 Prepare 一次归约 K=128 的点积，FP32 累加误差使 dq_raw 的小值误差计数超过双标杆门限。
+- **影响对象**：梯度（静默错误）
+- **影响详情**：dq_raw 小值误差计数为 3，标杆为 1，允许上限为 2。四段补偿合并后计数降为 0，均方根误差从 1.608026e−9 降至 1.241193e−9。
+- **改进措施**：检测 复用旧例 193，按固定输入对照一次归约和四段补偿合并的 dq_raw，分别记录小值计数、标杆计数及均方根误差。；修复 https://github.com/flashserve/flash-linear-attention-npu/pull/1619 提议按 K32 分段再用 FP32 补偿求和。#1399 与 #1592 提供同类方案的回归数据，三份提案在快照时均未合入。
+- **来源**：https://github.com/flashserve/flash-linear-attention-npu/pull/1399；https://github.com/flashserve/flash-linear-attention-npu/pull/1592；https://github.com/flashserve/flash-linear-attention-npu/pull/1619；https://github.com/flashserve/flash-linear-attention-npu/blob/5c847eb9c1eca28360f668408690b4efc125ebce/tests/atk/chunk_kda_bwd_prepare_a5_supported/known_case193_spec.json；https://github.com/flashserve/flash-linear-attention-npu/blob/5c847eb9c1eca28360f668408690b4efc125ebce/tests/atk/chunk_kda_bwd_prepare_a5_supported/README.md；https://github.com/flashserve/flash-linear-attention-npu/blob/c97be660a2826e72c9ad0d4bad67cee6c6a9bfef/fla/ops/ascendc/kda/chunk_kda_bwd_prepare/op_kernel/arch35/chunk_kda_bwd_prepare_cube.h；https://github.com/flashserve/flash-linear-attention-npu/blob/c97be660a2826e72c9ad0d4bad67cee6c6a9bfef/fla/ops/ascendc/kda/chunk_kda_bwd_prepare/op_kernel/arch35/chunk_kda_bwd_prepare_vector.h
+
+### TRN-1151 `fla_ascend_wy_dg_repeated_inplace_add` Triton Ascend 的 GDN 反向原位写回使门控梯度重复累加
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-23
+
+- **原因对象**：算子/内核 / triton-ascend / GDN WY finalize A2 dg
+- **原因行为**：上游 Triton Ascend 的 WY 反向把当前块的 dg 增量加回 KV 阶段的原缓冲区。同一块重复写回时，后一次读到已累加的值。
+- **影响对象**：梯度（静默错误）
+- **影响详情**：上游公开接口的门控梯度 dg 在 12 轮中均超出 2% 容差，最大相对误差 10.80%。仅回移分离写回的修改，同一输入 12 轮全部通过。
+- **改进措施**：检测 固定输入、初态及上游梯度，保留 KV 基值，逐块比较一次和重复写回的增量。以 CPU FP64 递推独立核验 dg。；修复 https://github.com/fla-org/flash-linear-attention/pull/2008 将 KV 阶段的 dg 作为只读输入，把结果写入独立的 dg_out。2026-12-12 合入上游 main，正式发布版本未核实。
+- **来源**：https://github.com/flashserve/flash-linear-attention-npu/pull/1577；https://github.com/flashserve/flash-linear-attention-npu/pull/1578；https://github.com/flashserve/flash-linear-attention-npu/pull/1598；https://github.com/flashserve/flash-linear-attention-npu/pull/1544；https://github.com/fla-org/flash-linear-attention/pull/2008；https://github.com/fla-org/flash-linear-attention/blob/5e78ad9fbe4b56a70966815cfee554b5c20d452e/fla/ops/gated_delta_rule/backends/triton_ascend/chunk_bwd_wy.py#L491-L587；https://github.com/fla-org/flash-linear-attention/blob/5e78ad9fbe4b56a70966815cfee554b5c20d452e/fla/ops/gated_delta_rule/backends/triton_ascend/chunk_bwd_wy.py#L781-L807
 
 ## 编译器
 

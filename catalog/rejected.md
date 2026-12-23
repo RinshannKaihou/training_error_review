@@ -275,6 +275,8 @@ A2 的两组长序列中，延后 15 处转换可降低相对 CPU FP64 的五路
 
 [flash-linear-attention-npu PR #1619](https://github.com/flashserve/flash-linear-attention-npu/pull/1619)
 
+**复核更新（2026-12-23）**　从 [flash-linear-attention-npu PR #1399](https://github.com/flashserve/flash-linear-attention-npu/pull/1399) 和 [flash-linear-attention-npu PR #1592](https://github.com/flashserve/flash-linear-attention-npu/pull/1592) 补得原用例、种子与同阈值对照。小值误差计数由 3 降为 0，已转入 [TRN-1150](entries/TRN-1150.yaml) 待审。保留首次留观理由供追溯。
+
 ## 留观 · GDN 反向 Finalize 的 WY 临时区存在复用次序风险（2026-12-23）
 
 维护补丁在输出转换后补向量屏障。 原文为潜在冲突，未给出可归因的真实梯度错误。
@@ -418,3 +420,435 @@ PR 补齐四个接口的参数并纠正其他接口顺序，原单没有计算�
 对新布局用逐头参考核对跨步读写。
 
 [flash-linear-attention-npu PR #1529](https://github.com/flashserve/flash-linear-attention-npu/pull/1529)
+
+## 留观 · 抗锯齿与精确最近邻反向在空梯度下未写非空结果（2026-12-23）
+
+#1124 所述抗锯齿双线性反向已由 !1878 及 !1882 处理。#1581 报告精确最近邻二维反向中 9 个元素保留预填值。 两个接口均涉及空输入和非空输出。两项提案不代表最近邻分支也已修复，缺少大模型路径。
+
+分别核对上游为空和下游为空时的不同要求，对非空梯度逐项验证。
+
+[ops-cv #1124](https://gitcode.com/cann/ops-cv/issues/1124) · [ops-cv !1878](https://gitcode.com/cann/ops-cv/merge_requests/1878) · [ops-cv !1882](https://gitcode.com/cann/ops-cv/merge_requests/1882) · [ops-cv #1581](https://gitcode.com/cann/ops-cv/issues/1581)
+
+## 留观 · 空上游梯度提前返回，非空下游梯度未写入（2026-12-23）
+
+RoiPoolingGradWithArgMax、ThreeInterpolateBackward 和 Im2colBackward 的相关修复已合入。UpsampleNearestExact2dBackward 的 !2067 关闭，报告举例由 [1,1,0,5] 回传至 [1,1,3,3]。 空梯度不能推出所有待写张量均为空。与空网格反向机制相似，但没有这些接口在大模型中实际触发的证据。
+
+先核实形状契约和真实调用，再分别预填零与非零值，检查每个非空梯度完整清零。
+
+[ops-cv #1230](https://gitcode.com/cann/ops-cv/issues/1230) · [ops-cv !1996](https://gitcode.com/cann/ops-cv/merge_requests/1996) · [ops-cv #1243](https://gitcode.com/cann/ops-cv/issues/1243) · [ops-cv !1997](https://gitcode.com/cann/ops-cv/merge_requests/1997) · [ops-cv #1247](https://gitcode.com/cann/ops-cv/issues/1247) · [ops-cv !2007](https://gitcode.com/cann/ops-cv/merge_requests/2007) · [ops-cv #1296](https://gitcode.com/cann/ops-cv/issues/1296) · [ops-cv !2067](https://gitcode.com/cann/ops-cv/merge_requests/2067)
+
+## 留观 · ResizeBilinearV2Grad 的大索引派发键拼错，内核可能不写输出（2026-12-23）
+
+#1480 给出 950、确定性、alignCorners=false 和超过 32 位索引范围的条件。!2305 的合入差异把 NCHW 和 NHWC 的 100016、100017 改为 10016、10017，作者核对了 15 个键。 仅在实际命中 SIMT DETERMINE_SCALES_IDX64 时，旧 Host 下发的键与内核分支不一致。未给出命中该分支的大模型路径和设备前后数值对照。
+
+记录真实模型的 tilingKey，分别对两种布局、32 位和 64 位索引预填不同哨兵，核对反向输出被完整写入。
+
+[ops-cv #1480](https://gitcode.com/cann/ops-cv/issues/1480) · [ops-cv !2305](https://gitcode.com/cann/ops-cv/merge_requests/2305)
+
+## 留观 · 线性上采样反向等价改写将无穷梯度变成 NaN（2026-12-23）
+
+报告使用正无穷上游梯度，本应得到正无穷的偶数位置出现 NaN。!2365 关闭，!2388 已合入，恢复原计算式。 涉及无穷相减的不定结果。未说明模型路径，不能将已有非有限输入归为有限输入首次产生异常。
+
+固定非零分摊权重，对照有限值和正负无穷，逐项核对分类和符号。
+
+[ops-cv #1535](https://gitcode.com/cann/ops-cv/issues/1535) · [ops-cv !2365](https://gitcode.com/cann/ops-cv/merge_requests/2365) · [ops-cv !2388](https://gitcode.com/cann/ops-cv/merge_requests/2388)
+
+## 留观 · GridSampler3DBackward 低精度梯度与双参考偏离（2026-12-23）
+
+950PR 报告的确定性反向中，250 条 FP16 或 BF16 用例有 242 条超容差，其中 123 条的自动微分和公式参考相符。FP32 对照 250 例均通过。 与 #1412 的 A2 尾部读取不同。尚不能确认与 #1543 已修故障的关系，未提供实际大模型样本。
+
+在包含 !2426 修复的版本重跑原样本，按填充模式分别检查 dx、dgrid 和 FP32 参考。
+
+[ops-cv #1541](https://gitcode.com/cann/ops-cv/issues/1541)
+
+## 留观 · 双线性和双三次缩放的多行拷贝未按实际行距分配队列（2026-12-23）
+
+!2536 报告 950PR、BF16、NHWC、C 为 4001 时，双线性反向多轮有 5606 至 6060 处错位，正向也有同类差异。!2509、!2536 合入，另两项关闭。 PointCopy 队列按紧密行长计容量，实际按 32 字节对齐搬运。跨多行时尾部通道易发生错位。未给出大模型使用该形状的证据。
+
+保持整点拷贝条件，对照通道对齐与非对齐、单行与多行，重复检查末行尾通道。
+
+[ops-cv #1640](https://gitcode.com/cann/ops-cv/issues/1640) · [ops-cv !2509](https://gitcode.com/cann/ops-cv/merge_requests/2509) · [ops-cv !2507](https://gitcode.com/cann/ops-cv/merge_requests/2507) · [ops-cv !2510](https://gitcode.com/cann/ops-cv/merge_requests/2510) · [ops-cv !2536](https://gitcode.com/cann/ops-cv/merge_requests/2536)
+
+## 留观 · 最近邻精确上采样反向的比例精度改变窗口边界（2026-12-23）
+
+#1712 与 !2530 讨论 950 从 2 放大到 12 时按 FP32 推导比例使 ceil 窗口变化。提案已关闭，作者声明改动未做设备对照。 计算式边界有差异，仍需核实设备实现和比例约定。尚无大模型证据。
+
+用单点梯度检查每个输出位置对应的输入索引，并与正向取点交叉核对。
+
+[ops-cv #1712](https://gitcode.com/cann/ops-cv/issues/1712) · [ops-cv !2530](https://gitcode.com/cann/ops-cv/merge_requests/2530)
+
+## 留观 · 稠密矩阵乘中的零权重使局部非有限梯度扩散（2026-12-23）
+
+Linear1dBackward 与 NearestExact1dBackward 的 A2 或 A3 路径被报告出现局部 NaN 或无穷污染整行的现象。#2197 中 8 个位置均变为 NaN，局部插值参考仅覆盖 2 个。 窗口外梯度与零相乘也会引入 NaN，区别于 #1535 的无穷相减。现有输入已有非有限值，缺少真实模型路径。
+
+对照单个异常值在插值窗口内外的传播范围，分别检查 NaN 和正负无穷。
+
+[ops-cv #2197](https://gitcode.com/cann/ops-cv/issues/2197) · [ops-cv #2225](https://gitcode.com/cann/ops-cv/issues/2225)
+
+## 留观 · 反向上采样在尺寸不变时忽略显式比例（2026-12-23）
+
+!3694 对 #2231 的 Bicubic2dBackward 在相关平台补充文档，说明等尺寸走恒等拷贝，未修改实现。#2195 对 Bilinear2dAABackward 提出类似现象。 需要逐接口核对等尺寸与显式比例的优先级。不能将文档已确认的恒等拷贝直接记为静默错误。
+
+分别对照恒等、略大于一但尺寸不变的比例和尺寸变化三组输入。
+
+[ops-cv #2231](https://gitcode.com/cann/ops-cv/issues/2231) · [ops-cv !3694](https://gitcode.com/cann/ops-cv/merge_requests/3694) · [ops-cv #2195](https://gitcode.com/cann/ops-cv/issues/2195)
+
+## 留观 · GridSampler2DGrad 在 950 将通道优先输入派发给通道最后的内核（2026-12-23）
+
+!2331 已合入，差异将 regbase SIMD 限于 NHWC 且通道数不超过 2048，并拒绝无法走 SIMD 的 NHWC。#1285 原文仅涉及文档。作者给出的 205 例精度回归在 910B。 作者限定受影响的 aclnn 路径为 950、FP32、border 或 reflection、非确定性、通道数大于 2048。此时接口未转置，旧键 19 至 21 会按 NHWC 寻址。未见 950 大模型实际命中，和 TRN-1147 的确定性路径不同。
+
+在 950 记录存储格式与派发键。对照通道 2048 和 2049、确定性开关及不同填充方式，用可辨别通道和位置的输入检查 dx 与 dgrid。
+
+[ops-cv !2331](https://gitcode.com/cann/ops-cv/merge_requests/2331) · [ops-cv #1285](https://gitcode.com/cann/ops-cv/issues/1285)
+
+## 留观 · 比例接近一时双线性反向误入恒等拷贝（2026-12-23）
+
+#2216 曾以未复现关闭，#2802 另附主线自检、PyTorch 参考和接近一的显式比例。 近似相等并不保证输入和输出尺寸一致。仍需核对真实模型路径和版本差异。
+
+令比例略小于一且空间尺寸相差一个像素，逐行比较参考反向和设备输出。
+
+[ops-cv #2802](https://gitcode.com/cann/ops-cv/issues/2802) · [ops-cv #2216](https://gitcode.com/cann/ops-cv/issues/2216)
+
+## 留观 · 最近邻二维反向仅第二批梯度归零（2026-12-23）
+
+910B 上 NCHW FP32、双轴比例均为 0.5 的对照中，作者报告第二批梯度和由应有的 1835008 变为 0。!3952 尚未合入。 提案指出对齐分支的批偏移计算错误。尚未明确大模型实际调用。
+
+给每个批次设置不同常量，核对整批与逐批反向的逐元素结果及各批梯度和。
+
+[ops-cv #2844](https://gitcode.com/cann/ops-cv/issues/2844) · [ops-cv !3952](https://gitcode.com/cann/ops-cv/merge_requests/3952)
+
+## 留观 · A5 WY 反向初始化时局部变量遮蔽 dk 工作区指针（2026-12-23）
+
+补丁只删除局部类型声明，未给出实际异常、输出差异及触发条件。 Init 中声明同名局部变量，成员 workspaceDk 未随之更新。
+
+用不同头数逐项对照 dk 的写入目标与 FP64 参考，确认公开调用是否进入该分支。
+
+[flash-linear-attention-npu PR #74](https://github.com/flashserve/flash-linear-attention-npu/pull/74) · [代码 prepare_wy_repr_bwd_full_cube.h](https://github.com/flashserve/flash-linear-attention-npu/blob/d4265e10eae42fb5c18ae43da9c2534c2bfeee28/fla/ops/ascendc/gdn/chunk_gdn_bwd/prepare_wy_repr_bwd_full/op_kernel/arch35/prepare_wy_repr_bwd_full_cube.h)
+
+## 留观 · DQKWG 分组头反向的梯度形状和规约接口调整（2026-12-23）
+
+#121 在 v26.6.0 同时修改 Host、内核和 CPU 标杆，与已留观的 #106 关联。缺少旧版端到端同输入错算。 早期评审指出输出梯度可能仍按 value 头组织，调用方如何规约尚待核实。
+
+令 HV 为 HK 的两倍，逐头核对 Python 适配层规约前后的 dq、dk 与独立参考。
+
+[flash-linear-attention-npu PR #121](https://github.com/flashserve/flash-linear-attention-npu/pull/121) · [flash-linear-attention-npu PR #18](https://github.com/flashserve/flash-linear-attention-npu/pull/18) · [flash-linear-attention-npu PR #106](https://github.com/flashserve/flash-linear-attention-npu/pull/106) · [代码 aclnn_chunk_bwd_dqkwg.cpp](https://github.com/flashserve/flash-linear-attention-npu/blob/e53ab87710f3f5f1725b2949fb1807bedafa4e63/fla/ops/ascendc/gdn/chunk_gdn_bwd/chunk_bwd_dqkwg/op_host/op_api/aclnn_chunk_bwd_dqkwg.cpp)
+
+## 留观 · KDA 反向开发版单核处理多个任务时出现 NaN（2026-12-23）
+
+草稿给出多任务条件，尚无稳定版本同形状对照，不能把现象归给 Gate 融合。 在未完成的 Kernel C 中 H=96 时出现非有限值，关闭 Gate 后仍可复现。
+
+固定 H=96，对照单任务和多任务，分别关闭或开启 Gate，确认首个出现非有限值的中间量。
+
+[flash-linear-attention-npu PR #334](https://github.com/flashserve/flash-linear-attention-npu/pull/334)
+
+## 留观 · GDN DHU 输入连续化分支变更（2026-12-23）
+
+早期两项关闭，后续 #551、#552 合入。未给出触发输入、错误输出或修复前后差值。 DataContiguous 删除 IsContiguous 时的提前返回，统一调用 l0op::Contiguous。
+
+分别使用连续、带存储偏移和非连续视图，对比梯度与显式拷贝结果。
+
+[flash-linear-attention-npu PR #537](https://github.com/flashserve/flash-linear-attention-npu/pull/537) · [flash-linear-attention-npu PR #538](https://github.com/flashserve/flash-linear-attention-npu/pull/538) · [flash-linear-attention-npu PR #551](https://github.com/flashserve/flash-linear-attention-npu/pull/551) · [flash-linear-attention-npu PR #552](https://github.com/flashserve/flash-linear-attention-npu/pull/552) · [代码 aclnn_chunk_gated_delta_rule_bwd_dhu.cpp](https://github.com/flashserve/flash-linear-attention-npu/blob/68f4a063d099b386a5eac8a01921102ddbb46487/fla/ops/ascendc/gdn/chunk_gdn_bwd/chunk_gated_delta_rule_bwd_dhu/op_host/op_api/aclnn_chunk_gated_delta_rule_bwd_dhu.cpp)
+
+## 留观 · A5 KDA 反向完整矩阵的部分参数梯度超差（2026-12-23）
+
+ATK 26.9.8 的 200 条均执行，精度通过 83 条。dA、db、dbias 分别有 83、71、18 条失败，输出可重叠；dq、dk、dv、dg 通过。 检测兼容性修订只解决工具问题，未确定数值差异的成因。
+
+拆分保存和重算，按用例与输出槽重放，核对独立参考，避免把重叠计数累加为缺陷数。
+
+[flash-linear-attention-npu PR #644](https://github.com/flashserve/flash-linear-attention-npu/pull/644)
+
+## 留观 · KDA 反向尾块的首轮失败未稳定复现（2026-12-23）
+
+双标杆首轮通过 1051/1076，除 T=1 的 ID 0 外，24 个尾块用例中 22 个复测通过，另两个在单跑及同窗基线下通过。 结果随运行轮次变化，现有证据不能把全部超差归给性能改动。
+
+固定首轮输入、缓存与运行顺序，单独检查 T=1，再按尾长统计重复运行差异。
+
+[flash-linear-attention-npu PR #767](https://github.com/flashserve/flash-linear-attention-npu/pull/767)
+
+## 留观 · 长序列上下文并行对照的两个 dk 元素超差（2026-12-23）
+
+A2 的 case31，T=131072、CP=4，AllGather 和 PTP 都在 rank 3 的两个位置出现最大差 0.015625。去除通信后仍能复现，不足以归因于通信。 分片会改变 BF16 分块舍入，两个局部 CPU 参考都未判定设备结果错误，缺少全长独立参考。
+
+分别保存 token 112981 和 115676 的计算分块及上游梯度，比较全长、分片和独立递推。
+
+[flash-linear-attention-npu PR #866](https://github.com/flashserve/flash-linear-attention-npu/pull/866)
+
+## 留观 · A5 KDA 样例的四个余弦指标低于门限（2026-12-23）
+
+BF16、B1 T1024 H16 D128，o、dq、dk、dv 的余弦约 0.9974 至 0.9980，要求 0.999。有限性和 allclose 通过。未证实与 A3 的 #891 同因。 A5 的余弦检查与逐元素检查结论不同，缺少实际输出用于更高精度复算。
+
+在相同输出上以 FP64 重算点积和范数，保留原判据和元素误差。
+
+[flash-linear-attention-npu PR #1077](https://github.com/flashserve/flash-linear-attention-npu/pull/1077) · [flash-linear-attention-npu #891](https://github.com/flashserve/flash-linear-attention-npu/issues/891)
+
+## 留观 · 分组因果卷积的 BF16 激活梯度与打包路径差异（2026-12-23）
+
+Ascend 950DT 的三组 [9,256] 投影旧开发版未通过同输入梯度回归，按输入类型舍入后六组通过。 新 Python 入口的 SiLU 导数舍入位置影响与打包卷积的梯度对照，尚无原有发布路径的失败证据。
+
+对输入梯度和权重梯度分别比较，固定打包顺序与相同的激活梯度舍入位置。
+
+[flash-linear-attention-npu PR #1331](https://github.com/flashserve/flash-linear-attention-npu/pull/1331)
+
+## 留观 · GDN A5 反向的双倍 sigmoid 梯度可能沿用普通系数（2026-12-23）
+
+补丁改为读取包含前向尺度的 beta，与 sigmoid(−beta_raw) 相乘。A5 仅完成内核编译，未提供设备侧修复前后的 dbeta 误差。A2 的 dg 超差另属参考路径。 评审材料指出原 A5 Finalize 未把 allow_neg_eigval 对应的二倍系数带入求导。
+
+固定上游梯度，分别验证一倍、二倍 sigmoid 的解析梯度和 A5 实际 dbeta。
+
+[flash-linear-attention-npu PR #1544](https://github.com/flashserve/flash-linear-attention-npu/pull/1544) · [代码 chunk_gated_delta_rule_bwd_finalize_vector.h](https://github.com/flashserve/flash-linear-attention-npu/blob/729244a6b6d171cdbdd2ad47a3fa8d4b65ca0ca1/fla/ops/ascendc/gdn/chunk_gdn_bwd/chunk_gated_delta_rule_bwd_finalize/op_kernel/arch35/chunk_gated_delta_rule_bwd_finalize_vector.h)
+
+## 留观 · KDA 保存模式切换状态布局时头数与块数相等会掩盖旧转置（2026-12-23）
+
+保存模式从调用方转换 head-major 改为直接接收前向 h。#621 与 #622 已分别合入 v26.9.1 和 main。原分支 A5 的 24 项精度验证全部通过，不能重复计作 main 真机验证。 旧调用方若保留转置，头数等于块数时形状检查可能无法区分轴顺序。未见使用旧转置实际造成梯度偏差的对照。
+
+在头数与块数相等和不等时分别构造每个头可区分的 h，比较保存与重算模式的梯度，并确认调用方的轴顺序。
+
+[flash-linear-attention-npu #1614](https://github.com/flashserve/flash-linear-attention-npu/issues/1614) · [flash-linear-attention-npu PR #621](https://github.com/flashserve/flash-linear-attention-npu/pull/621) · [flash-linear-attention-npu PR #622](https://github.com/flashserve/flash-linear-attention-npu/pull/622)
+
+## 留观 · KDA 开发版 DirectScore 未等待读取完成就覆盖临时寄存器（2026-12-23）
+
+910B3 上 FP16、B4 T1024 H4 K=V128、重算且开启 Q/K 归一化时，KDA-058 的 dq 误差比 0.047024 超过 0.008。补齐屏障后为 0，P0 共 52/52 通过。该文件由本次开发引入并在合入前修正。 新引入的反向 DirectScore 连续执行 Add 与 Muls，重复使用 b 前缺三处向量屏障。
+
+把开发提交与修订版分开，对照同一 KDA-058 的 dq。KDA-125 的大门控跨度前向误差另参 INF-3141。
+
+[flash-linear-attention-npu PR #1637](https://github.com/flashserve/flash-linear-attention-npu/pull/1637) · [#1637 讨论](https://github.com/flashserve/flash-linear-attention-npu/pull/1637#issuecomment-7740824842) · [代码 direct_score.h](https://github.com/flashserve/flash-linear-attention-npu/blob/56caa026a632f98aec9ad253458c4ee030337ac1/fla/ops/ascendc/kda/chunk_kda_bwd_finalize/op_kernel/arch22/pipeline64/direct_score.h) · [代码 chunk_kda_fwd_prepare.h](https://github.com/flashserve/flash-linear-attention-npu/blob/56caa026a632f98aec9ad253458c4ee030337ac1/fla/ops/ascendc/kda/chunk_kda_fwd/op_kernel/chunk_kda_fwd_prepare.h) · [flash-linear-attention-npu #519](https://github.com/flashserve/flash-linear-attention-npu/issues/519)
+
+## 留观 · KDA C32 反向的单行补齐与重复重算存在潜在冲突（2026-12-23）
+
+兼容分支 #1657 合入后由 #1658 回退，#1661 在精简重提时提到两处修正。没有旧版错误梯度或受影响执行次数。 重新提交时报告单行输入的跨向量通道清零冲突及 PrepareFactors 的缓存一致性问题。
+
+分别复测 rows=1 的末块和同一输入多次重算、图重放，禁止把两个风险合并归因。
+
+[flash-linear-attention-npu PR #1661](https://github.com/flashserve/flash-linear-attention-npu/pull/1661) · [flash-linear-attention-npu PR #1657](https://github.com/flashserve/flash-linear-attention-npu/pull/1657) · [flash-linear-attention-npu PR #1658](https://github.com/flashserve/flash-linear-attention-npu/pull/1658)
+
+## 不收录 · GridSampler3DGrad 性能与确定性能力变更（2026-12-23）
+
+!424 涉及性能，#192 等描述 950 初始不支持确定性，!487、!495 已合入。 新增能力本身未证实曾返回静默错值。
+
+另按具体精度反例核对执行分支。
+
+[ops-cv !424](https://gitcode.com/cann/ops-cv/merge_requests/424) · [ops-cv #192](https://gitcode.com/cann/ops-cv/issues/192) · [ops-cv !487](https://gitcode.com/cann/ops-cv/merge_requests/487) · [ops-cv !494](https://gitcode.com/cann/ops-cv/merge_requests/494) · [ops-cv !495](https://gitcode.com/cann/ops-cv/merge_requests/495)
+
+## 不收录 · ThreeInterpolateBackward 大尺寸参数被窄化（2026-12-23）
+
+!1940 在 arch35 新增大尺寸分支，覆盖 b×c 超过 2³² 或 m 超过有符号 32 位上限的情形。 未确认存在相应规模的大模型实际调用。
+
+对照大尺寸分支与小尺寸分支在边界位置的索引。
+
+[ops-cv #1098](https://gitcode.com/cann/ops-cv/issues/1098) · [ops-cv #1126](https://gitcode.com/cann/ops-cv/issues/1126) · [ops-cv !1940](https://gitcode.com/cann/ops-cv/merge_requests/1940)
+
+## 不收录 · ThreeInterpolateBackward 大张量偏移在 32 位乘法中回绕（2026-12-23）
+
+!1927 修正 arch22 的输出偏移和清零长度，另校验非法 m。#1436 与 !2231 指向按 N 分核时的输入基址乘法。!2231 已关闭。 具有点云算子级证据，未定位大模型路径。两个乘法位置及提案状态不同。
+
+确认模型后分别核对输入分核偏移、整段清零长度和输出尾部。
+
+[ops-cv #1125](https://gitcode.com/cann/ops-cv/issues/1125) · [ops-cv #1127](https://gitcode.com/cann/ops-cv/issues/1127) · [ops-cv !1927](https://gitcode.com/cann/ops-cv/merge_requests/1927) · [ops-cv #1436](https://gitcode.com/cann/ops-cv/issues/1436) · [ops-cv !2231](https://gitcode.com/cann/ops-cv/merge_requests/2231)
+
+## 不收录 · 二维和三维网格采样反向的尾部读取告警（2026-12-23）
+
+A2 两份报告均有跟进对照，维护者称尾部数据试验未改变输出精度。两项提案已关闭。 这些告警不能用作已观察到的错误梯度证据。
+
+若得到独立输出差异，先核对分支、类型和有效范围。
+
+[ops-cv #1409](https://gitcode.com/cann/ops-cv/issues/1409) · [ops-cv !2359](https://gitcode.com/cann/ops-cv/merge_requests/2359) · [ops-cv #1412](https://gitcode.com/cann/ops-cv/issues/1412) · [ops-cv !2368](https://gitcode.com/cann/ops-cv/merge_requests/2368)
+
+## 不收录 · 最近邻上采样反向的系数工作区尺寸与内核步长不一致（2026-12-23）
+
+!2386 对齐 Host 与内核的两轴系数槽位，旧 Host 仅按宽度方向计算。 没有对应大模型错误输出证据。
+
+按高宽方向分别占主导的输入，对照 Host 分配与内核实际步长。
+
+[ops-cv #1414](https://gitcode.com/cann/ops-cv/issues/1414) · [ops-cv !2386](https://gitcode.com/cann/ops-cv/merge_requests/2386)
+
+## 不收录 · 空网格反向未清零的重复修复提案（2026-12-23）
+
+!1917 已关闭，正文未提供独立触发或验证材料。#1156 及 !1913 已记录在 TRN-1143。 同一 GridSampler2D 反向空网格症状，不重复计入故障数。
+
+复用原条目的预填缓冲复现。
+
+[ops-cv !1917](https://gitcode.com/cann/ops-cv/merge_requests/1917) · [ops-cv #1156](https://gitcode.com/cann/ops-cv/issues/1156) · [ops-cv !1913](https://gitcode.com/cann/ops-cv/merge_requests/1913)
+
+## 不收录 · Dilation2DBackpropInput 缩小边界扫描范围（2026-12-23）
+
+!2001 将 SAME padding 的全边带扫描改为精确候选区间。 主要针对耗时和执行异常，缺少返回成功但数值错误的模型反例。
+
+性能与输出正确性分开验证。
+
+[ops-cv !2001](https://gitcode.com/cann/ops-cv/merge_requests/2001)
+
+## 不收录 · Im2col 反向接受无效窗口几何并返回零梯度（2026-12-23）
+
+报告用 4×4 空间与 6×6 窗口构造不合法参数，!3108 已合入相关修复。 两轴有效滑窗数均为负时，仅判断乘积无法识别非法几何。无实际模型使用该非法输入的证据。
+
+逐轴验证有效窗口数为正，合法边界与非法边界分别检查。
+
+[ops-cv #2173](https://gitcode.com/cann/ops-cv/issues/2173) · [ops-cv !3108](https://gitcode.com/cann/ops-cv/merge_requests/3108)
+
+## 不收录 · ACLNN 可选空参数使输出收集报错（2026-12-23）
+
+!19、!20 与已合入的 !21 均以 ApplyAdamWV2 测试 OptionalRef 等为 None 时的异常或错误登记。 报告指向测试失败，未证明后续有效输出被错误接受。
+
+覆盖可选输入输出为空时的参数与输出列表。
+
+[ops-test-kit !19](https://gitcode.com/cann/ops-test-kit/merge_requests/19) · [ops-test-kit !20](https://gitcode.com/cann/ops-test-kit/merge_requests/20) · [ops-test-kit !21](https://gitcode.com/cann/ops-test-kit/merge_requests/21) · [ops-test-kit #380](https://gitcode.com/cann/ops-test-kit/issues/380)
+
+## 不收录 · BatchNormGradV3 标杆提案误投仓库（2026-12-23）
+
+!668 已撤销 TTK 方案，作者指向 ops-nn 的独立修改。 无 TTK 故障归属证据。
+
+按标杆实际所属仓定位。
+
+[ops-test-kit !668](https://gitcode.com/cann/ops-test-kit/merge_requests/668)
+
+## 不收录 · 稀疏梯度转存的后续提案（2026-12-23）
+
+!825 关联 #701，提出在主机将 COO 梯度按重复坐标累加转为稠密张量，仍待合入。 #701 已留观，该提案没有补充误差被误判的证据。
+
+对照含重复索引的稀疏梯度、稠密参考及导出结果。
+
+[ops-test-kit !825](https://gitcode.com/cann/ops-test-kit/merge_requests/825) · [ops-test-kit #701](https://gitcode.com/cann/ops-test-kit/issues/701)
+
+## 不收录 · GDN 变长前向未初始化序列计数引起设备异常（2026-12-23）
+
+#34 评审提出残值风险，#43 的 Qwen3.5 训练现场报告 MTE 写地址越界，维护者指向 #50。后续 NaN 另报 #105，尚无同因证据。 前向工作区的 gmNumSeq[0] 在首次使用前缺少初始化。
+
+固定输入交替复用工作区，分开核验序列计数、设备状态和前向输出。
+
+[flash-linear-attention-npu #43](https://github.com/flashserve/flash-linear-attention-npu/issues/43) · [flash-linear-attention-npu PR #50](https://github.com/flashserve/flash-linear-attention-npu/pull/50) · [flash-linear-attention-npu PR #34](https://github.com/flashserve/flash-linear-attention-npu/pull/34) · [#43 讨论](https://github.com/flashserve/flash-linear-attention-npu/issues/43#issuecomment-4881219579) · [flash-linear-attention-npu #105](https://github.com/flashserve/flash-linear-attention-npu/issues/105) · [代码 block_scheduler_gdn_fwd_h.hpp](https://github.com/flashserve/flash-linear-attention-npu/blob/ba842ae3d6b2363f4b3ebee733ee340d0f35264f/fla/ops/ascendc/gdn/chunk_gdn_fwd/chunk_gated_delta_rule_fwd_h/op_kernel/arch35/gemm/block/block_scheduler_gdn_fwd_h.hpp)
+
+## 不收录 · Ascend 950 的 GDN 反向同步超时（2026-12-23）
+
+BSND 下 B=2 可出现超时，B=4 对照未复现。报告未给出已完成任务的梯度偏差。 DHU 的核间同步状态和重复 S/V 同步会阻塞任务。
+
+在同一输入上比较修改前后的执行完成率，单独核验有结果的任务。
+
+[flash-linear-attention-npu #207](https://github.com/flashserve/flash-linear-attention-npu/issues/207) · [flash-linear-attention-npu PR #208](https://github.com/flashserve/flash-linear-attention-npu/pull/208) · [flash-linear-attention-npu PR #209](https://github.com/flashserve/flash-linear-attention-npu/pull/209) · [代码 chunk_bwd_dv_local_vector.h](https://github.com/flashserve/flash-linear-attention-npu/blob/39d7a6475d7c1ece06281e5ebc0b509176dddf13/fla/ops/ascendc/gdn/chunk_gdn_bwd/chunk_bwd_dv_local/op_kernel/arch35/chunk_bwd_dv_local_vector.h)
+
+## 不收录 · DHU 对变长 B=2 的负向用例处理不一致（2026-12-23）
+
+原报告提及 executor 为空，未给出受支持输入的错误梯度。 变长入口要求 B=1，非法输入有的执行成功，有的在调用阶段报错。
+
+分别断言非法输入被拒绝、合法输入与参考一致。
+
+[flash-linear-attention-npu #309](https://github.com/flashserve/flash-linear-attention-npu/issues/309)
+
+## 不收录 · SFT 训练结束后 opapi 符号冲突导致重复释放（2026-12-23）
+
+#310 追踪主线 #391 与 v26.6.0 回移 #392。异常位于退出阶段，无迭代内静默错算证据。 动态库符号隔离不足，在进程退出时触发 double free。
+
+交叉测试模块加载顺序，检查退出码并与训练中间结果分开记录。
+
+[flash-linear-attention-npu #310](https://github.com/flashserve/flash-linear-attention-npu/issues/310) · [flash-linear-attention-npu PR #311](https://github.com/flashserve/flash-linear-attention-npu/pull/311) · [flash-linear-attention-npu PR #391](https://github.com/flashserve/flash-linear-attention-npu/pull/391) · [flash-linear-attention-npu PR #392](https://github.com/flashserve/flash-linear-attention-npu/pull/392) · [#310 讨论](https://github.com/flashserve/flash-linear-attention-npu/issues/310#issuecomment-5582633995)
+
+## 不收录 · DHU 文档未写明实际支持的 K/V 尺寸（2026-12-23）
+
+维护者确认内核实际要求 K=128，V=128 或 256，主线已在 tiling 拒绝其他值。#379 只更新文档。 旧说明把上限当作支持范围，K=V=9 触发 MTE 对齐异常。
+
+核对文档、Host 拒绝路径和支持尺寸的正向精度。
+
+[flash-linear-attention-npu #313](https://github.com/flashserve/flash-linear-attention-npu/issues/313) · [flash-linear-attention-npu PR #379](https://github.com/flashserve/flash-linear-attention-npu/pull/379) · [#313 讨论](https://github.com/flashserve/flash-linear-attention-npu/issues/313#issuecomment-5398292694)
+
+## 不收录 · A5 DHU 三头任务的 L0A 流水停滞（2026-12-23）
+
+BF16、V=128 时后续块可能无法完成。#352 统一缓冲切换，原报告未给出可取回的错误梯度。 三头任务下 K 的双缓冲复用与流水顺序不匹配。
+
+在两头、三头、四头配置中分别检查第二块完成和输出。
+
+[flash-linear-attention-npu #351](https://github.com/flashserve/flash-linear-attention-npu/issues/351) · [flash-linear-attention-npu PR #352](https://github.com/flashserve/flash-linear-attention-npu/pull/352) · [代码 chunk_gated_delta_rule_bwd_dhu_cube.h](https://github.com/flashserve/flash-linear-attention-npu/blob/5d47d6bfd25e28224b10e0cdceff993e653294cd/fla/ops/ascendc/gdn/chunk_gdn_bwd/chunk_gated_delta_rule_bwd_dhu/op_kernel/arch35/chunk_gated_delta_rule_bwd_dhu_cube.h)
+
+## 不收录 · GQA 高头比下局部 dV 反向循环等待（2026-12-23）
+
+H_qk=15、H_do=120 时设备挂起。#465 调整同步后定向三组均完成。测试参数覆盖问题见 #462。 QK 工作区只有三个槽位，两条 ready/free 链都按十五次批量确认，消费进度不同。
+
+用头比 8 的三组固定输入验证超时、完成状态与 dV。
+
+[flash-linear-attention-npu #451](https://github.com/flashserve/flash-linear-attention-npu/issues/451) · [flash-linear-attention-npu PR #465](https://github.com/flashserve/flash-linear-attention-npu/pull/465) · [flash-linear-attention-npu #462](https://github.com/flashserve/flash-linear-attention-npu/issues/462) · [flash-linear-attention-npu PR #473](https://github.com/flashserve/flash-linear-attention-npu/pull/473)
+
+## 不收录 · 局部 dV 未完整校验变长元数据（2026-12-23）
+
+两份报告分别描述未拦截和 AICore 异常。#635 增加 Host 校验，另有两个发布分支的修订。没有合法输入的梯度差异证据。 非法 cu_seqlens、chunk_indices 的拒绝逻辑不完整。
+
+对照合法分段与非法索引，验证拒绝时机并在正常分段上核对梯度。
+
+[flash-linear-attention-npu #497](https://github.com/flashserve/flash-linear-attention-npu/issues/497) · [flash-linear-attention-npu #498](https://github.com/flashserve/flash-linear-attention-npu/issues/498) · [flash-linear-attention-npu PR #635](https://github.com/flashserve/flash-linear-attention-npu/pull/635) · [flash-linear-attention-npu PR #718](https://github.com/flashserve/flash-linear-attention-npu/pull/718) · [flash-linear-attention-npu PR #719](https://github.com/flashserve/flash-linear-attention-npu/pull/719) · [代码 aclnn_chunk_bwd_dv_local.cpp](https://github.com/flashserve/flash-linear-attention-npu/blob/594d5832544f32fc39a6b81bf330afae164607f3/fla/ops/ascendc/gdn/chunk_gdn_bwd/chunk_bwd_dv_local/op_host/op_api/aclnn_chunk_bwd_dv_local.cpp)
+
+## 不收录 · A5 稠密反向重算超时（2026-12-23）
+
+950PR 上 recompute_w_u_fwd 报 507014，后续未能稳定复现。 问题表现为设备执行超时，缺少已完成输出的数值异常。
+
+保留输入与构建版本，分开统计超时和完成后数值。
+
+[flash-linear-attention-npu #525](https://github.com/flashserve/flash-linear-attention-npu/issues/525)
+
+## 不收录 · MindSpore 展平存储维度后 KDA 反向错误拒绝输入（2026-12-23）
+
+报告给出 561103、EZ1008 等显式错误，#836 与 #844 对齐形状口径，未报告无异常返回的错误梯度。 合法 ViewShape 在适配时被展平的 OriginalShape 遮盖，导致 tiling 误判秩。
+
+分别核验 ViewShape、StorageShape 与实际传给 tiling 的秩，并检查合法输入能够执行。
+
+[flash-linear-attention-npu #615](https://github.com/flashserve/flash-linear-attention-npu/issues/615) · [flash-linear-attention-npu PR #836](https://github.com/flashserve/flash-linear-attention-npu/pull/836) · [flash-linear-attention-npu PR #844](https://github.com/flashserve/flash-linear-attention-npu/pull/844)
+
+## 不收录 · A2 KDA Finalize 分阶段复用工作区触发写者检查（2026-12-23）
+
+#1113 重排 dk_state_raw、dv_b、dAkk_raw 槽位并补静态边界断言，现有材料未把告警与完成后的错误梯度关联。 key 102 下 Cube 与 Vector 在不同阶段写同一片 GM，工具发出写者告警。
+
+对照工作区生命周期及阶段信号，保留检测记录并独立验证梯度。
+
+[flash-linear-attention-npu #988](https://github.com/flashserve/flash-linear-attention-npu/issues/988) · [flash-linear-attention-npu PR #1113](https://github.com/flashserve/flash-linear-attention-npu/pull/1113) · [代码 chunk_kda_bwd_finalize_common.h](https://github.com/flashserve/flash-linear-attention-npu/blob/1ae9a7c503618f4fde7759540d1ed314ca858154/fla/ops/ascendc/kda/chunk_kda_bwd_finalize/op_kernel/arch22/chunk_kda_bwd_finalize_common.h)
+
+## 不收录 · 因果卷积反向在非法 activation 下可能返回全零（2026-12-23）
+
+910B2、910B3 上调用状态成功但输出全零。另一个分支的 #1024 也涉及属性校验，尚无证据说明合法激活同样受影响。 报告以不受支持的 99 或 −1 作为激活类型。
+
+断言非法值被明确拒绝，以合法激活与独立求导结果为正例。
+
+[flash-linear-attention-npu #1054](https://github.com/flashserve/flash-linear-attention-npu/issues/1054) · [flash-linear-attention-npu PR #1024](https://github.com/flashserve/flash-linear-attention-npu/pull/1024)
+
+## 不收录 · 稳定接口执行失败后重复清理执行器（2026-12-23）
+
+方案已关闭未合入，描述的是显式运行时错误后的清理路径。 排队后同步或回调失败被当作尚未提交，重复使用已经消费的执行器可能导致重复释放。
+
+分别对照入队前失败和入队后失败时的执行器归属。
+
+[flash-linear-attention-npu PR #1155](https://github.com/flashserve/flash-linear-attention-npu/pull/1155)
+
+## 不收录 · 因果卷积变长反向重复扫描序列边界（2026-12-23）
+
+原报告关注变长规模增大后的运行开销，没有给出错算。 ResolveChunk 为每个块从头搜索 cu_seqlens，引入额外计算。
+
+分开核对索引等价性和耗时曲线。
+
+[flash-linear-attention-npu #1164](https://github.com/flashserve/flash-linear-attention-npu/issues/1164)
+
+## 不收录 · 旧版 WY 反向的静态规范整改（2026-12-23）
+
+原报告为 prepare_wy_repr_bwd 的源码审查，未记录可重放的梯度偏差。 涉及编码规范、目录和文档，尚无独立数值触发条件。
+
+若后续修改计算次序，使用旧版同输入重放并比对输出。
+
+[flash-linear-attention-npu #1246](https://github.com/flashserve/flash-linear-attention-npu/issues/1246)
+
+## 不收录 · A2/A3 KDA 训练规格扩展草稿（2026-12-23）
+
+提案未合入。新路径的独立缺陷按具体报告另核。 草稿补充 K/V 及 FP16 支持，缺少旧有受支持输入的错误证据。
+
+按各版本支持矩阵区分未实现规格与已实现路径的数值偏差。
+
+[flash-linear-attention-npu PR #1403](https://github.com/flashserve/flash-linear-attention-npu/pull/1403)
+
+## 不收录 · DAV_9201 反向路径的分支和 GVA 范围校验（2026-12-23）
+
+未合入提案未说明哪条已支持用例产生错误结果。 提交意在独立校验 Ascend960 路径并限制分组比。
+
+在各自 SoC 的支持范围内分别验证调用和结果。
+
+[flash-linear-attention-npu PR #1495](https://github.com/flashserve/flash-linear-attention-npu/pull/1495)
+
+## 不收录 · KDA C64 反向补充尺寸、门控和分组头支持（2026-12-23）
+
+报告中的 106 组同缓存反向各执行两次，梯度逐位相同。741 次数值比较满足原阈值，未运行的 C32 不能计作覆盖。 这是兼容分支的后续功能扩展，未发现新的稳定错误。
+
+分开记录 C64 与 C32，对固定前向缓存重复执行反向。
+
+[flash-linear-attention-npu PR #1655](https://github.com/flashserve/flash-linear-attention-npu/pull/1655) · [flash-linear-attention-npu PR #1637](https://github.com/flashserve/flash-linear-attention-npu/pull/1637)

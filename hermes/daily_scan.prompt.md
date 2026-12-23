@@ -8,7 +8,8 @@ Cron 入口指向本文件，并明确要求校验后按本文件提交与推送
 
 ## 搜索（GitHub 未认证 10 次/分钟，查询 ≤ 8 组，间隔 ≥ 8 秒）
 
-**新增 NPU 必须执行：**先读 `NPU_SCAN.md` 和 `tools/scan/npu_sources.json`；使用 Cron 前置脚本的共享采集批次，按 training scope 扫描全部新增来源。缺少摘要时按该文件显式运行前置入口。原 GitHub 查询与 arXiv 不取消；NPU REST 列表分页是独立来源采集，不受“≤8组 GitHub Search”的仓库数限制。失败或未完整评估必须报告，NPU 不是拒收理由。
+**新增 NPU 必须执行：**先读 `NPU_SCAN.md` 和 `tools/scan/npu_sources.json`；使用 Cron 前置脚本的共享采集批次，按 training 的 `delta_candidates` 评估，核对 `coverage` 和 `failures`。缺少摘要时按该文件显式运行前置入口。原 GitHub 查询与 arXiv 不取消；NPU REST 列表分页是独立来源采集，不受“≤8组 GitHub Search”的仓库数限制。失败或未完整评估必须报告，NPU 不是拒收理由。
+Git 或注册表检查失败立即停止。`complete=false` 仅在前置入口成功且明确返回 `partial=true`、唯一缺口为 `opencann/operator-artifacts` HTTP 403 时可继续。评估所有已到达的增量，包括失败仓已取回的页面和迟到旧记录，日报和摘要注明缺口。其余失败停止并报告。
 
 **如已配置环境变量 `GITHUB_TOKEN`**（`[ -n "$GITHUB_TOKEN" ]` 判断），所有 GitHub API 请求加 `-H "Authorization: Bearer $GITHUB_TOKEN"`（认证后 core 5000 次/小时、Search 30 次/分钟，间隔 ≥2 秒即可），并在日报注明“已认证”；未配置就按标题的未认证限额执行。token 只通过环境变量引用，不得写进日报、摘要、提交或命令回显（不要 `set -x`、`curl -v`、`echo $GITHUB_TOKEN`）。
 
@@ -69,7 +70,8 @@ validate 失败就修好再继续，不要手改 `views/`。另人工核对本�
 
 - **扫描前置检查：**仅在 `/workspace/training_error_review` 操作。确认当前分支为 `main` 且上游为 `origin/main`，`git status --porcelain -uall` 为空；运行 `git fetch origin main` 后确认 `HEAD` 与 `origin/main` 相同。已有脏文件、暂存变更、本地待推提交、远程领先或 fetch 失败时，不要扫描、更不要自动覆盖/暂存/推送存量；立即报告阻塞。不得 `git pull`、`reset`、`push --force`。
 - **验证通过后：**即使没有新条目也写当日有效扫描日报。检查本次 diff，只定向暂存本轮确有变更的 `catalog/entries/`（新增或修改的 YAML）、`catalog/id_registry.tsv`、`views/CATALOG.zh.md`、`views/fault_catalog.csv`、`views/fault_catalog.xlsx`、`catalog/rejected.md`、`catalog/blindspots.md`、`daily/reports/YYYY-MM-DD.md`；不要 `git add -A`，不要提交 `daily/raw/`、密钥、本地配置或用户无关修改。核对 `git diff --cached --name-only` 与暂存内容；对源码/Markdown/YAML 运行 `git diff --cached --check -- . ':!*.csv' ':!*.xlsx'`；无变更注明无需提交，不造空提交。
-- 有变更时 `git commit -m "daily scan YYYY-MM-DD: training"`，再 `git push origin HEAD:main`；用 `git ls-remote origin refs/heads/main` 核对远程 SHA 等于本地 `HEAD`。推送核验成功后，运行 `/usr/bin/python3 /root/.hermes/profiles/third/scripts/fault_scan_sources/collect.py ack --scope training --until <本批次generated_at>` 推进训练侧独立消费水位（未完成评估或推送失败不得推进水位）。提交/推送/核验失败要明确报告本地 commit ID、错误及远程未同步事实，不强推、不追加重复提交。Git 操作在最终摘要前完成。
+- 有变更时 `git commit -m "daily scan YYYY-MM-DD: training"`，再 `git push origin HEAD:main`；用 `git ls-remote origin refs/heads/main` 核对远程 SHA 等于本地 `HEAD`。提交/推送/核验失败要明确报告本地 commit ID、错误及远程未同步事实，不强推、不追加重复提交。Git 操作在最终摘要前完成。
+- 仅在全部可用增量已评估、缺口已记录且远端推送核验成功后，按前置批次字段选择一次确认命令。含 `scope_window` 的 Hermes 版用 `/usr/bin/python3 /root/.hermes/profiles/third/scripts/fault_scan_sources/collect.py mark-consumed --scope training --until "<scope_window.until>"`。含 `scope_since` 的上游版用 `/usr/bin/python3 /root/.hermes/profiles/third/scripts/fault_scan_sources/collect.py ack --scope training --until "<generated_at>"`。时间戳须原样替换，保留小数位。字段不明、批次不可交付或确认失败时报告，不混用两版命令或缓存，不回拨水位。
 
 ### 5. 飞书摘要（中文，术语保留英文）
 

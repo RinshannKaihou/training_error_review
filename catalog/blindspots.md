@@ -189,3 +189,15 @@
 
 - 测试资产与参考实现：`cann/ops-nn #13547`（open）内核单元测试运行脚本未真正执行参数化测试；`#13581`（open）卷积 golden 插件错误/能力缺失；`#13582`（open）SigmoidBackward golden 未对复数取共轭且按 gradOutput dtype 回写；`#13587`（open）AddLayerNormQuant 参考实现大幅值溢出且 TTK ACLNN 模式缺 TestSpec；`#13588`（open）AdaLayerNormQuant ATK 参考在 BF16 大幅值下中间结果溢出；`#13556`（closed）HardShrink GEIR bf16/fp16 golden 对 scalar lambd 二次舍入；`#13600`（closed）Norm 系列 golden 的 rstd/dtype/quant_mode 语义错误。`cann/ops-math #6504`（open）ReduceStdWithMean golden ThirdPartyImpl 未升精度致 fp16 cross_check NaN/Inf mismatch 且 0 维标量 shape 错误；`#6498`（open）SelectTopK 的 ST 参考值在三维输入沿第 0 轴时错位。`cann/ops-transformer #10181`（open）StemIndexer 在 sparse_seq_len 不匹配时可同时打印 ERROR 和精度通过；`#10187`（closed）CSV 解析器把 FRACTAL_NZ_C0_32 误解析为 ND。https://gitcode.com/cann/ops-nn/issues/13547 https://gitcode.com/cann/ops-nn/issues/13581 https://gitcode.com/cann/ops-nn/issues/13582 https://gitcode.com/cann/ops-nn/issues/13587 https://gitcode.com/cann/ops-nn/issues/13588 https://gitcode.com/cann/ops-nn/issues/13556 https://gitcode.com/cann/ops-nn/issues/13600 https://gitcode.com/cann/ops-math/issues/6504 https://gitcode.com/cann/ops-math/issues/6498 https://gitcode.com/cann/ops-transformer/issues/10181 https://gitcode.com/cann/ops-transformer/issues/10187
 - msprof / 计时 / profiler 观测工具：`cann/runtime #2149`（open）msprof HDC FileChunkReq 未校验文件名与 DataModule 可路径穿越写文件；`#2151`（open）未校验 ChunkSizeInBytes 堆越界读并崩溃；`#2152`（open）RecvPacket 未校验 tlv_req.len 堆越界读；`#2153`（open）job_ctx JSON 无嵌套深度限制且 O(n²) 拷贝可栈溢出/CPU 耗尽；`#2154`（open）ProfAclMgr::InitClientUploader 按值传参丢 transport 空指针解引用。`Ascend/pytorch #7086`（open）torch.Event 同时 enable_timing 与 blocking 时 elapsed_time 假 0.0ms（事件计时静默丢失）；`#7091`（open）profiler GC 记录解析 tid 复用 PID 下标，所有 GC 事件线程 ID 恒等于进程 ID。https://gitcode.com/cann/runtime/issues/2149 https://gitcode.com/cann/runtime/issues/2151 https://gitcode.com/cann/runtime/issues/2152 https://gitcode.com/cann/runtime/issues/2153 https://gitcode.com/cann/runtime/issues/2154 https://gitcode.com/Ascend/pytorch/issues/7086 https://gitcode.com/Ascend/pytorch/issues/7091
+
+## 盲区 · PrepareWyReprBwd 的 dbeta 标杆累加时两次降精（2026-12-23）
+
+[flashserve/flash-linear-attention-npu #1557](https://github.com/flashserve/flash-linear-attention-npu/issues/1557)。报告显示高精度路径把中间归约值和 dbeta 块再次转为 k 的类型。k 为 BF16 而 beta 为 FP32 时，172 个混合精度用例中有 111 个 dbeta 槽失败。维护者确认额外舍入会影响判定。 独立接口因弃用而关闭，融合反向接口的标杆需另测。
+
+冻结内核输出，分别用全精度累加和逐次降精的标杆打分，单独追踪移除两次降精后仍失败的样例。 [维护者回复](https://github.com/flashserve/flash-linear-attention-npu/issues/1557#issuecomment-7976604227)
+
+## 盲区 · ChunkBwdDqkwg 测试两侧造数不一致（2026-12-23）
+
+[flashserve/flash-linear-attention-npu #1558](https://github.com/flashserve/flash-linear-attention-npu/issues/1558)。chunk_bwd_dqkwg 的两侧分别采样，随机种子和造数精度都会影响输入。报告中只固定种子仍然全败。维护者确认同时固定种子和原始 dtype 后，定长用例能获得相同输入。 独立接口因弃用而关闭。剩余 dg 偏差单列于 #1572。
+
+生成一次原始输入并回放给两条路径，先逐张量比对，再独立评估 dg 的相消偏差。 [维护者回复](https://github.com/flashserve/flash-linear-attention-npu/issues/1558#issuecomment-7976606278)

@@ -3,14 +3,14 @@
 > 本文件由 `python3 tools/catalog_tool.py build` 从 `catalog/entries/*.yaml` 生成，**不要手改**。
 > 字段说明见 `catalog/SCHEMA.md`，受控词表见 `catalog/vocab.yaml`。
 
-共 1120 条；状态：active 1080、merged 4、pending_audit 4、retired 32
+共 1122 条；状态：active 1080、merged 4、pending_audit 6、retired 32
 
 | 原因子系统 | 条数 |
 |---|---|
 | 硬件 | 9 |
-| 算子/内核 | 381 |
+| 算子/内核 | 382 |
 | 编译器 | 87 |
-| 运行时/执行 | 23 |
+| 运行时/执行 | 24 |
 | 集合通信 | 23 |
 | 并行切分 | 47 |
 | KV缓存 | 2 |
@@ -4498,6 +4498,17 @@
 - **来源**：https://gitcode.com/cann/ops-math/issues/6503
 - **关联**：var:TRN-1097
 
+### TRN-1123 `fla_causal_conv1d_bwd_silu_extreme_negative_nan` A5 因果卷积反向在极负输入下产生 NaN 梯度
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-23
+
+- **原因对象**：算子/内核 / cann / CausalConv1dBwd
+- **原因行为**：arch35 的 SiLU/Swish 反向令 e=exp(-y)、d=1+e，再算 (d+y·e)/d²。极负有限 y 使中间量溢出，产生无效浮点运算。
+- **影响对象**：梯度（数值异常）
+- **影响详情**：FP16、BF16、FP32 反向均可能出现 NaN，波及 dx、dw、db。正式 1000 例中 30 例失败。高精度参考给出有限梯度。
+- **改进措施**：检测 构造极负有限预激活与有限上游梯度，逐槽检查 dx、dw、db 的有限性，并与 FP64 稳定导数对比。分别覆盖三种输入精度和常规值对照。；修复 待定。维护者已确认 A5 复现并跟进稳定性。报告提出用 exp(-abs(y)) 改写导数，尚无该改法的实机回归或发布证据。
+- **来源**：https://github.com/flashserve/flash-linear-attention-npu/issues/1550；https://github.com/flashserve/flash-linear-attention-npu/blob/f589e5b4f8bbd2c5f2cc51d8b33128eceb22e4bf/fla/ops/ascendc/gdn/gdn_preprocess/causal_conv1d_bwd/op_kernel/arch35/causal_conv1d_bwd_regbase.h#L80-L101
+
 ## 编译器
 
 ### TRN-0016 `triton_autotune_rank_divergent_tiling` Triton autotune 使各 rank 归约 tiling 分叉
@@ -5763,6 +5774,17 @@
 - **影响详情**：next_gen MSAdapter CPU 复现：子类固定传 True 时省略参数得 requires_grad=True，显式 requires_grad=False 得 False（PyTorch 应 True），无异常栈
 - **改进措施**：检测 定义 __new__ 固定调用 Tensor._make_subclass(cls,data,True) 的 Tensor 子类，分别省略与显式传入 requires_grad=False，断言两者 requires_grad 均为 True 且源 Tensor 不变；CPU 即可；修复 修复 PR #844（mirror https://atomgit.com/mindspore/mindspore/merge_requests/93730，open，2026-12-18）：移除通用初始化包装，由子类明确转交或自行选择第三参；未核实合入/发布
 - **来源**：https://atomgit.com/mindspore/mindspore/issues/29938；https://atomgit.com/mindspore/mindspore/merge_requests/93730
+
+### TRN-1124 `fla_preprocess_bwd_merged_stale_scale` 反向预处理连续切换 scale 后沿用前次缩放
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-23
+
+- **原因对象**：运行时/执行 / cann / PreProcessBwdKernelMerged
+- **原因行为**：同进程连续调用时缩放值未随参数切换。GetWorkspaceSize 接收 scale 和 chunkSize，但 DFX_IN 未列出两者，疑似复用旧执行参数。
+- **影响对象**：梯度（静默错误）
+- **影响详情**：dhm 左半区 E_r 与当前 scale 的参考不符，右半区 P_r 正常。60 例同键异值用例中 23 例超差，另 940 个对照全部通过。
+- **改进措施**：检测 固定 BF16 和 chunk_size=64，以 1.0 和 128^(-0.5) 为两种 scale。正序、倒序各启动新进程，组内同线程连续调用。逐次将 dhm 与 CPU 参考分区对照。；修复 待定。维护者已在 A2 和 A5 复现，拟排查 ExecutorCache 的缓存键与参数传递。未核实修复提交。
+- **来源**：https://github.com/flashserve/flash-linear-attention-npu/issues/1552；https://github.com/flashserve/flash-linear-attention-npu/blob/f589e5b4f8bbd2c5f2cc51d8b33128eceb22e4bf/fla/ops/ascendc/cp/pre_process_bwd_kernel_merged/op_host/op_api/aclnn_pre_process_bwd_kernel_merged.cpp#L153-L193
 
 ## 集合通信
 

@@ -46,3 +46,39 @@
 | [Ascend/pytorch #7074](https://gitcode.com/Ascend/pytorch/issues/7074)（clamp_max/min bool 输入 eager/编译均拒、div floor fp32 编译 NaN 边界失配，open） | 契约/极值边界用例：bool 输入本身被 aclnn 拒绝（fail-fast），div NaN 边界属极值契约测试，无训练合法路径静默错值，拒收。 |
 
 种子期没有「引用被证伪后又恢复」的条目。出现时按日期追加（须附完整规范 URL）。
+
+## 留观 · PrepareWyReprBwdFull 低精度尾块的 dg 出现 NaN（2026-12-23）
+
+[flashserve/flash-linear-attention-npu #1554](https://github.com/flashserve/flash-linear-attention-npu/issues/1554)。报告方在 C=64 且低精度尾块未填满时观察到 26/164 例失败。维护者在 A2 和 A5 均未复现，A5 追加的 170 组测试也未复现。 缓冲宽读与脏位污染属于待证假设，关单原因是独立算子弃用。不能据此认定越界因果成立或已修复。
+
+需板端 UB 取样或清零、掩码的单变量回归。检查替代融合算子是否存在问题。 [维护者回复](https://github.com/flashserve/flash-linear-attention-npu/issues/1554#issuecomment-7976600881) · [源码 L453-L468](https://github.com/flashserve/flash-linear-attention-npu/blob/f589e5b4f8bbd2c5f2cc51d8b33128eceb22e4bf/fla/ops/ascendc/gdn/chunk_gdn_bwd/prepare_wy_repr_bwd_full/op_kernel/arch35/prepare_wy_repr_bwd_full_vector.h#L453-L468)
+
+## 留观 · GDN BwdFinalize 的 dk 与 dg 超差须拆开归因（2026-12-23）
+
+[flashserve/flash-linear-attention-npu #1556](https://github.com/flashserve/flash-linear-attention-npu/issues/1556)。维护者复测 Case684 dk 对高精及分阶段参考分别为 96.88%、98.86%，Case805 dg 为 65.57%、91.52%。两例的分阶段参考与公开标杆在五项输出上均一致。 分阶段参考仍有偏差。dk 的 CAST_ROUND 与 dg 的 Stage8VF 写回位置需要分别验证。
+
+分别跟进 G≤4 下的 dk 舍入模式与 dg 的 Stage8VF 写回位置，单独验收。 [维护者回复](https://github.com/flashserve/flash-linear-attention-npu/issues/1556#issuecomment-7976800597) · [源码 L22-L33](https://github.com/flashserve/flash-linear-attention-npu/blob/f589e5b4f8bbd2c5f2cc51d8b33128eceb22e4bf/fla/ops/ascendc/gdn/chunk_gdn_bwd/chunk_gated_delta_rule_bwd_finalize/op_kernel/arch35/chunk_gated_delta_rule_bwd_finalize_vector.h#L22-L33) · [源码 L693-L724](https://github.com/flashserve/flash-linear-attention-npu/blob/f589e5b4f8bbd2c5f2cc51d8b33128eceb22e4bf/fla/ops/ascendc/gdn/chunk_gdn_bwd/chunk_gated_delta_rule_bwd_finalize/op_kernel/arch35/chunk_gated_delta_rule_bwd_finalize_vector.h#L693-L724)
+
+## 留观 · KDA BwdV2 的前向缓存差异与反向截断需隔离（2026-12-23）
+
+[flashserve/flash-linear-attention-npu #1569](https://github.com/flashserve/flash-linear-attention-npu/issues/1569)。A5 在相同前向中间量下反向误差明显缩小，dA_log 仍有越限点。beta 改为 FP32 后 dbeta 仍有部分超差。基线显示 dvLocal、dh、dvScan 用 BF16。 需先扣除前向差异，再核实剩余偏差是否超出精度契约。六处反向降精的因果贡献尚待隔离。
+
+固定完全相同的前向缓存，分层隔离 dA_log 与 dbeta 路径和数据类型。 [维护者回复](https://github.com/flashserve/flash-linear-attention-npu/issues/1569#issuecomment-7976595632) · [源码 L537-L554](https://github.com/flashserve/flash-linear-attention-npu/blob/f589e5b4f8bbd2c5f2cc51d8b33128eceb22e4bf/fla/ops/ascendc/kda/chunk_kda_bwd/op_host/op_api/aclnn_chunk_kda_bwd_v2.cpp#L537-L554)
+
+## 留观 · ChunkBwdDqkwg 的中间写回与相消放大（2026-12-23）
+
+[flashserve/flash-linear-attention-npu #1572](https://github.com/flashserve/flash-linear-attention-npu/issues/1572)。维护者在零均值随机输入的部分相消场景观察到 dg 偏差。源码存在向 GType 的 CAST_RINT。独立接口被弃用。 确认与高精参考有差异，尚未核清设计舍入与真实梯度错误的边界。关闭不代表已修复。
+
+在推荐的融合反向路径复测，固定输入分布和中间写回口径。 [维护者回复](https://github.com/flashserve/flash-linear-attention-npu/issues/1572#issuecomment-7976611679) · [源码 L597-L625](https://github.com/flashserve/flash-linear-attention-npu/blob/f589e5b4f8bbd2c5f2cc51d8b33128eceb22e4bf/fla/ops/ascendc/gdn/chunk_gdn_bwd/chunk_bwd_dqkwg/op_kernel/chunk_bwd_dqkwg_vector.h#L597-L625)
+
+## 留观 · PrepareWyReprBwdFull 低精 KKT 写回与相消（2026-12-23）
+
+[flashserve/flash-linear-attention-npu #1573](https://github.com/flashserve/flash-linear-attention-npu/issues/1573)。A5 在 BF16 且行列相消时观察到 dg 相对高精参考的偏差。源码 TileCopyKKT 使用 kType。独立接口因弃用关闭。 尚未证实额外舍入违反契约，也未证实融合替代算子存在相同故障。
+
+对融合反向接口做 KKT 写回精度单变量试验，比较分阶段参考与梯度影响。 [维护者回复](https://github.com/flashserve/flash-linear-attention-npu/issues/1573#issuecomment-7976617252) · [源码 L390-L426](https://github.com/flashserve/flash-linear-attention-npu/blob/f589e5b4f8bbd2c5f2cc51d8b33128eceb22e4bf/fla/ops/ascendc/gdn/chunk_gdn_bwd/prepare_wy_repr_bwd_full/op_kernel/arch35/prepare_wy_repr_bwd_full_cube.h#L390-L426) · [源码 L617-L625](https://github.com/flashserve/flash-linear-attention-npu/blob/f589e5b4f8bbd2c5f2cc51d8b33128eceb22e4bf/fla/ops/ascendc/gdn/chunk_gdn_bwd/prepare_wy_repr_bwd_full/op_kernel/arch35/prepare_wy_repr_bwd_full_cube.h#L617-L625)
+
+## 留观 · PrepareWyReprBwd 的 Gate 差值语义与中间舍入混杂（2026-12-23）
+
+[flashserve/flash-linear-attention-npu #1575](https://github.com/flashserve/flash-linear-attention-npu/issues/1575)。部分非单调 g 出现偏差。维护者对齐 Gate 差值后 dg 最大绝差从约 0.5506 降到 0.0073。源码 workspace 按 kType 字宽分配。独立接口因弃用关闭。 对齐后仍有残差，尚不能确定 BF16 workspace 的贡献。
+
+先对齐 Gate 差值与输入约束，再在融合实现复核 dA/KKT 中间精度。 [维护者回复](https://github.com/flashserve/flash-linear-attention-npu/issues/1575#issuecomment-7976622483) · [源码 L382-L432](https://github.com/flashserve/flash-linear-attention-npu/blob/f589e5b4f8bbd2c5f2cc51d8b33128eceb22e4bf/fla/ops/ascendc/gdn/chunk_gdn_bwd/prepare_wy_repr_bwd/op_host/prepare_wy_repr_bwd_tiling_processor.h#L382-L432)

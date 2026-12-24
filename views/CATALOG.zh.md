@@ -3,7 +3,7 @@
 > 本文件由 `python3 tools/catalog_tool.py build` 从 `catalog/entries/*.yaml` 生成，**不要手改**。
 > 字段说明见 `catalog/SCHEMA.md`，受控词表见 `catalog/vocab.yaml`。
 
-共 1168 条；状态：active 1130、merged 4、pending_audit 2、retired 32
+共 1168 条；状态：active 1128、merged 4、pending_audit 4、retired 32
 
 | 原因子系统 | 条数 |
 |---|---|
@@ -4877,26 +4877,26 @@
 - **来源**：https://gitcode.com/cann/ops-nn/issues/13637；https://gitcode.com/cann/ops-nn/merge_requests/21454
 - **关联**：cross:INF-2814
 
-### TRN-1162 `fla_gdn_fwd_h_v256_tail_barrier` A5 GDN FwdH V=256 尾块缺屏障错状态
+### TRN-1162 `fla_gdn_fwd_h_v256_tail_barrier` A5 GDN FwdH V=256 尾块状态异常及非确定性
 
-`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-24
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-24
 
 - **原因对象**：算子/内核 / torch_npu / ChunkGatedDeltaRuleFwdH
-- **原因行为**：arch35 V=256 宽尾块路径 BlockMmadWHTail/KVTail 用 PIPE_MTE2 清零 L1 后未插 PipeBarrier<PIPE_MTE2> 即搬入，高列 zN 分形块竞争致状态畸变/清零
+- **原因行为**：arch35 的 ChunkGatedDeltaRuleFwdH 在 V=256 尾块路径产生异常高列状态增量；L1 清零与搬运间缺少同步屏障是候选解释，根因待验证。
 - **影响对象**：数值结果；隐状态（不可复现）
-- **影响详情**：950PR 正式 1000 例 849 PASS/151 FAIL；V=256 tail 失效率 60.8%（76/125），V=256 non-tail 0/59；同规格重放可翻转 PASS/FAIL，受影响 final_state 与 v_new
-- **改进措施**：检测 950PR arch35 V=256 尾块/变长用例跑 npu_chunk_gated_delta_rule_fwd_h，查 final_state/v_new 并同种子重放；V=128 对照；修复 待定（#1555 open；建议在 clearL1Padding 后补 PipeBarrier<PIPE_MTE2>，未见修复 PR）
+- **影响详情**：950PR 上相同输入重跑可在通过、失败间翻转，影响 final_state 和部分 v_new。输出最终状态的 V=256 尾块组失败 76/125，非尾块组 0/59。
+- **改进措施**：检测 950PR arch35 V=256 尾块/变长用例跑 npu_chunk_gated_delta_rule_fwd_h，查 final_state/v_new 并同种子重放；V=128 对照；修复 尚未确认。建议分别对 L1 清零与搬运顺序、PIPE_MTE2 屏障和输出同步做板端单变量验证。
 - **来源**：https://github.com/flashserve/flash-linear-attention-npu/issues/1555
 
 ### TRN-1163 `fla_recurrent_gdn_raw_gate_softplus` A5 RecurrentGDN RAW_GATE 状态清零/漂移
 
-`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-24
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-24
 
 - **原因对象**：算子/内核 / torch_npu / RecurrentGatedDeltaRule
-- **原因行为**：arch35 use_gate_in_kernel=True 时用 Exp(x)->Adds(1)->Ln 朴素算 softplus 未复用 arch22 稳健实现：x>88.72 溢出使 alpha=0 清空状态，x<-16.6 尾数吞没
+- **原因行为**：arch35 RAW_GATE 以 Exp→加 1→Ln 计算 softplus；按报告者分析，正尾溢出或负尾精度丢失可使状态衰减系数失真。
 - **影响对象**：KV状态；隐状态；数值结果（静默错误）
-- **影响详情**：950PR FP32 1000 例中 12 FAIL（raw_softplus_large/small 各 6/6），复判 max_abs 达 8.392e-3 实测（BF16 同错被宽阈遮蔽）；out 全 PASS
-- **改进措施**：检测 950PR arch35 RAW_GATE 用 g∈[88,94] 或 g<-15、A_log∈[-4.5,-4] 的 FP32/BF16 对跑，比较 state 与 CPU 参考；修复 待定（#1553 open；建议复用 arch22 数值稳定 softplus）
+- **影响详情**：950PR RAW_GATE 正式轮共 1000 例，12 个失败均为 FP32 state（正负尾各 6），out 全通过。实机 max_abs 峰值为 FP32 用例 684 的 1.667e-2；BF16 用例 679 实测 8.392e-3，宽阈下通过。
+- **改进措施**：检测 950PR RAW_GATE 分别测试正尾 g∈[88,94]、A_log∈[-4.5,-4] 和负尾 g∈[-19,-15]、A_log∈[13,14]；固定种子，分 dtype 对比高精度参考的 state 与 out。；修复 待定（#1553 open；建议复用 arch22 数值稳定 softplus）
 - **来源**：https://github.com/flashserve/flash-linear-attention-npu/issues/1553
 - **关联**：cross:INF-3131
 

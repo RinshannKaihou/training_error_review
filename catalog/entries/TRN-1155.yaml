@@ -1,0 +1,50 @@
+id: TRN-1155
+legacy_ids: []
+slug: opsmath_950_random_ops_precision_family
+aliases: []
+title: 950 随机算子分布精度族缺陷
+kind: 故障
+status: pending_audit
+cause:
+  objects:
+  - subsystem: 算子/内核
+    stack: cann
+    component: 950 随机算子
+  behavior: 950 随机算子底层 23-bit 均匀源、端点回绕/模映射与低精度 cumsum：Uniform 端点质量搬移、Multinomial 小类丢失、Bernoulli/exponential 尾部截断、randint 模偏差
+effect:
+  objects:
+  - 数值结果
+  - 训练样本流
+  detail: BF16/FP16 uniform [0,1) 顶值概率误差 33%~100%；multinomial 小权重类别命中 0；FP64 p<2^-23 截断；exponential 右尾卡 23ln2；int64 randint 模偏差 6.24%~25%
+  visibility: 静默错误
+mitigation:
+  detect: 在 Ascend 950 上对 uniform_/multinomial/bernoulli/exponential_/randint 做分布检验（分位点、稀有事件、尾部最大值、模偏差）并与 CPU/理论值对比；仅看执行成功会漏检
+  fix: 待定（#6517-#6521 open；issue 要求随机数源、端点映射与整数取模统一整改，未见修复 PR）
+labels:
+  stage:
+  - shared
+  confidence: documented
+  coverage: NEW
+  discovered: '2026-12-24'
+remarks: ''
+evidence:
+- url: https://gitcode.com/cann/ops-math/issues/6517
+  kind: gitcode_issue
+- url: https://gitcode.com/cann/ops-math/issues/6518
+  kind: gitcode_issue
+- url: https://gitcode.com/cann/ops-math/issues/6519
+  kind: gitcode_issue
+- url: https://gitcode.com/cann/ops-math/issues/6520
+  kind: gitcode_issue
+- url: https://gitcode.com/cann/ops-math/issues/6521
+  kind: gitcode_issue
+relations: []
+original:
+  mechanism: 'cann/ops-math #6517/#6518/#6519/#6520/#6521（均 open，2026-12-23，Ascend 950PR，issue 报告环境 CANN 9.2.0-beta.2 等，torch 2.14.0+cpu / torch_npu 2.14.0）是一组 950 随机算子精度缺陷：1）#6517 aclnnInplaceUniform：FP16/BF16 将舍入后触及禁用上端点的样本回绕到下端点，[0,1) BF16 顶值 255/256 概率相对误差 33.25%（9 项统计 6 项失败）、FP16 32.19%，[100,101) 两个码字实测各 50% 而目标 25%/75%，另 FP64 尾数有效精度退化到 23-bit（min positive 2^-23）。2）#6518 aclnnMultinomial(replacement=True)：BF16/FP16 直接在低精度做 cumsum/CDF 归一化，小权重类别（BF16 w2<=0.0039、FP16 <=0.00048）200 万~2000 万次采样命中恒 0，1% 权重类别误差 -40%~+50%；replacement=False 与 FP32/FP64 正常。3）#6519 aclnnBernoulli：FP64 受 23-bit 均匀源限制，p<2^-23（如 1e-7/5e-8）命中归零，scalar 路径 p<=6e-8 恒 0；tensor 路径还放行 p<0、>1、NaN/Inf。4）#6520 exponential_：FP64 右尾卡在 23ln2≈15.942，左端在 DBL_MIN 堆积约 2^-23 质量；FP16/BF16/FP32 左端缺失 (0,2^-24)。5）#6521 aclnnInplaceRandom：int64 大区间用 uint64 % width 未做拒绝采样，[0,3*2^60) 实测 0.687476 vs 2/3（6.24%）、[0,3*2^61) 0.749939 vs 2/3（24.98%）；FP32 输出超 2^24 仅告警并产出越界值。'
+  source: https://gitcode.com/cann/ops-math/issues/6517 https://gitcode.com/cann/ops-math/issues/6518 https://gitcode.com/cann/ops-math/issues/6519 https://gitcode.com/cann/ops-math/issues/6520 https://gitcode.com/cann/ops-math/issues/6521
+  behavior: 在 Ascend 950 上训练/采样使用这些随机算子时接口都正常返回、无报错，但分布明显偏离：uniform_ 在 BF16/FP16 的 [0,1) 端点及非零区间出现 33%~100% 的概率搬移，FP64 有效精度只有 23 位；multinomial 有放回采样会完全采不到合法的小权重类别（命中恒 0），1% 类别概率偏差可达 ±40%~50%；bernoulli 在 FP64 下 p<1.19e-7 永远不命中，exponential_ 的 FP64 右尾卡在 15.94；randint 在大区间有 6%~25% 模偏差并可能输出越界值。用于 dropout/采样/数据增强时样本分布静默失真。
+  trigger_surface: Ascend 950PR（arch35），CANN 9.2.0-beta.2 等，torch_npu 2.14.0；uniform_、multinomial(replacement=True)、bernoulli、exponential_、randint/random_ 的 FP16/BF16/FP32/FP64 路径
+  discovery: 2026-12-24 每日扫描
+migration:
+  method: scan
+  scanned: '2026-12-24'

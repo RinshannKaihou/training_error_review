@@ -852,3 +852,33 @@ H_qk=15、H_do=120 时设备挂起。#465 调整同步后定向三组均完成�
 分开记录 C64 与 C32，对固定前向缓存重复执行反向。
 
 [flash-linear-attention-npu PR #1655](https://github.com/flashserve/flash-linear-attention-npu/pull/1655) · [flash-linear-attention-npu PR #1637](https://github.com/flashserve/flash-linear-attention-npu/pull/1637)
+
+## 不收录 · experimental FAG keepProb NaN/Inf 校验缺口（2026-12-24）
+
+非法入参是 NaN/+Inf/>1 才绕过；合法 dropout 概率路径不受影响，按 GIGO 口径拒收。
+
+[cann/ops-transformer #10263](https://gitcode.com/cann/ops-transformer/issues/10263)
+
+## 不收录 · MaxUnpool2d 非法下标越界写（2026-12-24）
+
+indices≥outHW 属调用方非法输入，正常 PyTorch 训练不会传入，按 GIGO 口径拒收。
+
+[cann/ops-nn #13655](https://gitcode.com/cann/ops-nn/issues/13655)
+
+## 不收录 · HcclAlltoAllV 超大 rdispls 溢出回绕（2026-12-24）
+
+rdispls=UINT64_MAX-3 属契约外非法偏移，只有正常训练路径不可达的 GIGO 用例才触发，拒收。
+
+[cann/hccl #1231](https://gitcode.com/cann/hccl/issues/1231)
+
+## 不收录 · ScaledMaskedSoftmaxBackward out dtype 不一致未拒（2026-12-24）
+
+error-scenario 非法 dtype 组合契约校验缺口，已 closed，无合法输入静默错值证据。
+
+[cann/ops-nn #13631](https://gitcode.com/cann/ops-nn/issues/13631)
+
+## 不收录 · aclStft 多核跨核 GM 竞争（2026-12-24）
+
+音频信号算子，未证实 LLM 训练路径与任务影响，范围外。
+
+[cann/ops-math #6543](https://gitcode.com/cann/ops-math/issues/6543)

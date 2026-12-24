@@ -43,6 +43,8 @@ original:
   behavior: 用 Ascend/torch_npu Inductor 训练或推理编译含非默认 alpha 的 add/sub、非默认 negative_slope 的激活（如 LeakyReLU/PReLU 类）且图里带 view/reshape 时，fold_sink_view 重写后这些关键字参数被丢成默认值，编译图数值与 eager 参考静默漂移，前向看似正常、梯度也可能偏；无编译错误或告警，需要 eager-vs-compiled 对拍才能发现。
   trigger_surface: Ascend NPU + torch_npu Inductor ascend_graph_pass.fold_sink_view；带 alpha 的 aten.add/sub 或 negative_slope 非默认激活 + view/reshape；!52236/!52237/!52239 分支
   discovery: 2026-12-23 每日扫描
+  notes:
+  - 2026-12-24 !52236 merged，!52237/!52239 closed（发布未核实）。
 migration:
   method: scan
   scanned: '2026-12-23'
@@ -60,3 +62,7 @@ migration:
     - behavior
     uncertain:
     - detail
+  updates:
+  - date: '2026-12-24'
+    fields:
+    - original.notes

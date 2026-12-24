@@ -19,7 +19,7 @@ effect:
   visibility: 静默错误
 mitigation:
   detect: 用 910B4 + CANN 9.3.0 以 auto_sync=false 编译 aclnnExpSegsumBackward，对 FP16 输入跑 mssanitizer racecheck，检查 L335 Cast 后的跨迭代 WAR；补屏障验证归零。
-  fix: 待定（#6503 open，2026-12-22；定位 L335 补 PipeBarrier<PIPE_V>()，未见修复 PR）
+  fix: '修复 PR https://gitcode.com/cann/ops-math/merge_requests/9862（open，2026-12-23，修复 #6503 的 Cast 后屏障及 #6523 arch22 MODE0；未核实发布）'
 labels:
   stage:
   - shared
@@ -40,6 +40,8 @@ original:
   behavior: 在 Ascend 910B 上训练使用 ExpSegsumBackward（分段指数和注意力/SSM 类反向）的模型且算子以手动同步（auto_sync=false）编译时，FP16/BF16 路径的 Cast 与下一轮缓冲覆写之间缺 PIPE_V 屏障，racecheck 稳定报跨迭代 UB WAR 竞争；训练进程无报错，时序命中时梯度可能静默错值。
   trigger_surface: Atlas A2 Ascend 910B（arch22）+ CANN 9.3.0；aclnnExpSegsumBackward，auto_sync=false 编译，FP16（BF16 静态同构），mssanitizer racecheck
   discovery: 2026-12-23 每日扫描
+  notes:
+  - '2026-12-24 回访：PR !9862 open，同 PR 同时修复 #6503 与本轮新收 #6523（arch22 MODE0），保留本条目原 #6503 屏障机制，不重复建条。'
 migration:
   method: scan
   scanned: '2026-12-23'
@@ -47,6 +49,10 @@ migration:
   - date: '2026-12-23'
     fields:
     - pattern
+  - date: '2026-12-24'
+    fields:
+    - mitigation.fix
+    - original.notes
   audit:
     round: daily-audit-2026-12-23
     base:

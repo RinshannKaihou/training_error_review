@@ -3,15 +3,15 @@
 > 本文件由 `python3 tools/catalog_tool.py build` 从 `catalog/entries/*.yaml` 生成，**不要手改**。
 > 字段说明见 `catalog/SCHEMA.md`，受控词表见 `catalog/vocab.yaml`。
 
-共 1149 条；状态：active 1080、merged 4、pending_audit 33、retired 32
+共 1168 条；状态：active 1080、merged 4、pending_audit 52、retired 32
 
 | 原因子系统 | 条数 |
 |---|---|
 | 硬件 | 9 |
-| 算子/内核 | 408 |
-| 编译器 | 87 |
-| 运行时/执行 | 24 |
-| 集合通信 | 23 |
+| 算子/内核 | 418 |
+| 编译器 | 88 |
+| 运行时/执行 | 25 |
+| 集合通信 | 25 |
 | 并行切分 | 47 |
 | KV缓存 | 2 |
 | 调度/服务 | 2 |
@@ -19,11 +19,11 @@
 | 解码/采样 | 4 |
 | 量化 | 54 |
 | 位置编码 | 16 |
-| 分词/模板 | 15 |
+| 分词/模板 | 17 |
 | 模型定义 | 22 |
 | 权重/检查点 | 60 |
-| 数据管线 | 53 |
-| 优化器 | 60 |
+| 数据管线 | 54 |
+| 优化器 | 62 |
 | 损失计算 | 43 |
 | MoE路由 | 37 |
 | 重计算/卸载 | 24 |
@@ -691,7 +691,7 @@
 - **影响对象**：梯度；数值结果（数值异常）
 - **影响详情**：g=1e10、t=1e30 时 gradTarget=inf（真值 7.00776e11 有限）；合法空输入形态 self=[0,3] 时 gradTarget 保持预填 NaN 原样未被写入，返回码 0
 - **改进措施**：检测 对极端幅度输入做有限性检查；空输入路径用 NaN 金丝雀预填输出验证写行为；修复 待定（issue 建议：避免 g*t 中间量/改 fp64 中间量/先除后乘；空输入写 0 或报 161002）
-- **来源**：https://gitcode.com/cann/ops-nn/issues/7168；https://gitcode.com/cann/ops-nn/merge_requests/13635
+- **来源**：https://gitcode.com/cann/ops-nn/issues/7168；https://gitcode.com/cann/ops-nn/merge_requests/13635；https://gitcode.com/cann/ops-nn/issues/13634；https://gitcode.com/cann/ops-nn/issues/13635
 
 ### TRN-0377 `opstransformer_sparse_flash_mla_grad_oob_write_legal_input` SparseFlashMlaGrad 合法输入 GM 越界写 1060 处
 
@@ -1522,7 +1522,7 @@
 - **影响对象**：数值结果（静默错误）
 - **影响详情**：out stride=[16,2] 时 max|diff|=1.556（strided[1]=contig[2]、strided[2]=contig[4] 模式对上）；Ascend910B3、CANN 9.2.0
 - **改进措施**：检测 以非连续 out 调用后按原 stride 读回与连续基线对比；修复 待定（issue open：期望第一段 161002 或先转连续；当前行为是两者之外最差的第三种）
-- **来源**：https://gitcode.com/cann/ops-nn/issues/7668
+- **来源**：https://gitcode.com/cann/ops-nn/issues/7668；https://gitcode.com/cann/ops-nn/issues/13629；https://gitcode.com/cann/ops-nn/issues/12593；https://gitcode.com/cann/ops-nn/issues/12586
 - **关联**：cross:INF-2261
 
 ### TRN-0529 `fa_score_v4_undeclared_attr_silent_default` FA Score V4 未声明属性静默默认
@@ -1987,7 +1987,7 @@
 - **影响对象**：梯度（静默错误）
 - **影响详情**：混合精度训练中非连续（sliced/strided）scaledGrads 输入反缩放后 storage 逐字节不变（实测 0/8 元素更新），foundInf 正常置位但乘法写回丢失，两段返回 0 无错误码，梯度保留 loss scale 倍放大
 - **改进措施**：检测 对非连续梯度 view 在 unscale 前后 allclose 断言；连续对照用例交替执行；修复 待定（issue 2026-11-03 open，未见修复 MR）
-- **来源**：https://gitcode.com/cann/ops-nn/issues/7999
+- **来源**：https://gitcode.com/cann/ops-nn/issues/7999；https://gitcode.com/cann/ops-nn/issues/13683
 - **关联**：var:TRN-0444
 
 ### TRN-0608 `opstransformer_fa_bwd_det_tnd_shape_wrong` FA 反向 deterministic+TND 特定 shape 梯度错
@@ -2387,7 +2387,7 @@
 - **影响对象**：数值结果（静默错误）
 - **影响详情**：调用后 self 的 device 缓冲区字节被改写（资料声明 self 为输入）；out 数值正确，输入侧污染对重复使用 self 的程序静默传播
 - **改进措施**：检测 同一块 device 缓冲区调用前后做原始字节比较（与 stride 布局无关）；修复 待定（未见修复 PR）
-- **来源**：https://gitcode.com/cann/ops-nn/issues/8390
+- **来源**：https://gitcode.com/cann/ops-nn/issues/8390；https://gitcode.com/cann/ops-nn/issues/13682
 - **关联**：cross:INF-2461
 
 ### TRN-0681 `mindspore_addcdiv_mixed_dtype_grad` mindspore addcdiv 混合类型输出与梯度 dtype 错
@@ -3544,7 +3544,7 @@
 - **影响对象**：数值结果（静默错误）
 - **影响详情**：mean=[1]×std=[4] 时 out 的 4 个元素逐位相同（distinct=1/4），同形对照 4/4 不同；作为 dropout 噪声或批量采样时同 batch 元素完全相关，分布方差不变、无报错。
 - **改进措施**：检测 同 seed 跑 mean 广播形状与同形对照，统计 out 的不同比特数；mean 元素数小于 out 时 distinct < numel 即命中。；修复 修复 PR https://gitcode.com/cann/ops-math/merge_requests/9352 （open：采样前把 self broadcast 到 out 形状；未发布）。
-- **来源**：https://gitcode.com/cann/ops-math/issues/6120；https://gitcode.com/cann/ops-math/merge_requests/9352
+- **来源**：https://gitcode.com/cann/ops-math/issues/6120；https://gitcode.com/cann/ops-math/merge_requests/9352；https://gitcode.com/cann/ops-math/issues/6516
 
 ### TRN-0944 `thnn_fused_lstm_cell_grad_one_minus_g2` LSTM cell 反向 1-g² 相消放大梯度误差
 
@@ -4367,7 +4367,7 @@
 - **影响对象**：数值结果；梯度；训练轨迹（静默错误）
 - **影响详情**：910B4/A2 量化训练模型不报错但前向输出/INT8 结果/梯度可能静默错值；racecheck：MhcPost RAW、KvCompressEpilog RAW/WAW/WAR、MhcPostBackward 每轮 28 条；补屏障归零
 - **改进措施**：检测 用 --cce-auto-sync=off --cce-enable-sanitizer 编译三算子并跑 mssanitizer racecheck，覆盖 MhcPost usePermanentX_=1+N=4+D<2048、KvCompressEpilog quantMode=1+headDim>=608、MhcPostBackward FP16/BF16 [80,4,256/1024]。；修复 待定（三 issue #10157/#10158/#10159 open，2026-12-21；均给出补 PipeBarrier<PIPE_V>() 位置；未见修复 MR）
-- **来源**：https://gitcode.com/cann/ops-transformer/issues/10157；https://gitcode.com/cann/ops-transformer/issues/10158；https://gitcode.com/cann/ops-transformer/issues/10159；https://gitcode.com/cann/ops-transformer/issues/10214
+- **来源**：https://gitcode.com/cann/ops-transformer/issues/10157；https://gitcode.com/cann/ops-transformer/issues/10158；https://gitcode.com/cann/ops-transformer/issues/10159；https://gitcode.com/cann/ops-transformer/issues/10214；https://gitcode.com/cann/ops-transformer/issues/10287；https://gitcode.com/cann/ops-transformer/issues/10288；https://gitcode.com/cann/ops-transformer/merge_requests/20455
 
 ### TRN-1102 `deepspeed_layernorm_backward2_fp16_intermediate` DeepSpeed LayerNorm 反向 FP16 中间溢出
 
@@ -4448,7 +4448,7 @@
 - **影响对象**：数值结果；训练信号（静默错误）
 - **影响详情**：950PR/CANN 9.3.0：K=0,B=15,V=16 fp16/int32 时 output[5] rows1..7 共112元素未写、残留 1.0（应清零）；非连续输出 213 有限超差+9 NaN；V>7168 槽1 异常；两段接口返回成功。
 - **改进措施**：检测 对 aclnnFusedLinearOnlineMaxSum 跑 K=0 且 B 使 mLoop0>=1（B=15/17）的用例，检查 output[5] 是否全清零；另测 V>7168 的槽1输出与参考对比。；修复 待定（#13576 open，2026-12-22；根因 L395 误传 mLoopNum，issue 给出逐行 dump 对齐与机制2候选；未见修复 PR）
-- **来源**：https://gitcode.com/cann/ops-nn/issues/13576
+- **来源**：https://gitcode.com/cann/ops-nn/issues/13576；https://gitcode.com/cann/ops-nn/merge_requests/21438
 - **关联**：cross:INF-3106
 
 ### TRN-1113 `opsnn_hardshrink_backward_fp16_lambd_overflow` HardshrinkBackward FP16 阈值溢出丢梯度
@@ -4472,7 +4472,7 @@
 - **影响对象**：数值结果；训练轨迹（静默错误）
 - **影响详情**：910B/CANN 9.2.1-9.3.0：DeepNorm racecheck[2,2,2]补后0；FlatQuant 5条AIV竞争补后0（Cube6条WAW未决）；AddRmsNormDynamicQuant 33 ERROR；训练不报错，时序命中时前向激活/量化尺度/梯度可能静默错值。
 - **改进措施**：检测 用 --soc=ascend910b --mssanitizer（AUTO_SYNC=false）编译三算子并跑 mssanitizer racecheck，覆盖 DeepNorm FP16/BF16/FP32、FlatQuant 向量核、AddRmsNormDynamicQuant cut_d；单点补屏障确认归零。；修复 DeepNorm 修复 !21413 merged；FlatQuant 修复 !21412 open；AddRmsNormDynamicQuant 修复 !21415 open（均未核实发布）
-- **来源**：https://gitcode.com/cann/ops-nn/issues/13589；https://gitcode.com/cann/ops-nn/issues/13590；https://gitcode.com/cann/ops-nn/issues/13606
+- **来源**：https://gitcode.com/cann/ops-nn/issues/13589；https://gitcode.com/cann/ops-nn/issues/13590；https://gitcode.com/cann/ops-nn/issues/13606；https://gitcode.com/cann/ops-nn/issues/13607；https://gitcode.com/cann/ops-nn/issues/13608；https://gitcode.com/cann/ops-nn/issues/13609；https://gitcode.com/cann/ops-nn/issues/13610；https://gitcode.com/cann/ops-nn/issues/13611；https://gitcode.com/cann/ops-nn/issues/13681；https://gitcode.com/cann/ops-nn/merge_requests/21416；https://gitcode.com/cann/ops-nn/merge_requests/21417；https://gitcode.com/cann/ops-nn/merge_requests/21418；https://gitcode.com/cann/ops-nn/merge_requests/21419；https://gitcode.com/cann/ops-nn/merge_requests/21420
 - **关联**：var:TRN-1075
 
 ### TRN-1116 `opsnn_rmsnorm_merge_n_broadcast_overlap` RmsNorm merge_n 广播重叠与缺屏障致错值
@@ -4494,7 +4494,7 @@
 - **原因行为**：arch22 (--cce-auto-sync=off)：ComputeBatches FP16/BF16 Cast 后缺 PipeBarrier<PIPE_V>，下轮 Duplicate 覆写 currentRow 致 UB WAR。
 - **影响对象**：梯度；训练轨迹（静默错误）
 - **影响详情**：Atlas A2 Ascend 910B/arch22、CANN 9.3.0、auto_sync=false编译FP16：racecheck 3轮[1,1,1]跨迭代UB WAR；补PipeBarrier<PIPE_V>()归零；BF16同代码未上板；训练进程无报错，时序命中梯度可能静默错值。
-- **改进措施**：检测 用 910B4 + CANN 9.3.0 以 auto_sync=false 编译 aclnnExpSegsumBackward，对 FP16 输入跑 mssanitizer racecheck，检查 L335 Cast 后的跨迭代 WAR；补屏障验证归零。；修复 待定（#6503 open，2026-12-22；定位 L335 补 PipeBarrier<PIPE_V>()，未见修复 PR）
+- **改进措施**：检测 用 910B4 + CANN 9.3.0 以 auto_sync=false 编译 aclnnExpSegsumBackward，对 FP16 输入跑 mssanitizer racecheck，检查 L335 Cast 后的跨迭代 WAR；补屏障验证归零。；修复 修复 PR https://gitcode.com/cann/ops-math/merge_requests/9862（open，2026-12-23，修复 #6503 的 Cast 后屏障及 #6523 arch22 MODE0；未核实发布）
 - **来源**：https://gitcode.com/cann/ops-math/issues/6503
 - **关联**：var:TRN-1097
 
@@ -4798,6 +4798,119 @@
 - **影响详情**：上游公开接口的门控梯度 dg 在 12 轮中均超出 2% 容差，最大相对误差 10.80%。仅回移分离写回的修改，同一输入 12 轮全部通过。
 - **改进措施**：检测 固定输入、初态及上游梯度，保留 KV 基值，逐块比较一次和重复写回的增量。以 CPU FP64 递推独立核验 dg。；修复 https://github.com/fla-org/flash-linear-attention/pull/2008 将 KV 阶段的 dg 作为只读输入，把结果写入独立的 dg_out。2026-12-12 合入上游 main，正式发布版本未核实。
 - **来源**：https://github.com/flashserve/flash-linear-attention-npu/pull/1577；https://github.com/flashserve/flash-linear-attention-npu/pull/1578；https://github.com/flashserve/flash-linear-attention-npu/pull/1598；https://github.com/flashserve/flash-linear-attention-npu/pull/1544；https://github.com/fla-org/flash-linear-attention/pull/2008；https://github.com/fla-org/flash-linear-attention/blob/5e78ad9fbe4b56a70966815cfee554b5c20d452e/fla/ops/gated_delta_rule/backends/triton_ascend/chunk_bwd_wy.py#L491-L587；https://github.com/fla-org/flash-linear-attention/blob/5e78ad9fbe4b56a70966815cfee554b5c20d452e/fla/ops/gated_delta_rule/backends/triton_ascend/chunk_bwd_wy.py#L781-L807
+
+### TRN-1153 `opplugin_310p_rmsnorm_small_lastdim_wrong` 310P3 npu_rms_norm 小末维静默错值
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-24
+
+- **原因对象**：算子/内核 / torch_npu / npu_rms_norm 小末维
+- **原因行为**：310P3 关闭 JIT 时末维不足 32 字节（FP16 h<16、FP32 h<8）的 rms_norm/add_rms_norm 不报错，输出全为有限值却严重偏差；op_plugin 直派 aclnn 未校验宽度
+- **影响对象**：数值结果；隐状态（静默错误）
+- **影响详情**：全 1 输入 FP16 h=8 时 max_abs 2.56~3.58；随机输入最大误差达 65409.21；h>=16/8 正常；开 JIT 后 add_rms_norm FP16 在所有测宽仍超差
+- **改进措施**：检测 310P3 上 FP16 h∈{1,2,4,8,12,15} 与 FP32 h∈{1,2,4,7} 对比 FP32 公式；仅做有限性检查会漏检；修复 待定（#937 open；建议 op-plugin 派发前校验最小宽度或回退安全路径，底层 CANN 缺陷待定位）
+- **来源**：https://gitcode.com/Ascend/op-plugin/issues/937
+
+### TRN-1154 `opplugin_310p_cumsum_inplace_jit_zero` 310P3 JIT 下 cumsum_ 原地静默清零
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-24
+
+- **原因对象**：算子/内核 / torch_npu / aclops CumsumKernelNpu
+- **原因行为**：jit_compile=True 时 Tensor.cumsum_(dim=-1) 原地静默清零；out-of-place 与 jit=False 正确，aclops cumsum_out 缺 self.is_same(result) 保护
+- **影响对象**：数值结果（静默错误）
+- **影响详情**：x=1..16 形状 2x8 时原地输出首行全 0、max_abs=100；CPU 与非原地均正确；torch_npu 2.7.1.post4/2.14.0、CANN 9.0.0 可复现
+- **改进措施**：检测 开 jit_compile=True 跑 cumsum_ 与非原地 cumsum 对比；检查输出是否全零；修复 待定（#938 open；用户可改非原地 torch.cumsum 绕过；建议 aclops cumsum_out 补别名保护）
+- **来源**：https://gitcode.com/Ascend/op-plugin/issues/938
+
+### TRN-1155 `opsmath_950_random_ops_precision_family` 950 随机算子分布精度族缺陷
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-24
+
+- **原因对象**：算子/内核 / cann / 950 随机算子
+- **原因行为**：950 随机算子底层 23-bit 均匀源、端点回绕/模映射与低精度 cumsum：Uniform 端点质量搬移、Multinomial 小类丢失、Bernoulli/exponential 尾部截断、randint 模偏差
+- **影响对象**：数值结果；训练样本流（静默错误）
+- **影响详情**：BF16/FP16 uniform [0,1) 顶值概率误差 33%~100%；multinomial 小权重类别命中 0；FP64 p<2^-23 截断；exponential 右尾卡 23ln2；int64 randint 模偏差 6.24%~25%
+- **改进措施**：检测 在 Ascend 950 上对 uniform_/multinomial/bernoulli/exponential_/randint 做分布检验（分位点、稀有事件、尾部最大值、模偏差）并与 CPU/理论值对比；仅看执行成功会漏检；修复 待定（#6517-#6521 open；issue 要求随机数源、端点映射与整数取模统一整改，未见修复 PR）
+- **来源**：https://gitcode.com/cann/ops-math/issues/6517；https://gitcode.com/cann/ops-math/issues/6518；https://gitcode.com/cann/ops-math/issues/6519；https://gitcode.com/cann/ops-math/issues/6520；https://gitcode.com/cann/ops-math/issues/6521
+
+### TRN-1156 `opsmath_expsegsum_bwd_mode0_tail_wrong` ExpSegsumBackward MODE0 大 tailDim 错值
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-24
+
+- **原因对象**：算子/内核 / cann / ExpSegsumBackward MODE0
+- **原因行为**：arch22/arch35 MODE0 大 tailDim：arch22 castRow 覆写部分和、ClearGM 缺 V_MTE3、workspace 未偏移；arch35 多 batch 共享核未逐 batch 清零
+- **影响对象**：梯度；数值结果（静默错误）
+- **影响详情**：910B3 FP16 N=16384 57.6% 输出错（max_rel 972x）；950PR B=57 L=10928 时同核后续 batch 输出误差 +150%~+200%；两段接口均返回 0
+- **改进措施**：检测 910B3 用 MODE0 大 tailDim（FP16 >14.7k）比对 CPU/st；950PR 用 B>56 且 tailDim>fullLoadSize 复现多 batch；检查返回码与输出误差；修复 修复 PR https://gitcode.com/cann/ops-math/merge_requests/9862（open，2026-12-23，修复 #6503/#6523 arch22 MODE0 castRow/ClearGM/workspace/Cast 屏障；未覆盖 #6548 逐 batch ClearGM，未核实发布）
+- **来源**：https://gitcode.com/cann/ops-math/issues/6523；https://gitcode.com/cann/ops-math/issues/6548；https://gitcode.com/cann/ops-math/merge_requests/9862
+
+### TRN-1157 `opsnn_scaled_masked_softmax_bwd_s2_reduce` ScaledMaskedSoftmaxBackward S2>4096 漏算
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-24
+
+- **原因对象**：算子/内核 / cann / ScaledMaskedSoftmaxBwd
+- **原因行为**：Regbase(950) 上 S2=4097~8192 时整行归约第二次 WholeReduceSum 的 mask repeatTimes=paddedHeadDim/64 超过 64，只累加前 4096 个元素
+- **影响对象**：梯度；数值结果（静默错误）
+- **影响详情**：S2=4096 输出 -1023.5 正确；S2=4097 仍 -1023.5（应 -1023.75）；S2=8192 仍 -1023.5（应 -2047.5）；合法输入静默错值
+- **改进措施**：检测 950/CANN 9.3.0-beta.2 直调 aclnnScaledMaskedSoftmaxBackward 复现 S2=4096/4097/8192，逐元素比对 fp64 参考；修复 待定（#13628 open；建议按 repeatTimes 分批或使用覆盖 paddedHeadDim/64 个部分和的 mask）
+- **来源**：https://gitcode.com/cann/ops-nn/issues/13628
+
+### TRN-1158 `opsnn_matmulv3_noncontig_slice_precision` MatMulV3 非连续 slice 选错模板精度
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-24
+
+- **原因对象**：算子/内核 / cann / MatMulV3 tiling
+- **原因行为**：MatMulV3 非连续 sliceM/sliceK 时 tiling 仅识别 3D M 轴 slice，K 轴 slice 未识别，误走 SK/单核切K 模板，A 矩阵 rowStride 未处理致精度问题
+- **影响对象**：数值结果；梯度（静默错误）
+- **影响详情**：非连续 sliceM/sliceK 可能误走 SK/单核切K 模板，A rowStride 未被正确处理；修复 PR !21454 open，host UT 276/276 与 E2E 9/9 通过（issue 未给旧精度偏差数值）
+- **改进措施**：检测 构造 2D/3D K 轴非连续 sliceM/sliceK 的 MatMulV3 输入，比对 basic 路径与参考；检查 tiling 是否落入 SK/BASIC_SPLIT_K/SK_SPLIT_K 模板；修复 修复 PR https://gitcode.com/cann/ops-nn/merge_requests/21454（open，2026-12-23；统一识别 sliceM/sliceK 并拦截 SK/切K 模板；未核实发布）
+- **来源**：https://gitcode.com/cann/ops-nn/issues/13637；https://gitcode.com/cann/ops-nn/merge_requests/21454
+- **关联**：cross:INF-2814
+
+### TRN-1159 `opstransformer_moe_init_routing_v2_scatter_tiling_rows` MoeInitRoutingV2 scatter 行循环上扩竞争
+
+`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-24
+
+- **原因对象**：算子/内核 / cann / MoeInitRoutingV2 tiling
+- **原因行为**：950PR droppad+scatterMode=1 时 Host 把每核行循环计数向上钳到 MIN_ALIGN_ROWS=8，kernel 未按本核 coreRows 截断，跨核重叠写 expandedX 并越界读索引
+- **影响对象**：数值结果；训练样本流（静默错误）
+- **影响详情**：x=[32,128] FP16/K=2 下 needCoreNum=32、perCoreRows=2 被扩为 8：racecheck 90 处跨核 GM WAW、memcheck 29 条写越界，总写入 244 行 vs 逻辑 64 行
+- **改进措施**：检测 950PR CANN 9.3.0 构造 N=32,K=2,activeNum=0、dropPadMode=0、expertNum=8 跑 mssanitizer racecheck/memcheck，检查 expandedXGm 写行数与越界；修复 待定（#10290 open；建议 Host 不再上钳行循环计数并按 coreRows 约束索引/写回，未见修复 MR）
+- **来源**：https://gitcode.com/cann/ops-transformer/issues/10290
+
+### TRN-1162 `fla_gdn_fwd_h_v256_tail_barrier` A5 GDN FwdH V=256 尾块缺屏障错状态
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-24
+
+- **原因对象**：算子/内核 / torch_npu / ChunkGatedDeltaRuleFwdH
+- **原因行为**：arch35 V=256 宽尾块路径 BlockMmadWHTail/KVTail 用 PIPE_MTE2 清零 L1 后未插 PipeBarrier<PIPE_MTE2> 即搬入，高列 zN 分形块竞争致状态畸变/清零
+- **影响对象**：隐状态；数值结果（不可复现）
+- **影响详情**：950PR 正式 1000 例 849 PASS/151 FAIL；V=256 tail 失效率 60.8%（76/125），V=256 non-tail 0/59；同规格重放可翻转 PASS/FAIL，受影响 final_state 与 v_new
+- **改进措施**：检测 950PR arch35 V=256 尾块/变长用例跑 npu_chunk_gated_delta_rule_fwd_h，查 final_state/v_new 并同种子重放；V=128 对照；修复 待定（#1555 open；建议在 clearL1Padding 后补 PipeBarrier<PIPE_MTE2>，未见修复 PR）
+- **来源**：https://github.com/flashserve/flash-linear-attention-npu/issues/1555
+
+### TRN-1163 `fla_recurrent_gdn_raw_gate_softplus` A5 RecurrentGDN RAW_GATE 状态清零/漂移
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-24
+
+- **原因对象**：算子/内核 / torch_npu / RecurrentGatedDeltaRule
+- **原因行为**：arch35 use_gate_in_kernel=True 时用 Exp(x)->Adds(1)->Ln 朴素算 softplus 未复用 arch22 稳健实现：x>88.72 溢出使 alpha=0 清空状态，x<-16.6 尾数吞没
+- **影响对象**：隐状态；数值结果（静默错误）
+- **影响详情**：950PR FP32 1000 例中 12 FAIL（raw_softplus_large/small 各 6/6），state max_abs 达 8.36e-3（BF16 同错被宽阈遮蔽）；out 全 PASS
+- **改进措施**：检测 950PR arch35 RAW_GATE 用 g∈[88,94] 或 g<-15、A_log∈[-4.5,-4] 的 FP32/BF16 对跑，比较 state 与 CPU 参考；修复 待定（#1553 open；建议复用 arch22 数值稳定 softplus）
+- **来源**：https://github.com/flashserve/flash-linear-attention-npu/issues/1553
+- **关联**：cross:INF-3131
+
+### TRN-1168 `trl_tree_gdn_fp16_reduce_overflow` TRL tree GDN 反向 FP16 归约溢出/漂移
+
+`故障` · `pending_audit` · `shared` · `documented` · `var` · 发现 2026-12-24
+
+- **原因对象**：算子/内核 / trl / chunk_bwd_dqkwg
+- **原因行为**：tree_gated_delta_rule 与 tree_mamba2 的门控梯度把 b_h*b_dh 的乘法与 tl.sum 归约放在 FP16/BF16 域，之后才累加到 FP32 b_dg_last
+- **影响对象**：梯度；数值结果（数值异常）
+- **影响详情**：FP16 h=dh=4.0 时 64x64 tile 和 65536>65504 溢出为 +inf，dg 变 inf；BF16 1.015625 每 tile 丢 32；相同输入升 FP32 参考有限
+- **改进措施**：检测 在 GPU 上调 chunk_bwd_dqkwg/grouped_bwd_dqkg 用 FP16 h=dh=4 与 BF16 1.015625 对比 FP32 h/dh 参考的 dg；修复 待定（#9193 open，2026-12-23；建议先转 FP32 再乘与归约）
+- **来源**：https://github.com/huggingface/trl/issues/9193
+- **关联**：var:TRN-0621
 
 ## 编译器
 
@@ -5808,6 +5921,18 @@
 - **来源**：https://gitcode.com/Ascend/pytorch/merge_requests/52236；https://gitcode.com/Ascend/pytorch/merge_requests/52237；https://gitcode.com/Ascend/pytorch/merge_requests/52239
 - **关联**：cross:INF-2960
 
+### TRN-1164 `torchair_gelu_ge_converter_approximate` torchair 图模式 gelu 忽略 approximate
+
+`故障` · `pending_audit` · `shared` · `documented` · `var` · 发现 2026-12-24
+
+- **原因对象**：编译器 / torchair / ge_converter aten/gelu.py
+- **原因行为**：aten.gelu.default 的 ge_converter 忽略 approximate 属性，总下发无该属性的 GE Gelu（精确 erf）；approximate='tanh' 的模型在图模式下被静默编译为精确 GELU
+- **影响对象**：数值结果；隐状态（静默错误）
+- **影响详情**：x=3.0 时 erf 2.9959503 与 tanh 2.9963626 差 4.12e-4；x=1.0 差 1.53e-4；远超 fp16/bf16/fp32 严格比对阈值，无告警；GPT-2/Gemma 类 tanh 配置受影响
+- **改进措施**：检测 torchair 图模式与 eager 对同一 gelu(approximate='tanh') 输入比对输出；或检查 GE 图是否为 Gelu 而非 GeluV2；修复 修复 PR https://gitcode.com/Ascend/torchair/merge_requests/4365（open，2026-12-23：tanh 下发 GeluV2、非法值抛 ValueError；未发布）
+- **来源**：https://gitcode.com/Ascend/torchair/merge_requests/4365
+- **关联**：var:TRN-0313
+
 ## 运行时/执行
 
 ### TRN-0020 `fsdp_cpu_offload_rng_tracker_device_mismatch` CPU offload 下 RNG tracker 设备错配致随机值重复
@@ -6076,6 +6201,17 @@
 - **改进措施**：检测 固定 BF16 和 chunk_size=64，以 1.0 和 128^(-0.5) 为两种 scale。正序、倒序各启动新进程，组内同线程连续调用。逐次将 dhm 与 CPU 参考分区对照。；修复 待定。维护者已在 A2 和 A5 复现，拟排查 ExecutorCache 的缓存键与参数传递。未核实修复提交。
 - **来源**：https://github.com/flashserve/flash-linear-attention-npu/issues/1552；https://github.com/flashserve/flash-linear-attention-npu/blob/f589e5b4f8bbd2c5f2cc51d8b33128eceb22e4bf/fla/ops/ascendc/cp/pre_process_bwd_kernel_merged/op_host/op_api/aclnn_pre_process_bwd_kernel_merged.cpp#L153-L193
 
+### TRN-1161 `hcomm_950_ubmem_subrange_ipc_offset` 950 UB_MEM 子区间别名 IPC 偏移错位
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-24
+
+- **原因对象**：运行时/执行 / cann / UbMemRegedMemMgr 别名
+- **原因行为**：UB_MEM 子区间注册复用父注册 IPC 映射时直接复制父 ipcOffset，未加子区间相对位移；跨进程接收端按新基址+旧偏移访问，落点比目标低 0x7600
+- **影响对象**：数值结果（静默错误）
+- **影响详情**：父缓冲区 31968B、子区间起点 P+0x7600 时远端访问落到 M+(P-B)，比目标低 30208B；写操作可能改父缓冲区起点、目标信号未更新；仅源码与主机侧地址计算
+- **改进措施**：检测 父缓冲区与内部子区间分别注册后检查 GetExchangeDto 的 addr/offset，模拟远端映射后计算访问地址；四卡原子加验证父区未被改；修复 待定（#1790 open，给出 2 处 diff 建议；尚未上板四卡回归）
+- **来源**：https://gitcode.com/cann/hcomm/issues/1790
+
 ## 集合通信
 
 ### TRN-0030 `allreduce_silent_wrong_value` all-reduce 完成但 payload 已错的静默集合通信错误
@@ -6339,6 +6475,28 @@
 - **影响详情**：4×4×256（4096 rank）非等长尾片：Y 轴少转 768 B、X 轴多规划 4096 B 超片尾，后续 AllGather 可扩散错数据；等长片正常，离线切片断言复现
 - **改进措施**：检测 离线生成非等长尾片 OmniPipe Broadcast 切片计划，断言 X/Y 转发区间首尾相接、不超片尾且覆盖 Z 轴读取范围；ST 新增 BroadcastOmniPipe.ScatterForwardsExactlyTheLastPieceBeforeZ；修复 修复 PR https://gitcode.com/cann/hccl/merge_requests/4994（open，2026-12-18）：按 X 轴实际起点统一计算长度与地址，X 轴转发取 XY 段末尾与本轮实际片长的较小值；本地切片断言通过，未跑完整 CANN 构建/仓内 ST/设备精度测试
 - **来源**：https://gitcode.com/cann/hccl/merge_requests/4994
+
+### TRN-1152 `ascend_310p_hccl_broadcast_scatter_silent_noop` 310P3 HCCL broadcast/scatter 静默不生效
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-24
+
+- **原因对象**：集合通信 / cann / 310P3 HCCL 有根集合通信
+- **原因行为**：310P3 上 HCCL 的 broadcast 接收端保持调用前原值、scatter 静默回全零，接口均返回成功；同环境 all_reduce/all_gather/reduce_scatter 正常
+- **影响对象**：模型权重；数值结果；训练轨迹（静默错误）
+- **影响详情**：DDP 构造后 rank1 首层权重不变（与 rank0 max_abs≈0.0717）；DTensor distribute_tensor Shard(0) 的 rank1 分片全零；无异常日志
+- **改进措施**：检测 310P3 双卡分别跑 dist.broadcast 对照 src 数据、DDP 初始化后比较各 rank 权重、dist.scatter/DTensor Shard(0) 回读分片；检查接收端是否保持原值或全零；修复 待定（#7112/#7113 open，未指向修复 PR；期望不支持时显式报错而非静默成功）
+- **来源**：https://gitcode.com/Ascend/pytorch/issues/7112；https://gitcode.com/Ascend/pytorch/issues/7113
+
+### TRN-1160 `hccl_950_aiv_alltoall_allgather_sync_missing` 950 AIV AllToAll/AllGather 缺同步致覆写
+
+`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-24
+
+- **原因对象**：集合通信 / cann / AIV Mesh 集合通信核
+- **原因行为**：950 AIV 对称内存路径：AlltoAll 小档 tag>=2 跳过入口同步即远端写 recvBuf；AllGatherV2 512KB 边界因 >=/<= 重叠关闭消费握手与 BarrierAll
+- **影响对象**：数值结果；训练轨迹（静默错误）
+- **影响详情**：较快的 rank 可在对端读取 recvBuf 时写入下一轮数据，或 3 次以上异步 AllGather 复用 ping/pong 槽覆写；#1229 双卡 plog 已实证命中路径，#1228 为静态审计+形式化
+- **改进措施**：检测 950PR AIV 模式启用对称内存，按 issue 尺寸（AlltoAll rank2 dataSize 512KB；AllGather len*4=524288B、同流连续异步 3 次）跑 racecheck/plog 并核对 recvBuf 内容；修复 待定（#1228/#1229 open；#1229 建议 L143 改 > 或 L373 改 <；未见修复 MR）
+- **来源**：https://gitcode.com/cann/hccl/issues/1228；https://gitcode.com/cann/hccl/issues/1229
 
 ## 并行切分
 
@@ -7913,7 +8071,7 @@
 - **影响对象**：模型权重；训练轨迹（静默错误）
 - **影响详情**：Qwen2.5-0.5B+Instruct 模板：embedding 151936→151680 行、tokenizer 补 15 个 filler；LoRA 可训练参数 540,672→136,459,392（21.65%），adapter 带完整 lm_head，无报错。
 - **改进措施**：检测 设置 chat_template_path 后比较 embedding 行数、tokenizer 长度与可训练参数清单；断言 resize 只增不减、且没有新增 filler token。；修复 待定（issue open，2026-12-11；期望仅在新 token 超出已有行时扩容，否则保持原模型与 tokenizer）
-- **来源**：https://github.com/huggingface/trl/issues/8926
+- **来源**：https://github.com/huggingface/trl/issues/8926；https://github.com/huggingface/trl/issues/9202
 
 ### TRN-1000 `msswift_qwen4_extra_eos_rollout_logps_missing` Qwen4 模板额外 EOS 致 rollout logprob 对不齐
 
@@ -7958,6 +8116,28 @@
 - **影响详情**：tiny-Llava DPO 复现（SFT 与 KTO 同样复现）中，input_ids 有效段首 token=3148，bos_token_id=1，解码开头为 'USER: <image>' 而非 '<s>'；训练照常、无报错。
 - **改进措施**：检测 在 collator 输出上解码首 token 并与 tokenizer.bos_token_id 比对；对自带 BOS 的模板（Gemma3/Idefics3）同时确认没有重复 BOS。；修复 待定（issue 作者称已有本地修复与回归测试，未给 PR 链接；建议只在渲染文本不以 BOS 开头时开 add_special_tokens）
 - **来源**：https://github.com/huggingface/trl/issues/9149
+
+### TRN-1166 `msswift_glm45_template_drops_end_turn_label` ms-swift glm4_5 模板漏训结束符
+
+`故障` · `pending_audit` · `sft` · `documented` · `NEW` · 发现 2026-12-24
+
+- **原因对象**：分词/模板 / ms-swift / glm4_5 template
+- **原因行为**：4.6.2 起 glm4_5 模板 suffix=[]（#10660 对齐官方 jinja），训练 labels 不再包含 <|user|> 结束符；多轮每轮答案后均缺，loss 正常无告警
+- **影响对象**：训练样本流；训练轨迹（静默错误）
+- **影响详情**：CPU tokenizer 复现：4.6.1 训练目标为 'It is Paris.<|user|>'，4.6.2/main 仅 'It is Paris.'；glm4_7 正常；GLM-4.5-Air/4.6 未受停止符监督
+- **改进措施**：检测 用各版本 ms-swift tokenizer 编码带/不带 system 的对话，打印 labels!=-100 的 decode 片段，检查答案结尾是否含停止符；修复 待定（#10875 open，2026-12-23；建议训练时恢复 <|user|> 为 label，具体实现未验证）
+- **来源**：https://github.com/modelscope/ms-swift/issues/10875
+
+### TRN-1167 `msswift_mistral_nemo_system_placeholder` ms-swift mistral_nemo 残留 {{SYSTEM}}
+
+`故障` · `pending_audit` · `sft` · `documented` · `NEW` · 发现 2026-12-24
+
+- **原因对象**：分词/模板 / ms-swift / mistral_nemo template
+- **原因行为**：无 system 消息时 _swift_encode 在 is_post_system 路径仍取 template_meta.system_prompt，后续替换跳过 None，prompt 保留字面量 {{SYSTEM}}
+- **影响对象**：输入编码（静默错误）
+- **影响详情**：无 system 单轮编码为 '<s>[INST] {{SYSTEM}}\n\nHi[/INST]Hello</s>'；有 system 对照正常；4.6.2 与 main 6f6a19e 一致；训练与 ms-swift 推理同文
+- **改进措施**：检测 用 mistral_nemo 模板对无 system 消息 encode，search '{{SYSTEM}}'；覆盖 Mistral-Nemo/Small-2409/Large-2407/Ministral-8B；修复 待定（#10897 open，2026-12-23；建议仅在 system 非 None 时用 system_prompt）
+- **来源**：https://github.com/modelscope/ms-swift/issues/10897
 
 ## 模型定义
 
@@ -9484,6 +9664,17 @@
 - **改进措施**：检测 构造 tool_calls=[call_nyc,call_tyo] 而 tool 消息按 [call_tyo,call_nyc] 到达，检查 OpenAIConverter().convert 与 normalize_messages 输出的 tool_response 内容顺序；Anthropic 同理检查 tool_use_id。；修复 待定（#10842 open，2026-12-17；v4 已有 #10174/#10293 可参考对齐实现，v5 未见 PR）
 - **来源**：https://github.com/modelscope/ms-swift/issues/10842
 
+### TRN-1165 `megatron_gptdataset_index_cache_key_missing_options` Megatron GPTDataset 缓存键漏两开关
+
+`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-24
+
+- **原因对象**：数据管线 / megatron-lm / GPTDataset 索引缓存
+- **原因行为**：GPTDataset 索引缓存键未包含 add_extra_token_to_sequence 与 drop_last_partial_validation_sequence；两开关改变索引，换值后仍从同一缓存目录加载旧索引
+- **影响对象**：训练样本流（静默错误）
+- **影响详情**：24 文档 CPU 复现：drop_last 改 False 仍得 6 个验证样本（空缓存 7）；add_extra_token True 时 72 样本中 15 个不同；3000 文档 seq512 时 4/2000 训练样本不同
+- **改进措施**：检测 同数据先跑一种开关组合生成缓存，再只改一个开关重跑，比较样本数/首样本 token；默认 path_to_cache 共享 <data>/cache/GPTDataset_indices；修复 待定（#10977 open，2026-12-23；建议把两开关纳入 cache key 或隔离目录）
+- **来源**：https://github.com/NVIDIA/Megatron-LM/issues/10977
+
 ## 优化器
 
 ### TRN-0013 `loss_scaler_swallows_overflow` 动态 loss scaler 把 SDC 引起的 inf 当普通溢出跳过
@@ -10164,6 +10355,28 @@
 - **改进措施**：检测 冻结前层或含 unused 参数时跑 ZenFlow 若干步，比较 step 前后权重是否被其他参数值覆盖；与仅传 trainable 参数的对照组比对权重。；修复 待定（#9371 open，2026-12-22；issue 指出 #8506 修 ZeRO-1/2，ZeRO-3 未修；未见修复 PR）
 - **来源**：https://github.com/deepspeedai/DeepSpeed/issues/9371
 
+### TRN-1169 `deepspeed_inf_norm_nan_lost_by_rank` DeepSpeed inf 范数按 rank 静默丢 NaN
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-24
+
+- **原因对象**：优化器 / deepspeed / runtime.utils 范数归约
+- **原因行为**：四个分布式 norm/clip 助手把本地最大值送入 MAX collective；NaN 在 MAX 中丢失，NaN 位于 rank1 时有限 peer 的 3.0 胜出，rank0 持 NaN 才返回 -1/NaN
+- **影响对象**：梯度；优化器状态（静默错误）
+- **影响详情**：2 rank CPU/Gloo：NaN 在 rank0 时 4 助手返回 -1 或 NaN，在 rank1 时全返回 3.0；clip_grad_norm_ 误放行；DeepSpeed 0.20.5（5ce1a8720）
+- **改进措施**：检测 2 rank Gloo 跑 get_weight_norm/get_flattened_grad_norm/get_global_norm_of_tensors/clip_grad_norm_，交换 NaN 所在 rank 观察返回值；修复 待定（#9391 open；建议本地 NaN 映射 +inf 后再 MAX，参考 ZeRO-3 #9325 口径）
+- **来源**：https://github.com/deepspeedai/DeepSpeed/issues/9391
+
+### TRN-1170 `deepspeed_fp32_zero0_clip_writes_nan_weight` DeepSpeed FP32 ZeRO-0 报 Inf 范数仍写 NaN
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-24
+
+- **原因对象**：优化器 / deepspeed / engine FP32 裁剪步进
+- **原因行为**：FP32 ZeRO-0+AutoTP 下 clip_grad_norm_ 对 Inf 范数算裁剪系数 0，Inf*0=NaN；_take_model_step 只记录范数仍执行 optimizer.step，复制权重被写 NaN
+- **影响对象**：模型权重；优化器状态（数值异常）
+- **影响详情**：2 rank 第 2 步注入 Inf 后两 rank grad_norm=Inf、skipped_steps=0，rank1 GPTBigCode c_attn K/V 权重变 NaN、rank0 仍有限；SGD lr=0.2/clip=0.1
+- **改进措施**：检测 2 rank CPU/Gloo FP32 ZeRO-0 AutoTP2 + gradient_clipping，第 2 步 backward 后对 rank1 参数注入 Inf，检查 grad_norm/skipped_steps/K-V 权重；修复 待定（#9392 open；issue 讨论非有限范数时显式报错或一致跳步的兼容性）
+- **来源**：https://github.com/deepspeedai/DeepSpeed/issues/9392
+
 ## 损失计算
 
 ### TRN-0015 `low_precision_absorption_slingshot` 低精度浮点吸收使正确类梯度归零，引发 Slingshot loss spike
@@ -10483,7 +10696,7 @@
 - **影响对象**：梯度；训练信号（静默错误）
 - **影响详情**：batch_size=2×accum=1 与 batch_size=1×accum=2 一步梯度不同；含 SFC/MPO 配方受影响
 - **改进措施**：检测 固定有效 batch 改累积划分捕获梯度对比（on_pre_optimizer_step）；不等长 completion 专项；修复 待定（issue open 2026-11-08，含 pinned tiny 模型六组单步 CPU 对照脚本，未见修复 PR）
-- **来源**：https://github.com/huggingface/trl/issues/8176
+- **来源**：https://github.com/huggingface/trl/issues/8176；https://github.com/huggingface/trl/issues/9207
 - **关联**：var:TRN-0173
 
 ### TRN-0706 `megatron_masked_loss_cp_microbatch_domain` masked/MTP loss 按本域归一随划分漂移

@@ -361,3 +361,35 @@ A2 通过 84/84，A5 通过 82/84。种子 20260849、20260854 的最大相对�
 默认结果同时列出排除项及原因。固定种子全量重跑，逐项对比设备输出与双标杆，查明哪个输出首次偏离。
 
 [flash-linear-attention-npu PR #1431](https://github.com/flashserve/flash-linear-attention-npu/pull/1431) · [代码 README.md](https://github.com/flashserve/flash-linear-attention-npu/blob/308d928cbd602950bc95f4f03e9a310e3e0bd41a/tests/atk/smoke/cases/merge_fwd_bwd_kernel/README.md) · [代码 suite.json](https://github.com/flashserve/flash-linear-attention-npu/blob/308d928cbd602950bc95f4f03e9a310e3e0bd41a/tests/atk/smoke/cases/merge_fwd_bwd_kernel/suite.json)
+
+## 测试盲区 · AllReduce 样例 make test 重复失败调用假绿（2026-12-24）
+
+ACLCHECK/HCCLCHECK 失败时再次执行传入函数，且 std::thread 不把返回值传主线程；注入首次错误后 make test 仍成功。
+
+在注入错误下跑 examples/build.sh 核对退出码与 retcode，确认失败只执行一次并传播到主线程。
+
+[cann/hccl #1233](https://gitcode.com/cann/hccl/issues/1233)
+
+## 测试盲区 · TTK pyi 解析未归一化 PEP 604 联合类型（2026-12-24）
+
+Tensor | None 被误判非张量，可选参数张量数少计 1，E2E 输入张量数校验错误；不涉及算子数值。
+
+用含 PEP 604 可选张量参数的原生 torch API 构造 E2E 用例，核对解析出的张量参数数与实际签名一致。
+
+[cann/ops-test-kit #708](https://gitcode.com/cann/ops-test-kit/issues/708)
+
+## 测试盲区 · TTK ONNX 显式 opset 仍按最新 schema 且上限写死（2026-12-24）
+
+onnx.8.Clip 等显式 opset 用最新 schema 校验/建模，ATC_MAX_OPSET 固定 18；invalid opset 用例被错误归因。
+
+按声明 opset 生成并校验模型，放开 opset 上限配置，逐条核对 checker 拒绝与 golden 失败分类。
+
+[cann/ops-test-kit #710](https://gitcode.com/cann/ops-test-kit/issues/710) · [cann/ops-test-kit #711](https://gitcode.com/cann/ops-test-kit/issues/711)
+
+## 测试盲区 · KDA ATK 保留已废弃 ACLNN 负向校验用例（2026-12-24）
+
+kda_recoverssm_commit_compact_fused 切自动生成 aclnn_inner 后，ATK 仍保留 19 类 57 条 ACLNN 侧 GetWorkspaceSize 负向用例，清单失真。
+
+按自动生成接口的契约清理负向用例并重冻结 ATK 清单，保留全部正向精度覆盖。
+
+[flash-linear-attention-npu #1747](https://github.com/flashserve/flash-linear-attention-npu/issues/1747)

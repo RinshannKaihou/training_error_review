@@ -34,6 +34,28 @@ evidence:
   kind: gitcode_issue
 - url: https://gitcode.com/cann/ops-nn/issues/13606
   kind: gitcode_issue
+- url: https://gitcode.com/cann/ops-nn/issues/13607
+  kind: gitcode_issue
+- url: https://gitcode.com/cann/ops-nn/issues/13608
+  kind: gitcode_issue
+- url: https://gitcode.com/cann/ops-nn/issues/13609
+  kind: gitcode_issue
+- url: https://gitcode.com/cann/ops-nn/issues/13610
+  kind: gitcode_issue
+- url: https://gitcode.com/cann/ops-nn/issues/13611
+  kind: gitcode_issue
+- url: https://gitcode.com/cann/ops-nn/issues/13681
+  kind: gitcode_issue
+- url: https://gitcode.com/cann/ops-nn/merge_requests/21416
+  kind: gitcode_pr
+- url: https://gitcode.com/cann/ops-nn/merge_requests/21417
+  kind: gitcode_pr
+- url: https://gitcode.com/cann/ops-nn/merge_requests/21418
+  kind: gitcode_pr
+- url: https://gitcode.com/cann/ops-nn/merge_requests/21419
+  kind: gitcode_pr
+- url: https://gitcode.com/cann/ops-nn/merge_requests/21420
+  kind: gitcode_pr
 relations:
 - kind: var
   target: TRN-1075
@@ -44,6 +66,8 @@ original:
   behavior: 在 Ascend 910B（arch22）上训练使用 DeepNorm、FlatQuant、AddRmsNormDynamicQuant 且以 AUTO_SYNC=false 手动同步编译时，这些核的向量指令之间缺 PIPE_V/S_MTE3/S_V 同步，mssanitizer racecheck 能稳定抓到 UB RAW/WAR/WAW 竞争（DeepNorm 2 条、FlatQuant 5 条、AddRmsNormDynamicQuant 33 条），补齐后告警归零；训练进程本身不报错，一旦时序命中，前向激活/量化尺度/梯度可能静默错值。
   trigger_surface: Atlas A2 Ascend 910B（arch22）+ CANN 9.2.1/9.3.0；--soc=ascend910b --mssanitizer（AUTO_SYNC=false）编译 DeepNorm/FlatQuant/AddRmsNormDynamicQuant；mssanitizer racecheck
   discovery: 2026-12-23 每日扫描
+  notes:
+  - 2026-12-24 补同仓库 AUTO_SYNC=false 手动同步新实例：#13607 AddLayerNorm 20 条、#13609 AddLayerNormGrad 102 条、#13610 AdaLayerNorm 71 条、#13611 DynamicQuant 74 条、#13608 ForeachNonFiniteCheckAndUnscale 21 条（closed）；#13681 FlatQuantHigh 950PR 4 处 AIV UB RAW（缺 S_MTE3）；修复 PR !21416/!21418/!21419/!21420 open、!21417 merged，发布未核实。
 migration:
   method: scan
   scanned: '2026-12-23'
@@ -51,6 +75,10 @@ migration:
   - date: '2026-12-23'
     fields:
     - pattern
+  - date: '2026-12-24'
+    fields:
+    - evidence
+    - original.notes
   audit:
     round: daily-audit-2026-12-23
     base:

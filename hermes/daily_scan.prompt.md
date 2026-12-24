@@ -44,6 +44,10 @@ arXiv（使用 `curl -fsSL` 并检查有效返回）：`silent data corruption L
 
 ### 2. 写入编目
 
+**先暂存，后持锁入库。** 防输出截断（硬约束）：每轮模型回复最多生成一条新条目，单次 write_file 只写一个独立 JSON 对象，等工具返回再处理下一条；禁止以脚本、数组、长命令或并行工具调用一次输出多条正文。查重通过一条就保存一条，不要攒到最后。用 `mktemp -d "$TMPDIR/scan.XXXXXXXX"` 创建本轮专属目录，记住绝对路径。每条立即执行 `/usr/bin/python3 tools/catalog_tool.py new --dry-run --file <草稿路径>`，记录路径、URL 和结果；预检不分配正式编号，草稿间也要查重。截断或解析失败只分字段修复当前草稿，禁止重发整批。日报与负样本分节暂存，长清单从已存文件汇总。最终持锁脚本只引用文件路径，逐条调用 new --file 并核对实际 ID，不内嵌正文。不得因分批降低证据标准、限制收录总数或提前确认消费。
+
+- 评估进度按批次和 scope 记录。断点恢复时先复核来源、当前 HEAD 和已入库项；不重放已成功的写入。若当日已有日报，按实际窗口追加本次结果，保留已有内容。
+
 只写入确认不重复的故障机制。先用 `catalog_tool.py find <规范URL>`（或 arXiv ID）定位来源，跨平台保留类型与原始字符串编号；GitHub 快捷号仅作 GitHub 旧引用补查，再比对机制：同一 issue 可能有独立 findings；不同 issue 的同机制用 `python3 tools/catalog_tool.py update <TRN-编号> --add-evidence <URL>` 补旧条来源/证据，不要只按编号跳过或重复入库。变体写 `coverage: var` 并在 `relations` 写目标条目：可写新编号 `TRN-xxxx`，也可直接写旧编号（如 `HW.01`），工具按编号表换算；**提交后核对返回的 `relations` 回显，目标标题必须是你要的那条**，不要凭记忆换算旧编号（推理库 10-13 曾因此把关系指错条目）。写清共享的具体失效机制和不同触发点；只同类目或同症状不够。
 
 写入前对每个候选来源查以往判定：在近 14 天 `daily/reports/*.md` 和 `catalog/rejected.md`、`catalog/blindspots.md` 搜索完整规范 URL（迁移来源另查已核实旧别名），不按裸编号跨仓库/平台匹配。已判“留观”“拒收”或“已编目”的，除非有新证据（根因定位、维护者确认、任务影响实测等），否则维持原判定、不新建条目，并在日报写明“沿用 YYYY-MM-DD 判定”；改判时写清新证据。仅 GitHub 来源可另用 `catalog_tool.py find <owner/repo#号>` 补查无链接旧引用。仅因 NPU 非主平台被留观的候选允许按本次范围扩展重新评估，注明范围变更，不升级未经验证的证据。
@@ -68,7 +72,7 @@ validate 失败就修好再继续，不要手改 `views/`。另人工核对本�
 
 ### 4. 本库 Git 提交与远程核验（每日必做）
 
-- **扫描前置检查：**仅在 `/workspace/training_error_review` 操作。干净 main 必须跟踪 origin/main；在互斥锁内 fetch origin main，相同继续，仅落后用 `git merge --ff-only --no-autostash --no-overwrite-ignore <已核验的 origin/main SHA>` 快进，复核分支、HEAD 和干净状态。脏树（含暂存、未跟踪）、本地领先、分叉、锁冲突、fetch/复核失败一律停止报告。记录前置核验后的 HEAD。写入前用 `flock -n "$(git rev-parse --git-path fault-catalog.lock)" bash "$TMPDIR/<本轮写入脚本>"` 一次持锁完成本轮编目、日报、build、validate、定向提交、推送和核验；脚本须 set -euo pipefail，先确认仍是原干净 main 且跟踪 origin/main。写入后禁止再次快进；并发冲突保留本地成果、报告 SHA 和缺口，不得强推、reset、clean、stash 或自动解冲突。
+- **扫描前置检查：**仅在 `/workspace/training_error_review` 操作。干净 main 必须跟踪 origin/main；在互斥锁内 fetch origin main，相同继续，仅落后用 `git merge --ff-only --no-autostash --no-overwrite-ignore <已核验的 origin/main SHA>` 快进，复核分支、HEAD 和干净状态。脏树（含暂存、未跟踪）、本地领先、分叉、锁冲突、fetch/复核失败一律停止报告。记录前置核验后的 HEAD。写入前用 `flock -n "$(git rev-parse --git-path fault-catalog.lock)" bash "$TMPDIR/<本轮写入脚本>"` 一次持锁从已预检的独立文件逐条完成本轮编目、日报、build、validate、定向提交、推送和核验；脚本须 set -euo pipefail，先确认仍是原干净 main 且跟踪 origin/main。写入后禁止再次快进；并发冲突保留本地成果、报告 SHA 和缺口，不得强推、reset、clean、stash 或自动解冲突。
 - 四仓历史全量回填由本地 Agent 负责，日扫不跳过任何新增来源，也不另启全量任务。按同一 taxonomy、SCHEMA、vocab 和证据标准分别判断两个 scope；两库都查完整 URL、机制、fault-rag、rejected.md 和 blindspots.md，优先补证据，变体 var、跨库 cross、按规则归入 pattern。新条目仅经 catalog_tool.py 创建为 pending_audit，不自行转 active。测试标杆/比较器/输入或执行器问题优先归 blindspots，证据不足记留观和核查条件，范围外（含缺少训推影响的传统 CV）记拒收理由；弃用关闭不等于修复，区分源码改动、合入、发布和实机回归。
 - **验证通过后：**即使没有新条目也写当日有效扫描日报。检查本次 diff，只定向暂存本轮确有变更的 `catalog/entries/`（新增或修改的 YAML）、`catalog/id_registry.tsv`、`views/CATALOG.zh.md`、`views/fault_catalog.csv`、`views/fault_catalog.xlsx`、`catalog/rejected.md`、`catalog/blindspots.md`、`daily/reports/YYYY-MM-DD.md`；不要 `git add -A`，不要提交 `daily/raw/`、密钥、本地配置或用户无关修改。核对 `git diff --cached --name-only` 与暂存内容；对源码/Markdown/YAML 运行 `git diff --cached --check -- . ':!*.csv' ':!*.xlsx'`；无变更注明无需提交，不造空提交。
 - 有变更时 `git commit -m "daily scan YYYY-MM-DD: training"`，再 `git push origin HEAD:main`；用 `git ls-remote origin refs/heads/main` 核对远程 SHA 等于本地 `HEAD`。提交/推送/核验失败要明确报告本地 commit ID、错误及远程未同步事实，不强推、不追加重复提交。Git 操作在最终摘要前完成。

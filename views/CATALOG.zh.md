@@ -3,7 +3,7 @@
 > 本文件由 `python3 tools/catalog_tool.py build` 从 `catalog/entries/*.yaml` 生成，**不要手改**。
 > 字段说明见 `catalog/SCHEMA.md`，受控词表见 `catalog/vocab.yaml`。
 
-共 1168 条；状态：active 1128、merged 4、pending_audit 4、retired 32
+共 1168 条；状态：active 1130、merged 4、pending_audit 2、retired 32
 
 | 原因子系统 | 条数 |
 |---|---|
@@ -4879,18 +4879,18 @@
 
 ### TRN-1162 `fla_gdn_fwd_h_v256_tail_barrier` A5 GDN FwdH V=256 尾块状态异常及非确定性
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-24
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-24
 
 - **原因对象**：算子/内核 / torch_npu / ChunkGatedDeltaRuleFwdH
 - **原因行为**：arch35 的 ChunkGatedDeltaRuleFwdH 在 V=256 尾块路径产生异常高列状态增量；L1 清零与搬运间缺少同步屏障是候选解释，根因待验证。
-- **影响对象**：数值结果；隐状态（不可复现）
+- **影响对象**：KV状态；数值结果；隐状态（不可复现）
 - **影响详情**：950PR 上相同输入重跑可在通过、失败间翻转，影响 final_state 和部分 v_new。输出最终状态的 V=256 尾块组失败 76/125，非尾块组 0/59。
 - **改进措施**：检测 950PR arch35 V=256 尾块/变长用例跑 npu_chunk_gated_delta_rule_fwd_h，查 final_state/v_new 并同种子重放；V=128 对照；修复 尚未确认。建议分别对 L1 清零与搬运顺序、PIPE_MTE2 屏障和输出同步做板端单变量验证。
 - **来源**：https://github.com/flashserve/flash-linear-attention-npu/issues/1555
 
 ### TRN-1163 `fla_recurrent_gdn_raw_gate_softplus` A5 RecurrentGDN RAW_GATE 状态清零/漂移
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-24
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-24
 
 - **原因对象**：算子/内核 / torch_npu / RecurrentGatedDeltaRule
 - **原因行为**：arch35 RAW_GATE 以 Exp→加 1→Ln 计算 softplus；按报告者分析，正尾溢出或负尾精度丢失可使状态衰减系数失真。

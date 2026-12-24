@@ -541,3 +541,25 @@
 {"job": "verify|TRN-1163|glm-5.3", "model": "glm-5.3", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
 {"job": "verify|TRN-1163|kimi-k3.1-pro", "model": "kimi-k3.1-pro", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
 {"job": "verify|TRN-1156|glm-5.3", "model": "glm-5.3", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}], "attempts": 2}
+{"job": "baseC|TRN-1163|deepseek-v4.1-flash", "model": "deepseek-v4.1-flash", "result": {"kind": "故障", "subsystem": "算子/内核", "effect": "KV状态", "visibility": "静默错误"}}
+{"job": "baseF|TRN-1163|deepseek-v4.1-flash", "model": "deepseek-v4.1-flash", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "baseF|TRN-1162|deepseek-v4.1-flash", "model": "deepseek-v4.1-flash", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "baseC|TRN-1162|deepseek-v4.1-flash", "model": "deepseek-v4.1-flash", "result": {"kind": "故障", "subsystem": "算子/内核", "effect": "KV状态", "visibility": "不可复现"}}
+{"job": "baseC|TRN-1163|qwen3.8-flash", "model": "qwen3.8-flash", "result": {"kind": "故障", "subsystem": "算子/内核", "effect": "KV状态", "visibility": "静默错误"}}
+{"job": "baseC|TRN-1162|qwen3.8-flash", "model": "qwen3.8-flash", "result": {"kind": "故障", "subsystem": "KV缓存", "effect": "KV状态", "visibility": "不可复现"}}
+{"job": "baseF|TRN-1163|qwen3.8-flash", "model": "qwen3.8-flash", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "baseF|TRN-1163|glm-5.3-flash", "model": "glm-5.3-flash", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "baseC|TRN-1162|glm-5.3-flash", "model": "glm-5.3-flash", "result": {"kind": "故障", "subsystem": "算子/内核", "effect": "KV状态", "visibility": "不可复现"}}
+{"job": "baseF|TRN-1162|qwen3.8-flash", "model": "qwen3.8-flash", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "baseC|TRN-1163|glm-5.3-flash", "model": "glm-5.3-flash", "result": {"kind": "故障", "subsystem": "算子/内核", "effect": "KV状态", "visibility": "静默错误"}, "attempts": 2}
+{"job": "baseF|TRN-1162|glm-5.3-flash", "model": "glm-5.3-flash", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "panelC|TRN-1162|kimi-k3.1-pro", "model": "kimi-k3.1-pro", "result": {"kind": "故障", "subsystem": "算子/内核", "effect": "数值结果", "visibility": "不可复现"}}
+{"job": "panelC|TRN-1162|glm-5.3", "model": "glm-5.3", "result": {"kind": "故障", "subsystem": "算子/内核", "effect": "KV状态", "visibility": "不可复现"}}
+{"job": "panelF|TRN-1162|qwen3.8-max", "model": "qwen3.8-max", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "panelC|TRN-1162|qwen3.8-max", "model": "qwen3.8-max", "result": {"kind": "故障", "subsystem": "算子/内核", "effect": "KV状态", "visibility": "不可复现"}}
+{"job": "panelF|TRN-1162|kimi-k3.1-pro", "model": "kimi-k3.1-pro", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "panelF|TRN-1162|glm-5.3", "model": "glm-5.3", "result": [{"title": false, "component": false, "behavior": false, "detail": false}, {}]}
+{"job": "source|TRN-1163|kimi-k3.1-pro", "model": "kimi-k3.1-pro", "result": {"ok": true, "reason": "来源 #1553 正文、对照表和协作者评论支持条目的环境、触发参数、A5/A2 对照及统计口径：1000 例中 988 通过、12 个 FP32 state 失败且正负尾各 6，out 全通过。条目正确区分 679/680/684 的实机 FP32 相减误差与 683 的离线 BF16 仿真，将根因标为报告者分析；修复仍表述为 open 状态下的建议，未声称已合入或完成回归，来源也未列出遗漏的关联修复 PR。"}}
+{"job": "source|TRN-1163|glm-5.3", "model": "glm-5.3", "result": {"ok": true, "reason": "依据 #1553 正文与 collaborator 评论逐项核对：1000 例 988 PASS/12 FAIL、12 例全为 FP32 state（正尾 678..688 偶 6 例、负尾 690..700 偶 6 例）、output_0 out 1000/1000 PASS 与条目一致；684=1.667e-2、680=8.364e-3、679=8.392e-3 均标为实测 .pt 且 FP32 相减，683=1.660e-2 确为离线仿真 BF16 相减，条目已正确区分实测/仿真与减法口径；684 亦被正文标为真机误差峰值；触发面（arch35、use_gate_in_kernel=Tr"}}
+{"job": "source|TRN-1162|kimi-k3.1-pro", "model": "kimi-k3.1-pro", "result": {"ok": true, "reason": "#1555 正文与协作者评论支持所述环境、final_state/v_new 异常及重跑非确定性；统计口径一致：正式轮总失败 151/1000，目标组 76/125（74 例确认、2 例待辨识），非尾块 0/59。条目已将屏障缺失列为待板端验证的候选根因，未把离线反事实当作修复实测，反向影响亦明确标为未验证；检测和修复内容均为建议，来源中未见被遗漏的关联修复 PR。"}}
+{"job": "source|TRN-1162|glm-5.3", "model": "glm-5.3", "result": {"ok": true, "reason": "依据 #1555 正文与协作者评论逐项核对：组件与触发面（950PR/arch35、aclnnChunkGatedDeltaRuleFwdH、V=256 非满尾块/变长）一致；统计口径吻合——正式轮 151/1000 失败且不全归此机制、V=256 尾块 output_final_state=True 组 76/125（74 确认+2 待辨识）、非尾块 0/59；同种子重放翻转（660 vs 1001 s1 FAIL→PASS）有正文 A/B 表与报错摘录支撑；缺失 PipeBarrier<PIPE_MTE2> 在正文证据边界中自述为待板端验证的首要候选（另附 L688 伴随候选），协作者仅确"}}

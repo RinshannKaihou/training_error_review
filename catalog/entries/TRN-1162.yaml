@@ -4,7 +4,7 @@ slug: fla_gdn_fwd_h_v256_tail_barrier
 aliases: []
 title: A5 GDN FwdH V=256 尾块状态异常及非确定性
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -13,6 +13,7 @@ cause:
   behavior: arch35 的 ChunkGatedDeltaRuleFwdH 在 V=256 尾块路径产生异常高列状态增量；L1 清零与搬运间缺少同步屏障是候选解释，根因待验证。
 effect:
   objects:
+  - KV状态
   - 数值结果
   - 隐状态
   detail: 950PR 上相同输入重跑可在通过、失败间翻转，影响 final_state 和部分 v_new。输出最终状态的 V=256 尾块组失败 76/125，非尾块组 0/59。
@@ -43,6 +44,11 @@ migration:
   method: scan
   scanned: '2026-12-24'
   audit:
+    source_check:
+      sha256: 26abf4f77c84b33d84b802387a385c009c552eb6df1688f7f4179db635bfea59
+      models:
+      - kimi-k3.1-pro
+      - glm-5.3
     round: daily-audit-2026-12-24
     base:
     - glm-5.3-flash
@@ -54,8 +60,22 @@ migration:
     - qwen3.8-max
     corrected:
       effect:
-        from: 隐状态
-        to: 数值结果
+        from: 数值结果
+        to: KV状态
+    previous:
+      round: daily-audit-2026-12-24
+      base:
+      - glm-5.3-flash
+      - deepseek-v4.1-flash
+      - qwen3.8-flash
+      panel:
+      - kimi-k3.1-pro
+      - glm-5.3
+      - qwen3.8-max
+      corrected:
+        effect:
+          from: 隐状态
+          to: 数值结果
   updates:
   - date: '2026-12-24'
     fields:

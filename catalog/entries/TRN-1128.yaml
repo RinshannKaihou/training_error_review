@@ -4,7 +4,7 @@ slug: fla_kda_bwd_recompute_short_gate_reload
 aliases: []
 title: A5 KDA 反向重算短尾时误用累加前的门控值
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -45,3 +45,10 @@ original:
 migration:
   method: scan
   scanned: '2026-12-23'
+  audit:
+    round: daily-audit-2026-12-24
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel: []

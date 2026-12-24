@@ -4,7 +4,7 @@ slug: ops_transformer_ffn_worker_batching_invalid_expert
 aliases: []
 title: ffn_worker_batching 越界专家号计为有效
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: MoE路由
@@ -16,7 +16,7 @@ effect:
   - 数值结果
   - 训练样本流
   - 梯度
-  detail: 950DT/CANN 9.3.0：18 token 中 6 个越界/负专家号（8/9/999999/-1/-5）仍 actualTokenNum=18（golden 12），ΣgroupList≠actual；out_num 超容量越界写仍成功；V2 行 stride=2H 的 y 被接受。
+  detail: 950DT/CANN9.3.0：expertNum=8、18token中6个越界/负专家号actualTokenNum=18而golden12，ΣgroupList≠actualTokenNum；out_num>session_num越界写仍成功；V2收stride=2H非连续y返回0按连续写回。
   visibility: 静默错误
 mitigation:
   detect: 用 expertNum=8 的调度上下文混入 8/9/999999/-1/-5 专家号跑 ffn_worker_batching，核对 actualTokenNum 与 ΣgroupList；测 out_num>session_num 与非连续 y。
@@ -44,7 +44,7 @@ migration:
   method: scan
   scanned: '2026-12-23'
   audit:
-    round: daily-audit-2026-12-23
+    round: daily-audit-2026-12-24
     base:
     - glm-5.3-flash
     - deepseek-v4.1-flash
@@ -53,11 +53,7 @@ migration:
     - kimi-k3.1-pro
     - glm-5.3
     - qwen3.8-max
-    corrected:
-      effect:
-        from: 训练样本流
-        to: 数值结果
-    issue_unfixed:
+    rewritten:
     - detail
-    held:
-    - issue_unfixed
+    uncertain:
+    - subsystem

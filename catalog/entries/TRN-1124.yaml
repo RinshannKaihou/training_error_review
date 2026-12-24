@@ -4,17 +4,18 @@ slug: fla_preprocess_bwd_merged_stale_scale
 aliases: []
 title: 反向预处理连续切换 scale 后沿用前次缩放
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
-  - subsystem: 运行时/执行
+  - subsystem: 算子/内核
     stack: cann
     component: PreProcessBwdKernelMerged
   behavior: 同进程连续调用时缩放值未随参数切换。GetWorkspaceSize 接收 scale 和 chunkSize，但 DFX_IN 未列出两者，疑似复用旧执行参数。
 effect:
   objects:
+  - 数值结果
   - 梯度
-  detail: dhm 左半区 E_r 与当前 scale 的参考不符，右半区 P_r 正常。60 例同键异值用例中 23 例超差，另 940 个对照全部通过。
+  detail: 同进程同线程连续调用，形状、类型、门控模式及序列配置相同但 scale 不同，调用均成功，dhm 的 E_r 偏离当前参数对应结果；23 个失败用例全部集中在 60 个同键异 scale 样本，交换调用顺序仍复现。
   visibility: 静默错误
 mitigation:
   detect: 固定 BF16 和 chunk_size=64，以 1.0 和 128^(-0.5) 为两种 scale。正序、倒序各启动新进程，组内同线程连续调用。逐次将 dhm 与 CPU 参考分区对照。
@@ -41,3 +42,22 @@ original:
 migration:
   method: scan
   scanned: '2026-12-23'
+  audit:
+    round: daily-audit-2026-12-24
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    corrected:
+      subsystem:
+        from: 运行时/执行
+        to: 算子/内核
+      effect:
+        from: 梯度
+        to: 数值结果
+    rewritten:
+    - detail

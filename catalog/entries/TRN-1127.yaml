@@ -4,7 +4,7 @@ slug: fla_kda_bwd_upper_gemm_tail_rows
 aliases: []
 title: KDA 反向尾块矩阵乘读到未清零的对齐行
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -43,3 +43,13 @@ original:
 migration:
   method: scan
   scanned: '2026-12-23'
+  audit:
+    round: daily-audit-2026-12-24
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max

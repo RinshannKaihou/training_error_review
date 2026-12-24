@@ -4,7 +4,7 @@ slug: ops_cv_grid_sampler_grad_stale_gather
 aliases: []
 title: GridSampler 确定性反向将工作区残留值累加到输入梯度
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -18,7 +18,7 @@ effect:
   objects:
   - 梯度
   detail: Muse / NaViT 类场景中，作者报告输入梯度仅首元素出现约 512 或更大的偏差，同输入单独回放常恢复正常。3D 反向的独立报告中，BF16 在 6 次独立进程试验中均出现首次与后续 inputGrad 逐位不一致，gridGrad 不变。
-  visibility: 静默错误
+  visibility: 不可复现
 mitigation:
   detect: 固定输入，在干净和预填已知非零值的工作区下分别跑小网格反向，另测大网格后复用工作区。逐元素对照独立参考，单独检查 dx[0]，比较同一进程首次与后续执行及多进程首轮结果。3D 另测 BF16 反射填充与 FP32 对照。
   fix: '!2426 修复 #1543 的 3D 路径。!3085 与 !3106 于 2026-11-28 合入 2D 修复，将清槽移入 ZeroTmpOutVf，经 SyncAll 后再计算。!3085 同时移除 3D 重复的 dx 清零，输出仍由框架按 InitValue(0) 初始化。 https://gitcode.com/cann/ops-cv/merge_requests/3085 发布版本未核实。'
@@ -52,3 +52,14 @@ original:
 migration:
   method: scan
   scanned: '2026-12-23'
+  audit:
+    round: daily-audit-2026-12-24
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel: []
+    corrected:
+      visibility:
+        from: 静默错误
+        to: 不可复现

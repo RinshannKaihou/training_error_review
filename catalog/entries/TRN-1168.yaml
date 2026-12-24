@@ -4,7 +4,7 @@ slug: trl_tree_gdn_fp16_reduce_overflow
 aliases: []
 title: TRL tree GDN 反向 FP16 归约溢出/漂移
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -33,6 +33,7 @@ evidence:
 relations:
 - kind: var
   target: TRN-0621
+pattern: PAT-TRN-0068
 original:
   mechanism: 'huggingface/trl #9193（open，2026-12-23）：trl/kernels/tree_gated_delta_rule.py 的 chunk_bwd_kernel_dqkwg（L1598-1600，h/dh 在 L287/L322 按 k.dtype 分配为 torch.float16/bfloat16）与 trl/kernels/tree_mamba2.py 的 grouped_bwd_dqkg_kernel（L355-357）中，门控梯度累加器 b_dg_last 虽初始化为 tl.float32，但执行 b_dg_last += tl.sum(b_h * b_dh) 时 b_h、b_dh 未提升到 tl.float32，乘法与整个 [BV,BK] 归约都在 fp16/bf16 完成后再转 fp32。结果 FP16 下有限 64x64 tile h=dh=4.0 的乘积和 4096*16=65536>65504 溢出为 +inf，使 FP32 输出 dg 变 inf（精确和远在 FP32 范围）；BF16 下 h=1.015625、dh=1.0 每 tile 丢 32.0 梯度，系统漂移。issue 提供调用未修改上游 kernel 的最小 GPU 复现脚本（B=1,T=64,H=HV=1,K=V=64），与 FP32 h/dh 参考对比。'
   source: https://github.com/huggingface/trl/issues/9193
@@ -42,3 +43,17 @@ original:
 migration:
   method: scan
   scanned: '2026-12-24'
+  updates:
+  - date: '2026-12-24'
+    fields:
+    - pattern
+  audit:
+    round: daily-audit-2026-12-24
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max

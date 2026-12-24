@@ -4,7 +4,7 @@ slug: gdn_a5_intra_nd_nz_halfrow_stride
 aliases: []
 title: A5 GDN 反向按半行偏移搬运整行使查询梯度不稳定
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -15,7 +15,7 @@ effect:
   objects:
   - 梯度
   detail: 同一变长输入重复 100 轮，父链 GVA 5 用例 32 的 dq 有 7 轮发生差异。修改后为 0 轮，误差比从 7.259 降至 1.000。
-  visibility: 静默错误
+  visibility: 不可复现
 mitigation:
   detect: 在 A5 保留同一输入并重复比较 ND 转 NZ 前后的每个块与父链 dq，先复测变长 GVA 5、用例 32，再对照旧版支持的 GVA 1 至 4。
   fix: https://github.com/flashserve/flash-linear-attention-npu/pull/1142 将每行改为一次完整装载和写回，并静态断言行宽为 256 字节。2026-11-21 合入 main，发布版本未核实。
@@ -41,3 +41,17 @@ original:
 migration:
   method: scan
   scanned: '2026-12-23'
+  audit:
+    round: daily-audit-2026-12-24
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    corrected:
+      visibility:
+        from: 静默错误
+        to: 不可复现

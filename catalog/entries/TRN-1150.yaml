@@ -4,7 +4,7 @@ slug: kda_a5_prepare_dq_raw_dot_precision
 aliases: []
 title: A5 KDA 反向准备阶段的长点积使小值梯度超差
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -13,6 +13,7 @@ cause:
   behavior: KDA 反向 Prepare 一次归约 K=128 的点积，FP32 累加误差使 dq_raw 的小值误差计数超过双标杆门限。
 effect:
   objects:
+  - 数值结果
   - 梯度
   detail: dq_raw 小值误差计数为 3，标杆为 1，允许上限为 2。四段补偿合并后计数降为 0，均方根误差从 1.608026e−9 降至 1.241193e−9。
   visibility: 静默错误
@@ -51,3 +52,17 @@ original:
 migration:
   method: scan
   scanned: '2026-12-23'
+  audit:
+    round: daily-audit-2026-12-24
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    corrected:
+      effect:
+        from: 梯度
+        to: 数值结果

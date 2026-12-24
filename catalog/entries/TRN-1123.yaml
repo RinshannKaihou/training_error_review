@@ -4,7 +4,7 @@ slug: fla_causal_conv1d_bwd_silu_extreme_negative_nan
 aliases: []
 title: A5 因果卷积反向在极负输入下产生 NaN 梯度
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -14,7 +14,7 @@ cause:
 effect:
   objects:
   - 梯度
-  detail: FP16、BF16、FP32 反向均可能出现 NaN，波及 dx、dw、db。正式 1000 例中 30 例失败。高精度参考给出有限梯度。
+  detail: arch35，activation=1 或 2，卷积预激活为极负有限值时，A5 单算子反向输入有限但 dx、dw、db 出现 NaN；正式轮 1000 例中 30 例失败。维护者分别用 FP16、BF16、FP32 复现并核对高精度 CPU 参考；A2 同组用例正常。未对完整训练作业作推断。
   visibility: 数值异常
 mitigation:
   detect: 构造极负有限预激活与有限上游梯度，逐槽检查 dx、dw、db 的有限性，并与 FP64 稳定导数对比。分别覆盖三种输入精度和常规值对照。
@@ -41,3 +41,15 @@ original:
 migration:
   method: scan
   scanned: '2026-12-23'
+  audit:
+    round: daily-audit-2026-12-24
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
+    - detail

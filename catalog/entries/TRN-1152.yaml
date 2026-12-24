@@ -4,13 +4,13 @@ slug: ascend_310p_hccl_broadcast_scatter_silent_noop
 aliases: []
 title: 310P3 HCCL broadcast/scatter 静默不生效
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 集合通信
     stack: cann
     component: 310P3 HCCL 有根集合通信
-  behavior: 310P3 上 HCCL 的 broadcast 接收端保持调用前原值、scatter 静默回全零，接口均返回成功；同环境 all_reduce/all_gather/reduce_scatter 正常
+  behavior: 310P3 HCCL broadcast 正常返回但接收端保持调用前原值；dist.scatter 非源进程部分路径正常返回但接收缓冲全零，另一些隔离路径 HcclScatter 直接报错。
 effect:
   objects:
   - 模型权重
@@ -43,3 +43,17 @@ original:
 migration:
   method: scan
   scanned: '2026-12-24'
+  audit:
+    round: daily-audit-2026-12-24
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
+    - behavior
+    uncertain:
+    - effect

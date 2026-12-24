@@ -4,7 +4,7 @@ slug: megatron_gptdataset_index_cache_key_missing_options
 aliases: []
 title: Megatron GPTDataset 缓存键漏两开关
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 数据管线
@@ -39,3 +39,10 @@ original:
 migration:
   method: scan
   scanned: '2026-12-24'
+  audit:
+    round: daily-audit-2026-12-24
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel: []

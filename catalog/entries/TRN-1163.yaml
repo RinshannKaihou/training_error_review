@@ -4,7 +4,7 @@ slug: fla_recurrent_gdn_raw_gate_softplus
 aliases: []
 title: A5 RecurrentGDN RAW_GATE 状态清零/漂移
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -13,9 +13,10 @@ cause:
   behavior: arch35 use_gate_in_kernel=True 时用 Exp(x)->Adds(1)->Ln 朴素算 softplus 未复用 arch22 稳健实现：x>88.72 溢出使 alpha=0 清空状态，x<-16.6 尾数吞没
 effect:
   objects:
+  - KV状态
   - 隐状态
   - 数值结果
-  detail: 950PR FP32 1000 例中 12 FAIL（raw_softplus_large/small 各 6/6），state max_abs 达 8.36e-3（BF16 同错被宽阈遮蔽）；out 全 PASS
+  detail: 950PR FP32 1000 例中 12 FAIL（raw_softplus_large/small 各 6/6），复判 max_abs 达 8.392e-3 实测（BF16 同错被宽阈遮蔽）；out 全 PASS
   visibility: 静默错误
 mitigation:
   detect: 950PR arch35 RAW_GATE 用 g∈[88,94] 或 g<-15、A_log∈[-4.5,-4] 的 FP32/BF16 对跑，比较 state 与 CPU 参考
@@ -42,3 +43,19 @@ original:
 migration:
   method: scan
   scanned: '2026-12-24'
+  audit:
+    round: daily-audit-2026-12-24
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    corrected:
+      effect:
+        from: 隐状态
+        to: KV状态
+    rewritten:
+    - detail

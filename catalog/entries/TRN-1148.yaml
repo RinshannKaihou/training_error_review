@@ -4,17 +4,17 @@ slug: ops_cv_upsample_bilinear2d_aa_tail_nan
 aliases: []
 title: 抗锯齿双线性插值将有限输入转换为局部 NaN
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
     stack: cann
     component: aclnnUpsampleBilinear2dAA
-  behavior: CANN 9.0.0 单卡对照确认抗锯齿双线性插值尾块计算引入非有限值，最后一个通道局部出现 NaN，其余有限位置与 CPU 参考一致。
+  behavior: 抗锯齿双线性插值尾块计算引入NaN
 effect:
   objects:
   - 数值结果
-  detail: 910B2C、CANN 9.0.0 单卡的有限输入产生 2048 个 NaN，集中于末通道最后 32 行前 64 列。CPU 参考和关闭抗锯齿的对照均无 NaN。
+  detail: 910B2C、CANN 9.0.0 单卡，FP32有限输入[1,3,1503,704]→[1504,704]，bilinear、align_corners=False、antialias=True，三次独立运行均出现2048个NaN；CPU与关闭抗锯齿的NPU对照无NaN。
   visibility: 数值异常
 mitigation:
   detect: 按相同形状对比 CPU 与 NPU 的双线性插值，分别统计输入、输出及各通道的非有限值数量。保留关闭抗锯齿的对照，并单独核对末 32 行。
@@ -49,3 +49,13 @@ migration:
     - cause.behavior
     - effect.detail
     - remarks
+  audit:
+    round: daily-audit-2026-12-24
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel: []
+    rewritten:
+    - behavior
+    - detail

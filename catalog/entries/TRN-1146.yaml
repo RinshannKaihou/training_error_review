@@ -4,7 +4,7 @@ slug: fla_kda_a5_recompute_exp2_missing_ln2_conversion
 aliases: []
 title: KDA 反向重算漏做指数底数转换
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -45,3 +45,10 @@ original:
 migration:
   method: scan
   scanned: '2026-12-23'
+  audit:
+    round: daily-audit-2026-12-24
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel: []

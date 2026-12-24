@@ -4,13 +4,13 @@ slug: opstransformer_moe_init_routing_v2_scatter_tiling_rows
 aliases: []
 title: MoeInitRoutingV2 scatter 行循环上扩竞争
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
-  - subsystem: 算子/内核
+  - subsystem: MoE路由
     stack: cann
     component: MoeInitRoutingV2 tiling
-  behavior: 950PR droppad+scatterMode=1 时 Host 把每核行循环计数向上钳到 MIN_ALIGN_ROWS=8，kernel 未按本核 coreRows 截断，跨核重叠写 expandedX 并越界读索引
+  behavior: 950PR dropPadMode=0、scatterMode=1 且多核分摊后 perCoreRows<8 时，Host tiling 将行循环行数上钳到8，kernel 未按本核行数截断。
 effect:
   objects:
   - 数值结果
@@ -40,3 +40,19 @@ original:
 migration:
   method: scan
   scanned: '2026-12-24'
+  audit:
+    round: daily-audit-2026-12-24
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    corrected:
+      subsystem:
+        from: 算子/内核
+        to: MoE路由
+    rewritten:
+    - behavior

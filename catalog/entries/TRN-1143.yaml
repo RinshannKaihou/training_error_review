@@ -4,7 +4,7 @@ slug: ops_cv_grid_sampler2d_backward_empty_grid_stale_grad
 aliases: []
 title: GridSampler2D 反向在空采样网格下返回残留梯度
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 算子/内核
@@ -40,6 +40,7 @@ evidence:
 relations:
 - kind: var
   target: TRN-0275
+pattern: PAT-TRN-0069
 original:
   mechanism: 'cann/ops-cv #1156 报告昇腾 910B3、CANN 8.5.0、torch_npu 上的 SAM3 LoRA 微调。仅提供文本提示时，几何分支可传入零采样点的网格。输入特征非空时，inputGrad 仍与输入等形，数学上各点的梯度贡献之和应为零。核对 !1913 的 Host 补丁可见，aclnnGridSampler2DBackward 的空张量分支原先只置 *workspaceSize=0，释放执行器后返回 ACLNN_SUCCESS，未安排任何写出。若调用方以 new_empty_strided 预分配输出并复用内存，原有内容便会作为梯度返回。修复逐项检查 outputMask 和输出空性，对需要的非空梯度安排 Fill(0) 和 ViewCopy。MR 评审及测试文件显示，新增三例只检查 TestGetWorkspaceSize 返回成功，未断言梯度数值。'
   source: 2026-12-23 NPU 历史补查。 https://gitcode.com/cann/ops-cv/issues/1156 https://gitcode.com/cann/ops-cv/merge_requests/1913 https://gitcode.com/cann/ops-cv/blob/76bda72ab083a01190c008e2206e61d63a98f371/image/grid_sampler2_d_grad/op_host/op_api/aclnn_grid_sampler2d_backward.cpp https://gitcode.com/cann/ops-cv/blob/76bda72ab083a01190c008e2206e61d63a98f371/image/grid_sampler2_d_grad/tests/ut/op_host/op_api/test_aclnn_grid_sampler2d_backward.cpp
@@ -56,3 +57,13 @@ migration:
     fields:
     - evidence
     - original.notes
+  - date: '2026-12-24'
+    fields:
+    - pattern
+  audit:
+    round: daily-audit-2026-12-24
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel: []

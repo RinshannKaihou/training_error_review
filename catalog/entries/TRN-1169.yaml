@@ -4,7 +4,7 @@ slug: deepspeed_inf_norm_nan_lost_by_rank
 aliases: []
 title: DeepSpeed inf 范数按 rank 静默丢 NaN
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 优化器
@@ -40,3 +40,15 @@ original:
 migration:
   method: scan
   scanned: '2026-12-24'
+  audit:
+    round: daily-audit-2026-12-24
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    uncertain:
+    - effect

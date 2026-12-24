@@ -4,13 +4,13 @@ slug: opsnn_groupnorm_silu_quant_fold_unalign
 aliases: []
 title: GroupNormSiluQuant 折叠与 UnAlign 精度失效
 kind: 故障
-status: pending_audit
+status: active
 cause:
   objects:
   - subsystem: 量化
     stack: cann
     component: GroupNormSiluQuant arch35
-  behavior: arch35 G=4160 tilingKey 1150 折叠路径 beta 吸收/常量 eps 处理错；hw=40 UnAlign 漏 QuantDivSafe；空输入非连续 meanOut 返回 507035 崩溃。
+  behavior: G=4160 tilingKey=1150 折叠路径 beta 吸收/常量 eps 处理错误；FP16 hw=40 UnAlign 亚正规 qs 时结果超差并饱和 -128；空输入非连续 meanOut 时 gws=0 报 507035。
 effect:
   objects:
   - 数值结果
@@ -42,7 +42,7 @@ migration:
   method: scan
   scanned: '2026-12-23'
   audit:
-    round: daily-audit-2026-12-23
+    round: daily-audit-2026-12-24
     base:
     - glm-5.3-flash
     - deepseek-v4.1-flash
@@ -51,9 +51,7 @@ migration:
     - kimi-k3.1-pro
     - glm-5.3
     - qwen3.8-max
-    issue_unfixed:
+    rewritten:
     - behavior
-    held:
-    - issue_unfixed
     uncertain:
     - subsystem

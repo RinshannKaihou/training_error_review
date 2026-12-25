@@ -15,7 +15,7 @@ effect:
   objects:
   - 数值结果
   - 训练样本流
-  detail: BF16/FP16 uniform [0,1) 顶值概率误差 33%~100%；multinomial 小权重类别命中 0；FP64 p<2^-23 截断；exponential 右尾卡 23ln2；int64 randint 模偏差 6.24%~25%
+  detail: BF16/FP16 uniform_[0,1)端点及非零区间概率搬移33%~100%；BF16/FP16 replacement=True multinomial小权重命中恒0；FP64 p<2^-23恒0；FP64 exp右尾卡23ln2；int64 randint大区间模偏差6%~25%
   visibility: 静默错误
 mitigation:
   detect: 在 Ascend 950 上对 uniform_/multinomial/bernoulli/exponential_/randint 做分布检验（分位点、稀有事件、尾部最大值、模偏差）并与 CPU/理论值对比；仅看执行成功会漏检
@@ -38,7 +38,17 @@ evidence:
   kind: gitcode_issue
 - url: https://gitcode.com/cann/ops-math/issues/6521
   kind: gitcode_issue
-relations: []
+relations:
+- kind: cross
+  target: INF-3167
+- kind: cross
+  target: INF-3168
+- kind: cross
+  target: INF-3169
+- kind: cross
+  target: INF-3191
+- kind: cross
+  target: INF-3199
 original:
   mechanism: 'cann/ops-math #6517/#6518/#6519/#6520/#6521（均 open，2026-12-23，Ascend 950PR，issue 报告环境 CANN 9.2.0-beta.2 等，torch 2.14.0+cpu / torch_npu 2.14.0）是一组 950 随机算子精度缺陷：1）#6517 aclnnInplaceUniform：FP16/BF16 将舍入后触及禁用上端点的样本回绕到下端点，[0,1) BF16 顶值 255/256 概率相对误差 33.25%（9 项统计 6 项失败）、FP16 32.19%，[100,101) 两个码字实测各 50% 而目标 25%/75%，另 FP64 尾数有效精度退化到 23-bit（min positive 2^-23）。2）#6518 aclnnMultinomial(replacement=True)：BF16/FP16 直接在低精度做 cumsum/CDF 归一化，小权重类别（BF16 w2<=0.0039、FP16 <=0.00048）200 万~2000 万次采样命中恒 0，1% 权重类别误差 -40%~+50%；replacement=False 与 FP32/FP64 正常。3）#6519 aclnnBernoulli：FP64 受 23-bit 均匀源限制，p<2^-23（如 1e-7/5e-8）命中归零，scalar 路径 p<=6e-8 恒 0；tensor 路径还放行 p<0、>1、NaN/Inf。4）#6520 exponential_：FP64 右尾卡在 23ln2≈15.942，左端在 DBL_MIN 堆积约 2^-23 质量；FP16/BF16/FP32 左端缺失 (0,2^-24)。5）#6521 aclnnInplaceRandom：int64 大区间用 uint64 % width 未做拒绝采样，[0,3*2^60) 实测 0.687476 vs 2/3（6.24%）、[0,3*2^61) 0.749939 vs 2/3（24.98%）；FP32 输出超 2^24 仅告警并产出越界值。'
   source: https://gitcode.com/cann/ops-math/issues/6517 https://gitcode.com/cann/ops-math/issues/6518 https://gitcode.com/cann/ops-math/issues/6519 https://gitcode.com/cann/ops-math/issues/6520 https://gitcode.com/cann/ops-math/issues/6521
@@ -49,7 +59,13 @@ migration:
   method: scan
   scanned: '2026-12-24'
   audit:
-    round: daily-audit-2026-12-24
+    source_check:
+      sha256: d68dbcaa3906df4da4932c3adeb1436b6917181496ac9908f596cfa9da951739
+      models:
+      - kimi-k3.1-pro
+      - glm-5.3
+      held: source_disputed
+    round: daily-audit-2026-12-25
     base:
     - glm-5.3-flash
     - deepseek-v4.1-flash
@@ -58,9 +74,13 @@ migration:
     - kimi-k3.1-pro
     - glm-5.3
     - qwen3.8-max
-    issue_unfixed:
+    rewritten:
     - detail
     held:
-    - issue_unfixed
+    - source_disputed
     uncertain:
-    - effect
+    - behavior
+  updates:
+  - date: '2026-12-25'
+    fields:
+    - relations

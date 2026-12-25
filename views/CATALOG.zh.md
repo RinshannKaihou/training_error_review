@@ -3545,6 +3545,7 @@
 - **影响详情**：mean=[1]×std=[4] 时 out 的 4 个元素逐位相同（distinct=1/4），同形对照 4/4 不同；作为 dropout 噪声或批量采样时同 batch 元素完全相关，分布方差不变、无报错。
 - **改进措施**：检测 同 seed 跑 mean 广播形状与同形对照，统计 out 的不同比特数；mean 元素数小于 out 时 distinct < numel 即命中。；修复 修复 PR https://gitcode.com/cann/ops-math/merge_requests/9352 （open：采样前把 self broadcast 到 out 形状；未发布）。
 - **来源**：https://gitcode.com/cann/ops-math/issues/6120；https://gitcode.com/cann/ops-math/merge_requests/9352；https://gitcode.com/cann/ops-math/issues/6516
+- **关联**：cross:INF-3166
 
 ### TRN-0944 `thnn_fused_lstm_cell_grad_one_minus_g2` LSTM cell 反向 1-g² 相消放大梯度误差
 
@@ -4820,6 +4821,7 @@
 - **影响详情**：全 1 输入 FP16 h=8 时 max_abs 2.56~3.58；随机输入最大误差达 65409.21；h>=16/8 正常；开 JIT 后 add_rms_norm FP16 在所有测宽仍超差
 - **改进措施**：检测 310P3 上 FP16 h∈{1,2,4,8,12,15} 与 FP32 h∈{1,2,4,7} 对比 FP32 公式；仅做有限性检查会漏检；修复 待定（#937 open；建议 op-plugin 派发前校验最小宽度或回退安全路径，底层 CANN 缺陷待定位）
 - **来源**：https://gitcode.com/Ascend/op-plugin/issues/937
+- **关联**：cross:INF-3164
 
 ### TRN-1154 `opplugin_310p_cumsum_inplace_jit_zero` 310P3 JIT 下 cumsum_ 原地静默清零
 
@@ -4831,6 +4833,7 @@
 - **影响详情**：x=1..16 形状 2x8 时原地输出首行全 0、max_abs=100；CPU 与非原地均正确；torch_npu 2.7.1.post4/2.14.0、CANN 9.0.0 可复现
 - **改进措施**：检测 开 jit_compile=True 跑 cumsum_ 与非原地 cumsum 对比；检查输出是否全零；修复 待定（#938 open；用户可改非原地 torch.cumsum 绕过；建议 aclops cumsum_out 补别名保护）
 - **来源**：https://gitcode.com/Ascend/op-plugin/issues/938
+- **关联**：cross:INF-3165
 
 ### TRN-1155 `opsmath_950_random_ops_precision_family` 950 随机算子分布精度族缺陷
 
@@ -4839,9 +4842,10 @@
 - **原因对象**：算子/内核 / cann / 950 随机算子
 - **原因行为**：950 随机算子底层 23-bit 均匀源、端点回绕/模映射与低精度 cumsum：Uniform 端点质量搬移、Multinomial 小类丢失、Bernoulli/exponential 尾部截断、randint 模偏差
 - **影响对象**：数值结果；训练样本流（静默错误）
-- **影响详情**：BF16/FP16 uniform [0,1) 顶值概率误差 33%~100%；multinomial 小权重类别命中 0；FP64 p<2^-23 截断；exponential 右尾卡 23ln2；int64 randint 模偏差 6.24%~25%
+- **影响详情**：BF16/FP16 uniform_[0,1)端点及非零区间概率搬移33%~100%；BF16/FP16 replacement=True multinomial小权重命中恒0；FP64 p<2^-23恒0；FP64 exp右尾卡23ln2；int64 randint大区间模偏差6%~25%
 - **改进措施**：检测 在 Ascend 950 上对 uniform_/multinomial/bernoulli/exponential_/randint 做分布检验（分位点、稀有事件、尾部最大值、模偏差）并与 CPU/理论值对比；仅看执行成功会漏检；修复 待定（#6517-#6521 open；issue 要求随机数源、端点映射与整数取模统一整改，未见修复 PR）
 - **来源**：https://gitcode.com/cann/ops-math/issues/6517；https://gitcode.com/cann/ops-math/issues/6518；https://gitcode.com/cann/ops-math/issues/6519；https://gitcode.com/cann/ops-math/issues/6520；https://gitcode.com/cann/ops-math/issues/6521
+- **关联**：cross:INF-3167；cross:INF-3168；cross:INF-3169；cross:INF-3191；cross:INF-3199
 
 ### TRN-1156 `opsmath_expsegsum_bwd_mode0_tail_wrong` ExpSegsumBackward MODE0 大 tailDim 错值
 
@@ -5662,6 +5666,7 @@
 - **影响详情**：tl.where 链 110/4096 元素超 0.01、最大误差 0.34；负 stride load 992/1024 错，深图中经 sum/cumsum 放大到约 6.4e6。默认编译选项与单独算子均正确。
 - **改进措施**：检测 同一 kernel 用默认选项与 compile_mode="simd"+enable_mixed_cv 各跑一次逐位对拍；构造 libdevice 结果作谓词的两级 where，以及正/负 stride 混合 load。；修复 待定（#3859/#3860 open，2026-12-13；未见修复 PR）。
 - **来源**：https://github.com/triton-lang/triton-ascend/issues/3859；https://github.com/triton-lang/triton-ascend/issues/3860
+- **关联**：cross:INF-3184
 
 ### TRN-0960 `torch_npu_triton_experimental_reduction_dim_fixup` triton_experimental 归约改写误伤 pointwise
 
@@ -5931,7 +5936,7 @@
 - **影响详情**：Ascend torchair 图模式下，approximate='tanh' 的 gelu 无告警按精确 erf 计算，与 eager 不一致；x=1.0 差 1.53e-4，x=3.0 差 4.12e-4，远超 fp16/bf16/fp32 严格阈值，GPT-2/Gemma 等受影响。
 - **改进措施**：检测 torchair 图模式与 eager 对同一 gelu(approximate='tanh') 输入比对输出；或检查 GE 图是否为 Gelu 而非 GeluV2；修复 修复 PR https://gitcode.com/Ascend/torchair/merge_requests/4365（open，2026-12-23：tanh 下发 GeluV2、非法值抛 ValueError；未发布）
 - **来源**：https://gitcode.com/Ascend/torchair/merge_requests/4365
-- **关联**：var:TRN-0313
+- **关联**：var:TRN-0313；cross:INF-3183
 
 ## 运行时/执行
 

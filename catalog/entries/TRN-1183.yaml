@@ -6,13 +6,13 @@ title: FlashAttentionGrad 循环申请事件ID耗尽回绕
 kind: 故障
 status: pending_audit
 cause:
-  behavior: 4个 flash_attention_grad 核函数在 s1VecLoop 内每轮 AllocEventID 且无 ReleaseEventID；8 槽位耗尽后发布构建返回 8..15，硬件低3位回绕碰撞 EVENT_ID0/7。
+  behavior: 4个 flash_attention_grad 头文件在 s1VecLoop 内每轮 AllocEventID 且无 ReleaseEventID；8 槽位耗尽后发布构建越界返回，硬件 3-bit 截断回绕可碰撞 EVENT_ID0/7。
   objects:
   - component: FlashAttentionGrad
     stack: cann
     subsystem: 算子/内核
 effect:
-  detail: 310P3/910A/910B4（CANN 8.3~9.2.5）：16轮无释放 100/100 返越界ID 0..15，配对释放 0/100；eid=8碰撞EVENT_ID0，310P3 66~72/100、910A 100/100错算（-999 vs 123），910B4探针0/100。
+  detail: 310P3/910A/910B4、CANN8.3~9.2.5，s1VecLoop>8、sinkRequiresGrad或重复申请无释放：无释放100/100返越界，配对释放0/100；eid=8碰EVENT_ID0致310P3 66~72/100、910A100/100错算，910B4探针0/100
   objects:
   - 数值结果
   - 梯度
@@ -40,3 +40,26 @@ original:
 migration:
   method: scan
   scanned: '2026-12-26'
+  audit:
+    source_check:
+      sha256: 1aa4d35dfac10ddd51a4e549ae1c5369b68690d8dcb5d15b2abafb4f3a3303c7
+      models:
+      - kimi-k3.1-pro
+      - glm-5.3
+      held: source_disputed
+    round: daily-audit-2026-12-26
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
+    - behavior
+    - detail
+    held:
+    - source_disputed
+    uncertain:
+    - effect

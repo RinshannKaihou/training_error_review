@@ -6,7 +6,7 @@ title: triton-ascend libdevice 非单位步长读写错位
 kind: 故障
 status: pending_audit
 cause:
-  behavior: libdevice 单目算子与非单位步长 1D load/store 组合时按 8 元素/32B 数据块步进，lane i 取源 i*8 或越界 UB，输出错位、跳过槽未写。
+  behavior: libdevice 单目运算与非单位步长 1D tl.load/tl.store 组合时静默错算；作者判断为按 8 元素/32B 数据块步进而非 1 元素的错配。
   objects:
   - component: libdevice 向量化降级
     stack: triton-ascend
@@ -40,3 +40,23 @@ original:
 migration:
   method: scan
   scanned: '2026-12-26'
+  audit:
+    source_check:
+      sha256: 44fe3780d10dcc2ce63ebc3c22a0c3202c697e7de84fbf7b01a0380c4245fe59
+      models:
+      - kimi-k3.1-pro
+      - glm-5.3
+      held: source_disputed
+    round: daily-audit-2026-12-26
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
+    - behavior
+    held:
+    - source_disputed

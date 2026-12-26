@@ -3,14 +3,14 @@
 > 本文件由 `python3 tools/catalog_tool.py build` 从 `catalog/entries/*.yaml` 生成，**不要手改**。
 > 字段说明见 `catalog/SCHEMA.md`，受控词表见 `catalog/vocab.yaml`。
 
-共 1181 条；状态：active 1130、merged 4、pending_audit 15、retired 32
+共 1181 条；状态：active 1131、merged 4、pending_audit 14、retired 32
 
 | 原因子系统 | 条数 |
 |---|---|
 | 硬件 | 9 |
-| 算子/内核 | 424 |
+| 算子/内核 | 427 |
 | 编译器 | 89 |
-| 运行时/执行 | 24 |
+| 运行时/执行 | 23 |
 | 集合通信 | 26 |
 | 并行切分 | 47 |
 | KV缓存 | 2 |
@@ -25,7 +25,7 @@
 | 数据管线 | 54 |
 | 优化器 | 62 |
 | 损失计算 | 44 |
-| MoE路由 | 40 |
+| MoE路由 | 38 |
 | 重计算/卸载 | 24 |
 | RL训练回路 | 129 |
 | 观测/评测 | 23 |
@@ -4921,12 +4921,35 @@
 `故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-26
 
 - **原因对象**：算子/内核 / cann / MaskedSoftmax RelPosBias
-- **原因行为**：S1Bias/BWNS1/BWN 且末维 S2<=16 单核多轮：Host/Kernel isReuseSource 失配致 UB 槽位混叠；另有 S1Bias/BWNS1/BWN 尾块行参与大小核行数缺陷。
+- **原因行为**：分派到 S1Bias/BWNS1/BWN 且末维 S2<=16、单核多轮迭代时输出严重失真、有限输入出 NaN、跨轮非确定。
 - **影响对象**：数值结果；梯度（数值异常）
 - **影响详情**：950PR arch35 CANN9.3.0：21/300 FAIL、聚焦6/22；S2=16 有限输入出864 fp16 NaN/224 bf16 NaN，S2=12/16 40/96行失真 max_abs 0.389；S2=17/24/32全PASS；跨轮18/18跳变0.086~0.9998。
 - **改进措施**：检测 950PR 上对 MaskedSoftmaxWithRelPosBias 构造末维 S2<=16 多轮/多迭代与 S2=17 对照（fp32/fp16/bf16、有/无 attenMask、S1Bias/BWN/BWNS1），检查 NaN/golden 偏差并重复同输入验证跨轮一致性。；修复 待定（#13712 open，2026-12-24；建议统一 Host/Kernel isReuseSource 并修 S1Bias/BWNS1/BWN 尾块；未见修复 PR/发布；推理库已收 INF-3170）
 - **来源**：https://gitcode.com/cann/ops-nn/issues/13712
 - **关联**：cross:INF-3170
+
+### TRN-1172 `triton_ascend_stale_fp32_atomic_add_store_accumulates` triton-ascend 残留原子加状态致普通写变累加
+
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-26
+
+- **原因对象**：算子/内核 / triton-ascend / Cube 原子模式状态
+- **原因行为**：A3 上前序 ATB pp_matmul_accum_atomic 退出后未关闭原子加，Cube 核残留 FP32 原子加模式，后续独立 Triton kernel 普通 tl.store 结果静默累加到输出缓冲旧值上。
+- **影响对象**：数值结果；隐状态（静默错误）
+- **影响详情**：A3 4卡各100轮：ATB 预热后 400/400 有核残留原子加，后续全1矩阵 tl.dot(K=16) 普通 tl.store 输出随初值变 6/17/33/57 而非16；加 SetAtomicNone 对照组 0/400 错；预填0掩盖。
+- **改进措施**：检测 A3 上先跑 ATB pp_matmul_accum_atomic（如 vLLM-Ascend 预热/LoRA BGMV），再用只读探针读24核 CTRL[8:6]，或对非零初值做全1矩阵 tl.dot+普通 tl.store，检查输出是否=旧值+16；预填0会掩盖。；修复 待定（triton-ascend #4052 open，2026-12-24；关联 ATB #746 退出未 SetAtomicNone；同工具链重编加 SetAtomicNone 后 0/400 错，归属 ATB/编译器/运行时未定，未见发布修复）
+- **来源**：https://github.com/triton-lang/triton-ascend/issues/4052
+
+### TRN-1173 `opstransformer_moe_token_permute_ep_ub_gap_unwritten` MoeTokenPermuteWithEp topK>=255 UB缝隙漏写
+
+`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-26
+
+- **原因对象**：算子/内核 / cann / MoeTokenPermuteWithEp
+- **原因行为**：topK>=255且单token对齐字节落UB缝隙窗内，tiling守卫预留与扣减不一致致onceUbTokenNums/frontCoreLoop=0但尾token数>=1；零容量UB仍非零尾搬运并同址覆盖indicesLocal。
+- **影响对象**：数值结果；隐状态（静默错误）
+- **影响详情**：950PR/CANN 9.3.0，topK>=255 且对齐字节落 UB 缝隙窗：s2 fp32 c31000/fp16 c62000 k512 主轮2例静默失败，permuteTokensOut/ProbsOut 留1.0，indices 对；±1边界5/5窗内FAIL；tk=1触发507035。
+- **改进措施**：检测 覆盖 topK=254/255/512 与 cols 边界（fp32 30704/30705、31224/31225；fp16/bf16 61408/61409、62448/62449），检查 permuteTokensOut 是否留哨兵及 tk=1 是否 507035；同时核对 onceUbTokenNums/tokenUB 为 0 的 tiling。；修复 待定（#10307 open，2026-12-24；推理库已收 INF-3173；源码定位 tiling.cpp:874-929 与 moe_index_copy_with_ep.h:148-205/283-344，未见修复 PR/发布）
+- **来源**：https://gitcode.com/cann/ops-transformer/issues/10307
+- **关联**：cross:INF-3173
 
 ### TRN-1174 `mindspore_sparse_softmax_missing_max_shift` MindSpore SparseSoftmax 缺max-shift产生NaN
 
@@ -4945,7 +4968,7 @@
 
 - **原因对象**：算子/内核 / mindspore / CumulativeLogsumexp AICPU
 - **原因行为**：AICPU 用 log(1+exp(min-max))+max：两 -inf 相减得 NaN 并洗错后续有限值；exclusive 首元素写死 -FLT_MAX/-65504；ParallelFor 忽略 start/end 并发写。
-- **影响对象**：数值结果；训练信号（数值异常）
+- **影响对象**：数值结果；训练信号（静默错误）
 - **影响详情**：Ascend AICPU（master dde43509）：带掩码 [-inf,-inf,1,2] 期望 [-inf,-inf,1,2.3133]，实测第3项1.6931、第4项2.5514；exclusive=true 首元素非-inf；ParallelFor 多线程数据竞争；接口无报错。
 - **改进措施**：检测 在 Ascend AICPU 上对含前导 -inf 的向量跑 CumulativeLogsumexp（reverse/exclusive 各组合），对比 PyTorch/TF 期望 [-inf,-inf,1.0,2.3133]，并测多行以暴露 ParallelFor 并发写。；修复 待定（#30021 open，2026-12-24；源码定位 L31-40/L125-155/L210-218；未见修复 PR/发布）
 - **来源**：https://gitcode.com/mindspore/mindspore/issues/30021
@@ -4960,6 +4983,18 @@
 - **影响详情**：arch35 CANN：FP16 self=±65504、mask=1、shape[129]、prob=0.0784/0.5，输出 BF16/FP32 时中间 65504/(1-prob) 超 FP16 上界（理论-131008，FP32 可表示），Cast 后错；同类型与 prob=0/1 正常。
 - **改进措施**：检测 覆盖 FP16 输入、BF16/FP32 输出（混合输出 dtype）且 0<prob<1 的 DropoutDoMask，用 FP32 高精度缩放标杆对比 ±65504 等近 FP16 上界输入，检查中间 1/(1-prob) 溢出与额外舍入。；修复 修复 PR https://gitcode.com/cann/ops-math/merge_requests/9933（merged，2026-12-24，修复 FP16 输入转 BF16/FP32 输出溢出及精度问题）；#6581 已 closed，发布版本未核实
 - **来源**：https://gitcode.com/cann/ops-math/issues/6581
+
+### TRN-1177 `opstransformer_moe_unpermute_with_ep_no_probs_unwritten_nan` MoeTokenUnpermuteWithEp 无probs漏写与NaN丢失
+
+`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-26
+
+- **原因对象**：算子/内核 / cann / MoeTokenUnpermuteWithEp
+- **原因行为**：无 probs 且 numTopk*4>remainMemorySpace 时 Host 零分块仍返成功，out 全留哨兵；有 probs 时 kernel 对 probs==0 短路输出0，丢失 NaN。
+- **影响对象**：数值结果；隐状态（静默错误）
+- **影响详情**：950PR/CANN 9.3.0 双标杆：无 probs 大 numTopk 正式2/300+聚焦8/16 返0但 out 全为初值1.0（171552元素，mare 2.16e4~3.93e6）；probs==0 遇 ±Inf/NaN 输出0丢150处NaN（10例608元素）。
+- **改进措施**：检测 950PR 上覆盖 probs=None 且 topK 跨 remainMemorySpace 阈值（h=16/17920/20992/36864，topK=2048/2752/3072/62912）检查 out 是否保持哨兵；以及 probs=0 搭配 Inf/NaN 检查 IEEE NaN 传播。；修复 待定（#10315 open，2026-12-24；推理库已收 INF-3200，训练侧条目；未见修复 PR/发布）
+- **来源**：https://gitcode.com/cann/ops-transformer/issues/10315
+- **关联**：cross:INF-3200
 
 ### TRN-1180 `opstransformer_prompt_fa_310p_flag_direction_reversed` PromptFlashAttention 310P 同步写反致mask竞争
 
@@ -4977,9 +5012,9 @@
 `故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-26
 
 - **原因对象**：算子/内核 / cann / FlashAttentionGrad
-- **原因行为**：4个 flash_attention_grad 核函数在 s1VecLoop 内每轮 AllocEventID 且无 ReleaseEventID；8 槽位耗尽后发布构建返回 8..15，硬件低3位回绕碰撞 EVENT_ID0/7。
+- **原因行为**：4个 flash_attention_grad 头文件在 s1VecLoop 内每轮 AllocEventID 且无 ReleaseEventID；8 槽位耗尽后发布构建越界返回，硬件 3-bit 截断回绕可碰撞 EVENT_ID0/7。
 - **影响对象**：数值结果；梯度（静默错误）
-- **影响详情**：310P3/910A/910B4（CANN 8.3~9.2.5）：16轮无释放 100/100 返越界ID 0..15，配对释放 0/100；eid=8碰撞EVENT_ID0，310P3 66~72/100、910A 100/100错算（-999 vs 123），910B4探针0/100。
+- **影响详情**：310P3/910A/910B4、CANN8.3~9.2.5，s1VecLoop>8、sinkRequiresGrad或重复申请无释放：无释放100/100返越界，配对释放0/100；eid=8碰EVENT_ID0致310P3 66~72/100、910A100/100错算，910B4探针0/100
 - **改进措施**：检测 检查 s1VecLoop 内 AllocEventID 是否配对 ReleaseEventID；在 310P3/910A/910B4 跑 LOOP_N=16 事件 ID 回读与外层 EVENT_ID0 碰撞探针（脏 UB -999 vs 123），覆盖 auto-sync on/off。；修复 待定（#10401 open，2026-12-25；建议 WaitFlag 后 ReleaseEventID 或循环外一次性申请；未见修复 PR/发布）
 - **来源**：https://gitcode.com/cann/ops-transformer/issues/10401
 
@@ -6010,7 +6045,7 @@
 `故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-26
 
 - **原因对象**：编译器 / triton-ascend / libdevice 向量化降级
-- **原因行为**：libdevice 单目算子与非单位步长 1D load/store 组合时按 8 元素/32B 数据块步进，lane i 取源 i*8 或越界 UB，输出错位、跳过槽未写。
+- **原因行为**：libdevice 单目运算与非单位步长 1D tl.load/tl.store 组合时静默错算；作者判断为按 8 元素/32B 数据块步进而非 1 元素的错配。
 - **影响对象**：数值结果；梯度（静默错误）
 - **影响详情**：910B4：libdevice 取整配 stride=2/3 读写，fp32/int32/int16/int8（含 masked）写 [0,8,16,...] 非 [0,1,...]；BLOCK≤64 UB 越界出垃圾；stride=1 或 tl.floor 正常。
 - **改进措施**：检测 在 910B4 上对比 libdevice.floor 与 tl.floor 的 stride=2/3 输出，检查 dst[0::stride] 是否为连续序列及 BLOCK≤64 的 UB 越界；覆盖 4 dtype、masked/unmasked。；修复 待定（#4038 open，2026-12-24；根因候选为 libdevice 与 strided 访存的 8 元素步进错配，未见修复 PR/发布）
@@ -6272,17 +6307,6 @@
 - **影响详情**：next_gen MSAdapter CPU 复现：子类固定传 True 时省略参数得 requires_grad=True，显式 requires_grad=False 得 False（PyTorch 应 True），无异常栈
 - **改进措施**：检测 定义 __new__ 固定调用 Tensor._make_subclass(cls,data,True) 的 Tensor 子类，分别省略与显式传入 requires_grad=False，断言两者 requires_grad 均为 True 且源 Tensor 不变；CPU 即可；修复 修复 PR #844（mirror https://atomgit.com/mindspore/mindspore/merge_requests/93730，open，2026-12-18）：移除通用初始化包装，由子类明确转交或自行选择第三参；未核实合入/发布
 - **来源**：https://atomgit.com/mindspore/mindspore/issues/29938；https://atomgit.com/mindspore/mindspore/merge_requests/93730
-
-### TRN-1172 `triton_ascend_stale_fp32_atomic_add_store_accumulates` triton-ascend 残留原子加状态致普通写变累加
-
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-26
-
-- **原因对象**：运行时/执行 / triton-ascend / Cube 原子模式状态
-- **原因行为**：A3 上前序 ATB pp_matmul_accum_atomic 退出后未清 CTRL[8:6] 原子加位；后续 Triton Cube kernel 普通 Fixpipe 写回继承原子模式，把结果累加到旧输出。
-- **影响对象**：数值结果；隐状态（静默错误）
-- **影响详情**：A3 4卡各100轮：ATB 预热后 400/400 有核残留原子加，后续全1矩阵 tl.dot(K=16) 普通 tl.store 输出随初值变 6/17/33/57 而非16；加 SetAtomicNone 对照组 0/400 错；预填0掩盖。
-- **改进措施**：检测 A3 上先跑 ATB pp_matmul_accum_atomic（如 vLLM-Ascend 预热/LoRA BGMV），再用只读探针读24核 CTRL[8:6]，或对非零初值做全1矩阵 tl.dot+普通 tl.store，检查输出是否=旧值+16；预填0会掩盖。；修复 待定（triton-ascend #4052 open，2026-12-24；关联 ATB #746 退出未 SetAtomicNone；同工具链重编加 SetAtomicNone 后 0/400 错，归属 ATB/编译器/运行时未定，未见发布修复）
-- **来源**：https://github.com/triton-lang/triton-ascend/issues/4052
 
 ## 集合通信
 
@@ -7854,7 +7878,7 @@
 `故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-26
 
 - **原因对象**：量化 / cann / GMSQ V2 A8W4 MSD
-- **原因行为**：A8W4 MSD 路径：K 为 16 倍数但非 64 对齐时预处理块搬运漏 K 尾；多 tensor 同一 Vec 核切换专家时在上一专家辅助矩阵基址上继续加偏移，输出错或 scale 非有限。
+- **原因行为**：A8W4 MSD 路径：K 为 16 的倍数但未按 64 对齐时，激活预处理按错误块长搬运丢失 K 尾；多 tensor 输入下同一 Vector 核切换专家时沿用上一专家辅助矩阵基址再加偏移。
 - **影响对象**：数值结果（静默错误）
 - **影响详情**：910B3/CANN 9.2.1 A8W4 MSD NZ：公开 PR #19345 测试记录，M=1,K=16,N=64,E=1 旧版 32 个输出中 30 个与参考不同；M=191,K=2048,N=1472,E=5、K分4组多 tensor 旧版出现 6 个非有限 scale。
 - **改进措施**：检测 在 910B3/CANN 9.2.1 A8W4 MSD NZ 上跑 M=1,K=16,N=64,E=1 与 M=191,K=2048,N=1472,E=5（K分4组）多 tensor 用例，对有效行 INT8 输出和 FP32 scale 与独立 CPU 参考比对并检查非有限 scale。；修复 修复 PR https://gitcode.com/cann/ops-transformer/merge_requests/19345（open，2026-12-10，重写 A8W4 MSD 调度并修 K 尾与多 tensor 专家基址；发布未核实）
@@ -11404,30 +11428,6 @@
 - **影响详情**：x=[32,128] FP16/K=2 下 needCoreNum=32、perCoreRows=2 被扩为 8：racecheck 90 处跨核 GM WAW、memcheck 29 条写越界，总写入 244 行 vs 逻辑 64 行
 - **改进措施**：检测 950PR CANN 9.3.0 构造 N=32,K=2,activeNum=0、dropPadMode=0、expertNum=8 跑 mssanitizer racecheck/memcheck，检查 expandedXGm 写行数与越界；修复 待定（#10290 open；建议 Host 不再上钳行循环计数并按 coreRows 约束索引/写回，未见修复 MR）
 - **来源**：https://gitcode.com/cann/ops-transformer/issues/10290
-
-### TRN-1173 `opstransformer_moe_token_permute_ep_ub_gap_unwritten` MoeTokenPermuteWithEp topK>=255 UB缝隙漏写
-
-`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-26
-
-- **原因对象**：MoE路由 / cann / MoeTokenPermuteWithEp
-- **原因行为**：Host tiling 守卫按单缓冲 4128B 预留而分母按双缓冲扣 16*topK，UB 缝隙窗内 tokenUB/loop=0 但尾搬运非零；零容量 UB 同址覆盖致 tk=5/6 留哨兵、tk=1 触发 507035。
-- **影响对象**：数值结果；隐状态（静默错误）
-- **影响详情**：950PR/CANN 9.3.0，topK>=255 且对齐字节落 UB 缝隙窗：s2 fp32 c31000/fp16 c62000 k512 主轮2例静默失败，permuteTokensOut/ProbsOut 留1.0，indices 对；±1边界5/5窗内FAIL；tk=1触发507035。
-- **改进措施**：检测 覆盖 topK=254/255/512 与 cols 边界（fp32 30704/30705、31224/31225；fp16/bf16 61408/61409、62448/62449），检查 permuteTokensOut 是否留哨兵及 tk=1 是否 507035；同时核对 onceUbTokenNums/tokenUB 为 0 的 tiling。；修复 待定（#10307 open，2026-12-24；推理库已收 INF-3173；源码定位 tiling.cpp:874-929 与 moe_index_copy_with_ep.h:148-205/283-344，未见修复 PR/发布）
-- **来源**：https://gitcode.com/cann/ops-transformer/issues/10307
-- **关联**：cross:INF-3173
-
-### TRN-1177 `opstransformer_moe_unpermute_with_ep_no_probs_unwritten_nan` MoeTokenUnpermuteWithEp 无probs漏写与NaN丢失
-
-`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-26
-
-- **原因对象**：MoE路由 / cann / MoeTokenUnpermuteWithEp
-- **原因行为**：无 probs 且 numTopk*4>remainMemorySpace 时 Host 零分块仍返成功，out 全留哨兵；有 probs 时 kernel 对 probs==0 短路输出0，丢失 NaN。
-- **影响对象**：数值结果；隐状态（静默错误）
-- **影响详情**：950PR/CANN 9.3.0 双标杆：无 probs 大 numTopk 正式2/300+聚焦8/16 返0但 out 全为初值1.0（171552元素，mare 2.16e4~3.93e6）；probs==0 遇 ±Inf/NaN 输出0丢150处NaN（10例608元素）。
-- **改进措施**：检测 950PR 上覆盖 probs=None 且 topK 跨 remainMemorySpace 阈值（h=16/17920/20992/36864，topK=2048/2752/3072/62912）检查 out 是否保持哨兵；以及 probs=0 搭配 Inf/NaN 检查 IEEE NaN 传播。；修复 待定（#10315 open，2026-12-24；推理库已收 INF-3200，训练侧条目；未见修复 PR/发布）
-- **来源**：https://gitcode.com/cann/ops-transformer/issues/10315
-- **关联**：cross:INF-3200
 
 ## 重计算/卸载
 

@@ -6,11 +6,11 @@ title: MoeTokenPermuteWithEp topK>=255 UB缝隙漏写
 kind: 故障
 status: pending_audit
 cause:
-  behavior: Host tiling 守卫按单缓冲 4128B 预留而分母按双缓冲扣 16*topK，UB 缝隙窗内 tokenUB/loop=0 但尾搬运非零；零容量 UB 同址覆盖致 tk=5/6 留哨兵、tk=1 触发 507035。
+  behavior: topK>=255且单token对齐字节落UB缝隙窗内，tiling守卫预留与扣减不一致致onceUbTokenNums/frontCoreLoop=0但尾token数>=1；零容量UB仍非零尾搬运并同址覆盖indicesLocal。
   objects:
   - component: MoeTokenPermuteWithEp
     stack: cann
-    subsystem: MoE路由
+    subsystem: 算子/内核
 effect:
   detail: 950PR/CANN 9.3.0，topK>=255 且对齐字节落 UB 缝隙窗：s2 fp32 c31000/fp16 c62000 k512 主轮2例静默失败，permuteTokensOut/ProbsOut 留1.0，indices 对；±1边界5/5窗内FAIL；tk=1触发507035。
   objects:
@@ -42,3 +42,27 @@ original:
 migration:
   method: scan
   scanned: '2026-12-26'
+  audit:
+    source_check:
+      sha256: a7ac289a7d3e34ff7e435df36b8242400fca95af3b3cddcdd06e1eb01de94e3f
+      models:
+      - kimi-k3.1-pro
+      - glm-5.3
+      held: source_disputed
+    round: daily-audit-2026-12-26
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    corrected:
+      subsystem:
+        from: MoE路由
+        to: 算子/内核
+    rewritten:
+    - behavior
+    held:
+    - source_disputed

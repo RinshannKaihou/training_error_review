@@ -6,7 +6,7 @@ title: GMSQ V2 A8W4 MSD K尾块与多专家基址错
 kind: 故障
 status: pending_audit
 cause:
-  behavior: A8W4 MSD 路径：K 为 16 倍数但非 64 对齐时预处理块搬运漏 K 尾；多 tensor 同一 Vec 核切换专家时在上一专家辅助矩阵基址上继续加偏移，输出错或 scale 非有限。
+  behavior: A8W4 MSD 路径：K 为 16 的倍数但未按 64 对齐时，激活预处理按错误块长搬运丢失 K 尾；多 tensor 输入下同一 Vector 核切换专家时沿用上一专家辅助矩阵基址再加偏移。
   objects:
   - component: GMSQ V2 A8W4 MSD
     stack: cann
@@ -41,3 +41,23 @@ original:
 migration:
   method: scan
   scanned: '2026-12-26'
+  audit:
+    source_check:
+      sha256: 268dfcfdb7ea33a14ba0c63695837e648fb4c14a56874cd631e6b446be94f227
+      models:
+      - kimi-k3.1-pro
+      - glm-5.3
+      held: source_disputed
+    round: daily-audit-2026-12-26
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
+    - behavior
+    held:
+    - source_disputed

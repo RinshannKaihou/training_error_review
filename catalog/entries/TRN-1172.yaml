@@ -4,13 +4,13 @@ slug: triton_ascend_stale_fp32_atomic_add_store_accumulates
 aliases: []
 title: triton-ascend 残留原子加状态致普通写变累加
 kind: 故障
-status: pending_audit
+status: active
 cause:
-  behavior: A3 上前序 ATB pp_matmul_accum_atomic 退出后未清 CTRL[8:6] 原子加位；后续 Triton Cube kernel 普通 Fixpipe 写回继承原子模式，把结果累加到旧输出。
+  behavior: A3 上前序 ATB pp_matmul_accum_atomic 退出后未关闭原子加，Cube 核残留 FP32 原子加模式，后续独立 Triton kernel 普通 tl.store 结果静默累加到输出缓冲旧值上。
   objects:
   - component: Cube 原子模式状态
     stack: triton-ascend
-    subsystem: 运行时/执行
+    subsystem: 算子/内核
 effect:
   detail: A3 4卡各100轮：ATB 预热后 400/400 有核残留原子加，后续全1矩阵 tl.dot(K=16) 普通 tl.store 输出随初值变 6/17/33/57 而非16；加 SetAtomicNone 对照组 0/400 错；预填0掩盖。
   objects:
@@ -40,3 +40,21 @@ original:
 migration:
   method: scan
   scanned: '2026-12-26'
+  audit:
+    source_check:
+      sha256: 21270d89fe70f6974c6bad4167ef866ded5511f0b0750430b8756cfd4b5182d3
+      models:
+      - kimi-k3.1-pro
+      - glm-5.3
+    round: daily-audit-2026-12-26
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel: []
+    corrected:
+      subsystem:
+        from: 运行时/执行
+        to: 算子/内核
+    rewritten:
+    - behavior

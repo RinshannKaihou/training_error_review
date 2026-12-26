@@ -1,0 +1,42 @@
+id: TRN-1178
+legacy_ids: []
+slug: triton_ascend_libdevice_strided_rw_corruption
+aliases: []
+title: triton-ascend libdevice 非单位步长读写错位
+kind: 故障
+status: pending_audit
+cause:
+  behavior: libdevice 单目算子与非单位步长 1D load/store 组合时按 8 元素/32B 数据块步进，lane i 取源 i*8 或越界 UB，输出错位、跳过槽未写。
+  objects:
+  - component: libdevice 向量化降级
+    stack: triton-ascend
+    subsystem: 编译器
+effect:
+  detail: 910B4：libdevice 取整配 stride=2/3 读写，fp32/int32/int16/int8（含 masked）写 [0,8,16,...] 非 [0,1,...]；BLOCK≤64 UB 越界出垃圾；stride=1 或 tl.floor 正常。
+  objects:
+  - 数值结果
+  - 梯度
+  visibility: 静默错误
+mitigation:
+  detect: 在 910B4 上对比 libdevice.floor 与 tl.floor 的 stride=2/3 输出，检查 dst[0::stride] 是否为连续序列及 BLOCK≤64 的 UB 越界；覆盖 4 dtype、masked/unmasked。
+  fix: 待定（#4038 open，2026-12-24；根因候选为 libdevice 与 strided 访存的 8 元素步进错配，未见修复 PR/发布）
+labels:
+  confidence: documented
+  coverage: NEW
+  discovered: '2026-12-26'
+  stage:
+  - shared
+remarks: ''
+evidence:
+- url: https://github.com/triton-lang/triton-ascend/issues/4038
+  kind: github_issue
+relations: []
+original:
+  mechanism: 'triton-ascend #4038（open，2026-12-24；Ascend 910B4/Atlas A2、CANN 9.2.1、triton-ascend 3.6.0.post3、torch 2.9.0、torch-npu 2.9.0）：在 Triton kernel 中把 tl.extra.cann.libdevice.{nearbyint,rint,round,floor,trunc} 单目运算与非单位步长 1D tl.store/tl.load（stride=2 或 3）组合时静默错算。stride=2 的 store 把 lane i 的源索引取成 i*8（输出 [0,8,16,...,120] 而非 [0,1,...,15]），越过 BLOCK 后还读越界 UB 垃圾；masked/unmasked、fp32/int32/int16/int8 均复现；stride=1 或改用内置 tl.floor 则完全正常。作者判断为 libdevice 降级与 strided 访存之间按 8 元素/32B 数据块步进而非 1 元素的错配。复现代码与 910B4 实测表见 issue。'
+  source: https://github.com/triton-lang/triton-ascend/issues/4038
+  behavior: 在 Ascend 910B4 上用 triton-ascend 编写含 libdevice 取整（floor/nearbyint/rint/round/trunc）的 Triton kernel 时，只要同时对一维张量做 stride=2 或 3 的 tl.store/tl.load，编译和运行都不报错，但写回结果变成每 8 个源元素取一个（[0,8,16,...] 而不是 [0,1,2,...]），被跳过的槽位保持原值；BLOCK≤64 时还会从 UB 越界读到随机垃圾值。把 stride 改回 1 或把 libdevice.floor 换成内置 tl.floor 就正常；训练/推理中依赖 libdevice 的算子输出和反向梯度会静默错位。
+  trigger_surface: Ascend 910B4（Atlas A2）+ CANN 9.2.1 + triton-ascend 3.6.0.post3，torch 2.9.0 / torch-npu 2.9.0；libdevice 单目运算 + 非单位 stride（2/3）1D load/store，BLOCK≤64 触发越界 UB。
+  discovery: 2026-12-26 每日扫描
+migration:
+  method: scan
+  scanned: '2026-12-26'

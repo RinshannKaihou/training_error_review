@@ -1,0 +1,42 @@
+id: TRN-1180
+legacy_ids: []
+slug: opstransformer_prompt_fa_310p_flag_direction_reversed
+aliases: []
+title: PromptFlashAttention 310P 同步写反致mask竞争
+kind: 故障
+status: pending_audit
+cause:
+  behavior: x310.h L166-167 保护 attenMaskUb_ 覆写（V->MTE2 WAR）却写 MTE2_V；PIPE_MTE2 抢先覆写下一轮 mask，PIPE_V 提前读到 -10000 掩码。
+  objects:
+  - component: PromptFlashAttention 310P
+    stack: cann
+    subsystem: 算子/内核
+effect:
+  detail: 310P3 8.3.RC1/910A 9.1.0（auto-sync on/off）100次：tile0 100/100 静默错算（-9999.94 vs 0.0625），310P3 tile1 99/100 Inf/NaN；改 L166-167 为 V_MTE2 后 0/100 错。
+  objects:
+  - 数值结果
+  - 梯度
+  visibility: 静默错误
+mitigation:
+  detect: 在 310P3/910A 上以 needCalMask_ 多轮 KV 块跑 PromptFlashAttention 最小 kernel，检查 tile0 是否混入下一 tile 的 -10000 mask 或 tile1 Inf/NaN；把 MTE2_V 改 V_MTE2 做 A/B。
+  fix: 待定（#10402 open，2026-12-25；建议将 L166-167 HardEvent::MTE2_V 改 V_MTE2；未见修复 PR/发布）
+labels:
+  confidence: documented
+  coverage: NEW
+  discovered: '2026-12-26'
+  stage:
+  - shared
+remarks: ''
+evidence:
+- url: https://gitcode.com/cann/ops-transformer/issues/10402
+  kind: gitcode_issue
+relations: []
+original:
+  mechanism: 'cann/ops-transformer #10402（open，2026-12-25；cann/ops-transformer @ b72ea969，attention/prompt_flash_attention/op_kernel/prompt_flash_attention_s1s2_bns1_x310.h L150-170，CMake OPTIONS --cce-auto-sync=off）：ElewiseCompute310P（PIPE_V）读取 attenMaskUb_ 后，L164-170 为下一轮 KV 块用 AttenMaskCopyIn（PIPE_MTE2）覆写同一缓冲；但 L166-167 写的是 SetFlag/WaitFlag<HardEvent::MTE2_V>（MTE2->V），无法阻止 MTE2 提前覆写仍在被 V 读取的 attenMaskUb_，缺 V->MTE2 WAR 同步。即便开启 --cce-auto-sync 在 310P/910A 上也不补 V->MTE2。真机 310P3（CANN 8.3.RC1）与 910A（CANN 9.1.0）各 100 次：当前写法 tile0 100/100 静默错算（下一 tile 的 mask -10000 提前泄漏，实测 -9999.94 vs 期望 0.0625），310P3 tile1 99/100 Inf/NaN；仅将 L166-167 改为 HardEvent::V_MTE2 后 0/100 错、max_abs=0。'
+  source: https://gitcode.com/cann/ops-transformer/issues/10402
+  behavior: 在 Ascend 310P3/910A 上用 PromptFlashAttention（310P 系列 kernel）做多轮 KV 块注意力且 needCalMask_ 为真时，kernel 用 PIPE_MTE2 预取下一块 attention mask 时没有等 PIPE_V 读完当前 attenMaskUb_（SetFlag/WaitFlag 方向写反成 MTE2_V），下一块 -10000 掩码会提前覆盖当前块，导致本块输出被 mask 污染/静默算错（实测 tile0 100/100 错算 -9999.94 vs 0.0625，310P3 后续 tile 99/100 出现 Inf/NaN）；接口不报错。
+  trigger_surface: Ascend 310P3（dav-m200）/910A（dav-c100），CANN 8.3.RC1/9.1.0；prompt_flash_attention_s1s2_bns1_x310.h，needCalMask_=true、多轮 KV 块，--cce-auto-sync=off 或 on 均复现。
+  discovery: 2026-12-26 每日扫描
+migration:
+  method: scan
+  scanned: '2026-12-26'

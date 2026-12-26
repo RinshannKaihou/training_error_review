@@ -1,0 +1,43 @@
+id: TRN-1181
+legacy_ids: []
+slug: msswift_seq2seq_eval_loss_scaled_by_num_processes
+aliases: []
+title: ms-swift Seq2SeqTrainer 评测loss放大进程数倍
+kind: 故障
+status: pending_audit
+cause:
+  behavior: num_items_in_batch=None 时原地改成局部 token 数，触发末尾分支乘 num_processes；SP=1 时 loss 已按本地 token 平均，eval loss 被放大 N 倍。
+  objects:
+  - component: Seq2SeqTrainer
+    stack: ms-swift
+    subsystem: 损失计算
+effect:
+  detail: main bd4f3b6211：avg_tokens_across_devices=True、label_smoother 空、开 loss_scale/dft/channel、eval 传 None 时 loss 乘 num_processes，选错 best model/early stop。
+  objects:
+  - 训练信号
+  - 指标/日志
+  - 训练轨迹
+  visibility: 静默错误
+mitigation:
+  detect: 多卡 eval 调 Seq2SeqTrainer.compute_loss(..., num_items_in_batch=None)，与单卡/手动计算本地平均 loss 比较；覆盖 average_tokens_across_devices=True/False、SP=1/>1 与 loss_scale 开启，检查是否出现 N 倍放大。
+  fix: 待定（#10921 open，2026-12-25；建议保留 num_items_in_batch=None 并用独立 denom，SP>1 时按 sp_group all_reduce；未见修复 PR/发布）
+labels:
+  confidence: documented
+  coverage: NEW
+  discovered: '2026-12-26'
+  stage:
+  - sft
+remarks: ''
+evidence:
+- url: https://github.com/modelscope/ms-swift/issues/10921
+  kind: github_issue
+relations: []
+original:
+  mechanism: 'ms-swift #10921（open，2026-12-25；v4.0.2 实测、main bd4f3b6211 源码确认；swift/trainers/seq2seq_trainer.py L217-225）：Seq2SeqTrainer.compute_loss 在 num_items_in_batch is None 时先把形参原地赋成 (labels!=-100).sum()（SP>1 再 all_reduce），导致后面的兼容分支 if average_tokens_across_devices and model_accepts_loss_kwargs and num_items_in_batch is not None: loss *= accelerator.num_processes 被错误触发；SP=1 时 loss 本就已按本地有效 token 求平均，再乘 num_processes（如 8 卡 eval_loss=8L）并误触 MoE aux_loss 重缩放分支（line 235）。多卡 DDP/DeepSpeed 评测时 prediction_step 不传 num_items_in_batch，满足触发条件。'
+  source: https://github.com/modelscope/ms-swift/issues/10921
+  behavior: 在 ms-swift 用多卡 DDP/DeepSpeed 微调（开启 loss_scale 如 ignore_empty_think，或 enable_dft_loss/enable_channel_loss，且 label_smoother 为空、average_tokens_across_devices=True）时，评测阶段 Seq2SeqTrainer.compute_loss 收到的 num_items_in_batch=None，返回的 eval loss 会静默变成真实本地平均的 num_processes 倍（8 卡就是 8×），不报错；load_best_model_at_end、early stopping 和评测监控都会据此选错 checkpoint。
+  trigger_surface: ms-swift v4.0.2 / main bd4f3b6211；多卡 num_processes>1、average_tokens_across_devices=True、model_accepts_loss_kwargs=True、label_smoother=None，启用 loss_scale/enable_dft_loss/enable_channel_loss，eval 调用 compute_loss(num_items_in_batch=None)。
+  discovery: 2026-12-26 每日扫描
+migration:
+  method: scan
+  scanned: '2026-12-26'

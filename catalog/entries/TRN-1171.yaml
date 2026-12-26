@@ -1,0 +1,44 @@
+id: TRN-1171
+legacy_ids: []
+slug: opsnn_masked_softmax_relpos_bias_small_s2
+aliases: []
+title: 950 MaskedSoftmaxWithRelPosBias 小末维NaN
+kind: 故障
+status: pending_audit
+cause:
+  behavior: S1Bias/BWNS1/BWN 且末维 S2<=16 单核多轮：Host/Kernel isReuseSource 失配致 UB 槽位混叠；另有 S1Bias/BWNS1/BWN 尾块行参与大小核行数缺陷。
+  objects:
+  - component: MaskedSoftmax RelPosBias
+    stack: cann
+    subsystem: 算子/内核
+effect:
+  detail: 950PR arch35 CANN9.3.0：21/300 FAIL、聚焦6/22；S2=16 有限输入出864 fp16 NaN/224 bf16 NaN，S2=12/16 40/96行失真 max_abs 0.389；S2=17/24/32全PASS；跨轮18/18跳变0.086~0.9998。
+  objects:
+  - 数值结果
+  - 梯度
+  visibility: 数值异常
+mitigation:
+  detect: 950PR 上对 MaskedSoftmaxWithRelPosBias 构造末维 S2<=16 多轮/多迭代与 S2=17 对照（fp32/fp16/bf16、有/无 attenMask、S1Bias/BWN/BWNS1），检查 NaN/golden 偏差并重复同输入验证跨轮一致性。
+  fix: 待定（#13712 open，2026-12-24；建议统一 Host/Kernel isReuseSource 并修 S1Bias/BWNS1/BWN 尾块；未见修复 PR/发布；推理库已收 INF-3170）
+labels:
+  confidence: documented
+  coverage: NEW
+  discovered: '2026-12-26'
+  stage:
+  - shared
+remarks: ''
+evidence:
+- url: https://gitcode.com/cann/ops-nn/issues/13712
+  kind: gitcode_issue
+relations:
+- kind: cross
+  target: INF-3170
+original:
+  mechanism: 'cann/ops-nn #13712（open，2026-12-24；Ascend 950PR_957b/arch35、CANN 9.3.0、基线 c6b0ce2dae）：aclnnMaskedSoftmaxWithRelPosBias 分派到 S1BiasTiling(103)/BWNS1Tiling(104)/BWNTiling(102) 且末维 S2<=16、单核多轮迭代时输出 y 严重失真、有限输入出 NaN（0x7fff）并有跨轮非确定性。正式轮 21/300 FAIL、聚焦 A/B 轮 6/22 FAIL。案例：x=(1,2,4,12,16)、bias=(4,12,16) fp32，40/96 行失真，idx625 NPU 0.25944480 vs golden 0.64809752（|t-g|=0.388653，|b-g|=0）；S2=16 fp16/bf16 有限输入出 864/224 个 NaN；S2 改 17/24/32 或单迭代全 PASS，BTiling/BWTiling 同轮 0 失败；同输入同 SHA-256 跨轮 18/18 失败输出跳变（max_abs_diff 0.0860~0.9998）。源码候选：Host SoftMaxFlashV2TilingFunc(...,false,false) 与 kernel SoftMax<...,true,false> isReuseSource 失配 + S1Bias stackNum==0 尾块按2行生成、BWNS1 尾块公式与多余 AllocTensor、BWN tailSoftmaxShapeInfo 按 stackSize*s1 构造但实际搬运 98/49 行；作者用 fp64 重算排除 golden 误报。'
+  source: https://gitcode.com/cann/ops-nn/issues/13712
+  behavior: 在 Ascend 950PR 上训练/推理使用 MaskedSoftmaxWithRelPosBias（相对位置偏置注意力）且最后一维 S2<=16（如 12/16）、单核处理多轮多行时，有限输入会输出 NaN（fp16 864 个、bf16 224 个）或大范围数值失真（40/96 行错，max_abs 0.389），同一输入重复跑输出还会跳变（18/18 失败用例逐次不同）；把 S2 换到 17 以上或单迭代就全部正常。接口不报错，注意力权重和梯度会被静默污染。
+  trigger_surface: Ascend 950PR_957b（arch35）+ CANN 9.3.0；aclnnMaskedSoftmaxWithRelPosBias，S2<=16 多轮/单核多行，S1BiasTiling/BWNS1Tiling/BWNTiling，fp32/fp16/bf16，含/不含 attenMask，4D/5D。
+  discovery: 2026-12-26 每日扫描
+migration:
+  method: scan
+  scanned: '2026-12-26'

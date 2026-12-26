@@ -1,0 +1,43 @@
+id: TRN-1182
+legacy_ids: []
+slug: verl_opo_otb_zero_mask_padding_nan_grad
+aliases: []
+title: verl OPO/OTB 零mask行污染梯度与基线
+kind: 故障
+status: pending_audit
+cause:
+  behavior: OPO/OTB/GRPO_PASSK 组统计未跳过 response_mask 全零行：全零组 0/0 得 NaN advantage 经 0*NaN 污染 backward；1活跃被零行拆成多成员致基线自消/归零；PASSK 仅1样本崩。
+  objects:
+  - component: verl core_algos OPO/OTB
+    stack: verl
+    subsystem: RL训练回路
+effect:
+  detail: verl 0cdfe250d131 CPU复现：OPO 含2零mask padding行前向loss=0.0但adv/梯度含NaN（masked_sum掩盖）；1活跃+3零行 OPO adv归0、OTB adv仅1.19e-7；GRPO_PASSK 遇1零padding行抛 ValueError。
+  objects:
+  - 训练信号
+  - 梯度
+  - 可用性/进度
+  visibility: 数值异常
+mitigation:
+  detect: 在 CPU 上对 compute_opo_outcome_advantage / compute_optimal_token_baseline_advantage / compute_grpo_passk_outcome_advantage 构造 pad_uid 零 mask 行、全零组、1 活跃+3 零行组，检查 adv 是否 NaN、活跃行 advantage 是否归零/自消、PASSK 是否崩，并 backward 检查 log_prob.grad 是否 NaN。
+  fix: 待定（#9518 open，2026-12-25；建议组统计前过滤 response_mask 全零行并保留真实组 <2 的报错；未见修复 PR/发布）
+labels:
+  confidence: documented
+  coverage: NEW
+  discovered: '2026-12-26'
+  stage:
+  - rl
+remarks: ''
+evidence:
+- url: https://github.com/verl-project/verl/issues/9518
+  kind: github_issue
+relations: []
+original:
+  mechanism: 'verl #9518（open，2026-12-25；verl main 0cdfe250d131，CPU-only 可直接复现）：零 response_mask 行来自 pad_uid 合成 padding（append_padding_samples）或 rollout 拒绝采样（rollout_rs 清零 response_mask）。三类组估计器未过滤全零行：1）AdvantageEstimator.OPO compute_opo_outcome_advantage：组内 ≥2 全零行且无有效 token 时 len_tensor.sum()==0，0/0=NaN；scores*response_mask 留 NaN*0=NaN，adv/returns 含 NaN；forward 的 verl_F.masked_sum 虽掩掉 NaN 让 pg_loss 有限，但 autograd 对 torch.where(mask, -advantages*ratio, 0) 求导得 0*(-NaN)=NaN，静默污染 log_prob.grad；1 活跃 + k-1 零行时 len(id2score[idx])>1 把基线设成活跃回报且 adv 归 0。2）OTB compute_optimal_token_baseline_advantage 未跳过零行，1 活跃+3 零行时基线与自身抵消，adv≈1.19e-7 而非单轨迹基线 1.5。3）GRPO_PASSK 对有 1 个零 mask pad 行的 pad_uid 抛 ValueError: Pass@k requires at least 2 samples per group；零行还能因 token_level_rewards 未 mask 而 win topk。对比 TIR_OPTIMAL_TOKEN_BASELINE 已跳过零行。'
+  source: https://github.com/verl-project/verl/issues/9518
+  behavior: 在 verl 做 RL 训练（OPO/OTB/GRPO_PASSK）时，只要 batch 里出现 response_mask 全零的行（合成 padding 的 pad_uid 或拒绝采样清空 mask 的轨迹）：OPO 的前向 loss 看起来仍是有限值（如 0.0），但 advantages/returns 含 NaN，反向后 log_prob.grad 全是 NaN，训练悄悄坏掉；若一个组只剩 1 条活跃轨迹和几条零行，OPO/OTB 会把它的 advantage 压成 0（OTB 约 1.19e-7），等于没有训练信号；GRPO_PASSK 遇到 1 条零 mask padding 行会直接抛 ValueError 崩溃。
+  trigger_surface: verl main 0cdfe250d131（CPU 复现）；compute_opo_outcome_advantage、compute_optimal_token_baseline_advantage、compute_grpo_passk_outcome_advantage；batch 含 response_mask 全零行（pad_uid 合成 padding 或 rollout rejection），全部零行组 / 1 活跃+≥1 零行组 / PASSK 组含 1 零行。
+  discovery: 2026-12-26 每日扫描
+migration:
+  method: scan
+  scanned: '2026-12-26'

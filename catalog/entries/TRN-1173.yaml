@@ -1,0 +1,44 @@
+id: TRN-1173
+legacy_ids: []
+slug: opstransformer_moe_token_permute_ep_ub_gap_unwritten
+aliases: []
+title: MoeTokenPermuteWithEp topK>=255 UB缝隙漏写
+kind: 故障
+status: pending_audit
+cause:
+  behavior: Host tiling 守卫按单缓冲 4128B 预留而分母按双缓冲扣 16*topK，UB 缝隙窗内 tokenUB/loop=0 但尾搬运非零；零容量 UB 同址覆盖致 tk=5/6 留哨兵、tk=1 触发 507035。
+  objects:
+  - component: MoeTokenPermuteWithEp
+    stack: cann
+    subsystem: MoE路由
+effect:
+  detail: 950PR/CANN 9.3.0，topK>=255 且对齐字节落 UB 缝隙窗：s2 fp32 c31000/fp16 c62000 k512 主轮2例静默失败，permuteTokensOut/ProbsOut 留1.0，indices 对；±1边界5/5窗内FAIL；tk=1触发507035。
+  objects:
+  - 数值结果
+  - 隐状态
+  visibility: 静默错误
+mitigation:
+  detect: 覆盖 topK=254/255/512 与 cols 边界（fp32 30704/30705、31224/31225；fp16/bf16 61408/61409、62448/62449），检查 permuteTokensOut 是否留哨兵及 tk=1 是否 507035；同时核对 onceUbTokenNums/tokenUB 为 0 的 tiling。
+  fix: 待定（#10307 open，2026-12-24；推理库已收 INF-3173；源码定位 tiling.cpp:874-929 与 moe_index_copy_with_ep.h:148-205/283-344，未见修复 PR/发布）
+labels:
+  confidence: documented
+  coverage: NEW
+  discovered: '2026-12-26'
+  stage:
+  - pretrain
+remarks: ''
+evidence:
+- url: https://gitcode.com/cann/ops-transformer/issues/10307
+  kind: gitcode_issue
+relations:
+- kind: cross
+  target: INF-3173
+original:
+  mechanism: 'cann/ops-transformer #10307（open，2026-12-24；Ascend 950PR_957b/arch35、56 AIV、ubSize=253952B=248KiB、CANN 9.3.0、基线 48d9347a）：aclnnMoeTokenPermuteWithEp 在 topK>=255 且单 token 对齐字节落入 UB 缝隙窗（ubSize-96-16*topK < 2*UpAlign(cols*sizeof(T),32) <= ubSize-4128；topK=512 预算差 4160B，对应 fp32 cols∈[30705,31224]、fp16/bf16 cols∈[61409,62448]）时静默精度损坏或硬件核异常。主轮 300 例 2 例静默失败（s2 fp32 c31000 k512、fp16 c62000 k512）：sortedIndicesOut 全对，但 permuteTokensOut/permuteProbsOut 100% 保持预置 1.0（未写入），fp32 槽0 MARE=171895358.57。聚焦轮 ±1 单变量边界 5/5 窗外 PASS 窗内 FAIL；缝隙内 tk=5/6 8/8 静默未写；tk=1 全量输出用例触发 VECTOR CORE EXCEPTION 507035。根因定位：tiling.cpp:874-929 守卫按单缓冲 4128B 预留、分母按双缓冲扣 2*oneTokenAlign32+16*topK 致缝隙内 onceUbTokenNums/frontCoreLoop=0 但 frontCoreLastTokenNums>=1；moe_index_copy_with_ep.h:283-286 向 InitBuffer 传 0 字节，L327-340 仍执行非零尾搬运，零容量队列 UB 同址覆盖 indicesLocal。'
+  source: https://gitcode.com/cann/ops-transformer/issues/10307
+  behavior: 在 Ascend 950PR 上用 MoeTokenPermuteWithEp 做 MoE EP token 重排时，如果 topK>=255 且单 token 对齐后字节数恰好落在 UB 缝隙窗（如 topK=512、fp32 hidden 30705~31224 或 fp16/bf16 61409~62448；topK=255、fp32 hidden 31224），接口返回成功、sortedIndicesOut 正确，但 permuteTokensOut/permuteProbsOut 整块保持预置 1.0 没写入；窗口外相邻 ±1 列正常，tk=1 场景还会触发 VECTOR CORE EXCEPTION 507035。训练中 MoE 专家输入被静默留成常量，无告警。
+  trigger_surface: Ascend 950PR_957b（arch35，56 AIV，ubSize 248KiB）+ CANN 9.3.0；aclnnMoeTokenPermuteWithEp，topK>=255 且单 token 对齐字节落入 ubSize-96-16*topK < 2*UpAlign(cols*sizeof(T),32) <= ubSize-4128（fp32 30705~31224@k512，fp16/bf16 61409~62448@k512）。
+  discovery: 2026-12-26 每日扫描
+migration:
+  method: scan
+  scanned: '2026-12-26'

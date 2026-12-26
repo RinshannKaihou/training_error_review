@@ -1,0 +1,42 @@
+id: TRN-1176
+legacy_ids: []
+slug: opsmath_dropout_domask_fp16_mixed_out_overflow
+aliases: []
+title: DropoutDoMask FP16转高精输出中间溢出
+kind: 故障
+status: pending_audit
+cause:
+  behavior: FP16 输入、BF16/FP32 输出且 0<prob<1：先按 FP16 计算 1/(1-prob) 缩放并保持 FP16 中间结果，超出 FP16 上界溢出后再 Cast 到目标输出类型，无法恢复。
+  objects:
+  - component: aclnnDropoutDoMask
+    stack: cann
+    subsystem: 算子/内核
+effect:
+  detail: arch35 CANN：FP16 self=±65504、mask=1、shape[129]、prob=0.0784/0.5，输出 BF16/FP32 时中间 65504/(1-prob) 超 FP16 上界（理论-131008，FP32 可表示），Cast 后错；同类型与 prob=0/1 正常。
+  objects:
+  - 数值结果
+  - 梯度
+  visibility: 数值异常
+mitigation:
+  detect: 覆盖 FP16 输入、BF16/FP32 输出（混合输出 dtype）且 0<prob<1 的 DropoutDoMask，用 FP32 高精度缩放标杆对比 ±65504 等近 FP16 上界输入，检查中间 1/(1-prob) 溢出与额外舍入。
+  fix: 修复 PR https://gitcode.com/cann/ops-math/merge_requests/9933（merged，2026-12-24，修复 FP16 输入转 BF16/FP32 输出溢出及精度问题）；#6581 已 closed，发布版本未核实
+labels:
+  confidence: documented
+  coverage: NEW
+  discovered: '2026-12-26'
+  stage:
+  - shared
+remarks: ''
+evidence:
+- url: https://gitcode.com/cann/ops-math/issues/6581
+  kind: gitcode_issue
+relations: []
+original:
+  mechanism: 'cann/ops-math #6581（closed，2026-12-25；arch35，master）：aclnnDropoutDoMask 在输入为 FLOAT16、输出为 BFLOAT16 或 FLOAT32、且 0<prob<1 时，输出 dtype 跟随输入，DoMask 先在 FP16 中按 1/(1-prob) 缩放，计算完再 Cast 到 BF16/FP32。输入接近 FP16 上下界时中间结果溢出（如 self=65504、prob=0.0784，或 self=-65504、prob=0.5 时理论 -65504/(1-0.5)=-131008 超出 FP16 上界但 FP32 可表示），后续 Cast 无法恢复；即使未溢出，FP16 中间舍入也引入额外精度损失。复现用例 shape[129]、mask[32] UINT8 全1；修复 PR !9933（2026-12-24 merged）。'
+  source: https://gitcode.com/cann/ops-math/issues/6581
+  behavior: 在 Ascend 910/950（arch35）上训练用 aclnnDropoutDoMask 做 dropout，输入是 FP16 而输出要 BF16/FP32（混合输出 dtype）且 0<prob<1 时，算子先留在 FP16 做 1/(1-prob) 缩放再 Cast，接近 FP16 上下界的值（如 65504 或 -65504，prob=0.5 时理论 -131008 本可由 FP32 表示）会在中间步骤溢出/丢精度，输出与 FP32 高精度标杆不一致；无报错，输入输出同 dtype 或 prob=0/1 边界正常。
+  trigger_surface: Ascend arch35（CANN master）；aclnnDropoutDoMask，self dtype=FLOAT16，out dtype=BFLOAT16/FLOAT32，0<prob<1，输入近 FP16 边界（±65504，shape [129]，mask uint8 全1）。
+  discovery: 2026-12-26 每日扫描
+migration:
+  method: scan
+  scanned: '2026-12-26'

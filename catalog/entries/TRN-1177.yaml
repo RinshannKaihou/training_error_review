@@ -1,0 +1,44 @@
+id: TRN-1177
+legacy_ids: []
+slug: opstransformer_moe_unpermute_with_ep_no_probs_unwritten_nan
+aliases: []
+title: MoeTokenUnpermuteWithEp 无probs漏写与NaN丢失
+kind: 故障
+status: pending_audit
+cause:
+  behavior: 无 probs 且 numTopk*4>remainMemorySpace 时 Host 零分块仍返成功，out 全留哨兵；有 probs 时 kernel 对 probs==0 短路输出0，丢失 NaN。
+  objects:
+  - component: MoeTokenUnpermuteWithEp
+    stack: cann
+    subsystem: MoE路由
+effect:
+  detail: 950PR/CANN 9.3.0 双标杆：无 probs 大 numTopk 正式2/300+聚焦8/16 返0但 out 全为初值1.0（171552元素，mare 2.16e4~3.93e6）；probs==0 遇 ±Inf/NaN 输出0丢150处NaN（10例608元素）。
+  objects:
+  - 数值结果
+  - 隐状态
+  visibility: 静默错误
+mitigation:
+  detect: 950PR 上覆盖 probs=None 且 topK 跨 remainMemorySpace 阈值（h=16/17920/20992/36864，topK=2048/2752/3072/62912）检查 out 是否保持哨兵；以及 probs=0 搭配 Inf/NaN 检查 IEEE NaN 传播。
+  fix: 待定（#10315 open，2026-12-24；推理库已收 INF-3200，训练侧条目；未见修复 PR/发布）
+labels:
+  confidence: documented
+  coverage: NEW
+  discovered: '2026-12-26'
+  stage:
+  - pretrain
+remarks: ''
+evidence:
+- url: https://gitcode.com/cann/ops-transformer/issues/10315
+  kind: gitcode_issue
+relations:
+- kind: cross
+  target: INF-3200
+original:
+  mechanism: 'cann/ops-transformer #10315（open，2026-12-24；Ascend 950PR_957b/arch35、CANN 9.3.0）：aclnnMoeTokenUnpermuteWithEp 两段返回 0 但有两项独立缺陷。1）Host Tiling 零分块：probsOptional==nullptr 且 numTopk*4 > remainMemorySpace（如 topK=2752/3072/62912 配 h=17920/20992/16）时 onceUbTokenNums/tokenUB 等为 0，out 全部 171552 元素保持调用前哨兵 1.0，mare 2.16e4~3.93e6；主正式波次 2/300 + 聚焦 8/16 复现。2）Kernel 零权重短路：probsOptional 非空、有效 EP 区间内 probs==0 且 permutedTokens 含 ±Inf/NaN 时，kernel 直接输出 0.0，丢失 0*Inf/NaN 的 IEEE NaN 传播（10 例 608 元素中丢 150 处 NaN，NaN/Inf mismatch）。自然对照 probs=None topK=2048/h=17920 正常。'
+  source: https://gitcode.com/cann/ops-transformer/issues/10315
+  behavior: 在 Ascend 950PR 上用 MoeTokenUnpermuteWithEp 做 MoE 专家反排列时：不传 probs 且 numTopk 较大（超过 remainMemorySpace，如 hidden=17920/topK=2752、hidden=20992/topK=3072、hidden=16/topK=62912）接口返回成功但输出整块保持预置哨兵 1.0，完全没写回（171552/171552 元素错，mare 最高 3.93e6）；或传 probs 时某些 probs==0 位置含 ±Inf/NaN，输出被短路成 0.0 而丢掉应为 NaN 的结果（150 处 NaN 掩码丢失）。都没有报错，需对拍哨兵/NaN 传播才能发现。
+  trigger_surface: Ascend 950PR_957b（arch35）+ CANN 9.3.0；aclnnMoeTokenUnpermuteWithEp，FP32/FP16/BF16，probs=None 且 numTopk*4>remainMemorySpace（h=16/17920/20992/36864，topK=2048~62912）；或 probs=0 且输入含 ±Inf/NaN。
+  discovery: 2026-12-26 每日扫描
+migration:
+  method: scan
+  scanned: '2026-12-26'

@@ -1,0 +1,42 @@
+id: TRN-1174
+legacy_ids: []
+slug: mindspore_sparse_softmax_missing_max_shift
+aliases: []
+title: MindSpore SparseSoftmax 缺max-shift产生NaN
+kind: 故障
+status: pending_audit
+cause:
+  behavior: CUDA 与 CPU kernel 直接 exp(values) 未先减每行最大值：FP32 logits>88.72 时 exp 溢 +inf 得 inf/inf=NaN；全<-103.3 时下溢 0 得 0/0=NaN。
+  objects:
+  - component: SparseSoftmax CUDA/CPU
+    stack: mindspore
+    subsystem: 算子/内核
+effect:
+  detail: CUDA/CPU 源码闭合（master dde43509 L26-66/L225-234）：有限 FP32 logits=[100,100] 应 [0.5,0.5] 实得 NaN；[-110,-110] 同样 NaN；对照 cross_entropy 已减 max；未给实机日志。
+  objects:
+  - 数值结果
+  - 梯度
+  visibility: 数值异常
+mitigation:
+  detect: 对 MindSpore SparseSoftmax 输入有限 FP32 logits [100,100] 与 [-110,-110]，断言输出近似 [0.5,0.5]；或静态检查 CUDA CalSparseSoftmaxKernel/CPU kernel 是否缺 max-shift。
+  fix: 待定（#30019 open，2026-12-24；源码定位 L26-66/L225-234；未见修复 PR/发布）
+labels:
+  confidence: documented
+  coverage: NEW
+  discovered: '2026-12-26'
+  stage:
+  - shared
+remarks: ''
+evidence:
+- url: https://gitcode.com/mindspore/mindspore/issues/30019
+  kind: gitcode_issue
+relations: []
+original:
+  mechanism: 'mindspore #30019（open，2026-12-24；master dde435098a65）：CUDA 的 CalSparseSoftmaxKernel（mindspore/ops/kernel/gpu/cuda_impl/cuda_ops/sparse_softmax_impl.cu L26-66）与 CPU 的 SparseSoftmaxCpuKernelMod（sparse_softmax_cpu_kernel.cc L225-234）在计算稀疏 softmax 时直接 exp(values[reorder[pos]])，没有先减每片最大值。于是：1）有限 float32 logits > 88.72（如 [100,100]）时 expf 溢出 +inf，输出 (+inf)/(+inf)=NaN 而非 [0.5,0.5]；2）全 < -103.3（如 [-110,-110]）时 expf 下溢 0，0/0=NaN。对照同仓 sparse_softmax_cross_entropy_with_logits.cc L94-103 已正确减 max_value；问题同时影响 CUDA 与 CPU kernel。'
+  source: https://gitcode.com/mindspore/mindspore/issues/30019
+  behavior: 在 GPU/CUDA 或 CPU 上用 MindSpore 的 SparseSoftmax 处理有限 FP32 logits 时，只要某片 logits 全部大于 88.72（如 [100,100]）或全部小于 -103.3（如 [-110,-110]），输出会变成 NaN 而不是 [0.5,0.5]；因为 kernel 直接 exp 没有先减最大值，本来完全正常的输入触发 inf/inf 或 0/0。接口不报错，稀疏 softmax 的 loss/梯度随后被 NaN 污染；普通范围 logits 看不出问题。
+  trigger_surface: MindSpore master dde435098a65，CUDA GPU kernel CalSparseSoftmaxKernel 与 CPU SparseSoftmaxCpuKernelMod；SparseSoftmax，FP32 logits 有限值 >88.72 或 <-103.3（如 [100,100]、[-110,-110]），未限定 NPU。
+  discovery: 2026-12-26 每日扫描
+migration:
+  method: scan
+  scanned: '2026-12-26'

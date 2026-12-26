@@ -1,0 +1,42 @@
+id: TRN-1183
+legacy_ids: []
+slug: opstransformer_flash_attention_grad_alloc_eventid_wrap
+aliases: []
+title: FlashAttentionGrad 循环申请事件ID耗尽回绕
+kind: 故障
+status: pending_audit
+cause:
+  behavior: 4个 flash_attention_grad 核函数在 s1VecLoop 内每轮 AllocEventID 且无 ReleaseEventID；8 槽位耗尽后发布构建返回 8..15，硬件低3位回绕碰撞 EVENT_ID0/7。
+  objects:
+  - component: FlashAttentionGrad
+    stack: cann
+    subsystem: 算子/内核
+effect:
+  detail: 310P3/910A/910B4（CANN 8.3~9.2.5）：16轮无释放 100/100 返越界ID 0..15，配对释放 0/100；eid=8碰撞EVENT_ID0，310P3 66~72/100、910A 100/100错算（-999 vs 123），910B4探针0/100。
+  objects:
+  - 数值结果
+  - 梯度
+  visibility: 静默错误
+mitigation:
+  detect: 检查 s1VecLoop 内 AllocEventID 是否配对 ReleaseEventID；在 310P3/910A/910B4 跑 LOOP_N=16 事件 ID 回读与外层 EVENT_ID0 碰撞探针（脏 UB -999 vs 123），覆盖 auto-sync on/off。
+  fix: 待定（#10401 open，2026-12-25；建议 WaitFlag 后 ReleaseEventID 或循环外一次性申请；未见修复 PR/发布）
+labels:
+  confidence: documented
+  coverage: NEW
+  discovered: '2026-12-26'
+  stage:
+  - shared
+remarks: ''
+evidence:
+- url: https://gitcode.com/cann/ops-transformer/issues/10401
+  kind: gitcode_issue
+relations: []
+original:
+  mechanism: 'cann/ops-transformer #10401（open，2026-12-25；涉及 experimental/attention/flash_attention_grad/op_kernel/ 下 4 个头文件：bn2gs1_us1s2.h、bn2gs1s2_us1s2.h、bn2gs2_us1s2.h、ws_reduce.h）：在 for(curS1Idx < s1VecLoop) 循环体内每轮调用 GetTPipePtr()->AllocEventID<HardEvent::MTE2_V>()（sinkRequiresGrad 时还调 AllocEventID<MTE3_V>()），整个文件 0 次 ReleaseEventID。CANN kernel_tpipe_impl.h 的 AllocEventID 用 64 位 eventOccupy 位图找首个 0 位并置 1，但硬件事件 ID 仅 8 个槽位（QUE_MAX_EVENT=8，合法 0..7）：调试构建超 8 轮触发 ASSERT，-O2 发布构建静默越界返回 8,9,...，硬件按 3-bit 截断成 8&7=0 / 15&7=7，与外部活跃 EVENT_ID0 或 auto-sync 保留槽位碰撞，导致提前放行并静默读脏 UB。跨 3 代芯片×4 个 CANN 版本真机 A/B：无释放时 100/100 返回越界 ID [0..15]，配对释放 0/100；eid=8 碰撞外层 EVENT_ID0 造成脏值 -999 vs 期望 123，310P3 59~72/100、910A 100/100、910B4 观测 0/100 错算（但 100/100 越界 ID）。'
+  source: https://gitcode.com/cann/ops-transformer/issues/10401
+  behavior: 在 310P3/910A/910B4 上训练使用 FlashAttentionGrad（sinkRequiresGrad 或长序列内层 s1VecLoop 超过 8 轮）时，kernel 每轮申请事件 ID 从不释放：调试版会断言，发布版不报错但事件 ID 溢出 8 个硬件槽位后回绕，和正在用的 EVENT_ID0/7 撞车，可能提前放行流水并读到脏 UB，梯度/输出静默错算（探针中 310P3 约 66~72%、910A 100% 错算，910B4 出现越界 ID 但该探针未观测错算）；同输入时序不同可能时而正确。
+  trigger_surface: Ascend 310P3/910A/910B4，CANN 8.3.RC1/9.1.0/9.2.1/9.2.5；FlashAttentionGrad s1VecLoop 迭代>8、sinkRequiresGrad 或循环内重复 AllocEventID 且无 ReleaseEventID。
+  discovery: 2026-12-26 每日扫描
+migration:
+  method: scan
+  scanned: '2026-12-26'

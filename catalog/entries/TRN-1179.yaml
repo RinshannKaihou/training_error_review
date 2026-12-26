@@ -1,0 +1,43 @@
+id: TRN-1179
+legacy_ids: []
+slug: opstransformer_gmsq_v2_a8w4_msd_k_tail_expert_base
+aliases: []
+title: GMSQ V2 A8W4 MSD K尾块与多专家基址错
+kind: 故障
+status: pending_audit
+cause:
+  behavior: A8W4 MSD 路径：K 为 16 倍数但非 64 对齐时预处理块搬运漏 K 尾；多 tensor 同一 Vec 核切换专家时在上一专家辅助矩阵基址上继续加偏移，输出错或 scale 非有限。
+  objects:
+  - component: GMSQ V2 A8W4 MSD
+    stack: cann
+    subsystem: 量化
+effect:
+  detail: '910B3/CANN 9.2.1 A8W4 MSD NZ：公开 PR #19345 测试记录，M=1,K=16,N=64,E=1 旧版 32 个输出中 30 个与参考不同；M=191,K=2048,N=1472,E=5、K分4组多 tensor 旧版出现 6 个非有限 scale。'
+  objects:
+  - 数值结果
+  visibility: 静默错误
+mitigation:
+  detect: 在 910B3/CANN 9.2.1 A8W4 MSD NZ 上跑 M=1,K=16,N=64,E=1 与 M=191,K=2048,N=1472,E=5（K分4组）多 tensor 用例，对有效行 INT8 输出和 FP32 scale 与独立 CPU 参考比对并检查非有限 scale。
+  fix: 修复 PR https://gitcode.com/cann/ops-transformer/merge_requests/19345（open，2026-12-10，重写 A8W4 MSD 调度并修 K 尾与多 tensor 专家基址；发布未核实）
+labels:
+  confidence: documented
+  coverage: NEW
+  discovered: '2026-12-26'
+  stage:
+  - pretrain
+remarks: ''
+evidence:
+- url: https://gitcode.com/cann/ops-transformer/issues/10385
+  kind: gitcode_issue
+relations:
+- kind: cross
+  target: INF-2650
+original:
+  mechanism: 'cann/ops-transformer #10385（open，2026-12-25；Ascend 910B3、CANN 9.2.1、A8W4 MSD、NZ 权重；复现信息来自公开 PR #19345）：aclnnGroupedMatmulSwigluQuantWeightNzV2 的 A8W4 MSD 路径存在两处缺陷。1）K 为 16 的倍数但未按 64 对齐时，激活预处理按错误块长搬运丢失 K 尾；最小用例 M=1、K=16、N=64、E=1 旧版 32 个输出中 30 个与独立 CPU 参考不同。2）多 tensor 输入下同一 Vector 核切换专家时沿用上一专家辅助矩阵基址再加偏移，M=191、K=2048、N=1472、E=5、K 分4组时旧版出现 6 个非有限 scale。PR #19345 按实际 K 字节读激活并把专家指针改为按新专家下标从 tensor list 重取；104 组用例（M 1~15003、K 16~19968、N 64~10240、E 1~1024）复测 624 次逐字节一致。'
+  source: https://gitcode.com/cann/ops-transformer/issues/10385
+  behavior: 在 Ascend 910B3 上用 GroupedMatmulSwigluQuantV2/A8W4 MSD（NZ 权重）做 MoE 量化前向时：若 K 是 16 的倍数但不是 64 的倍数（如 K=16），或一次调用传入多组 tensor 且同一 Vector 核切换专家，输出 INT8 与 scale 会和参考不一致——最小 K 尾用例 32 个输出中 30 个不同，多 tensor 用例出现 6 个非有限 scale；接口返回成功无告警，专家推理/训练的量化激活与 scale 静默出错。
+  trigger_surface: Ascend 910B3 + CANN 9.2.1，A8W4 MSD、NZ 权重；aclnnGroupedMatmulSwigluQuantWeightNzV2，K%16==0 且 K%64!=0（K=16）或 E=5 多 tensor 输入（M=191,K=2048,N=1472）。
+  discovery: 2026-12-26 每日扫描
+migration:
+  method: scan
+  scanned: '2026-12-26'

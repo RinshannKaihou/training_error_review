@@ -14,6 +14,7 @@ cause:
 effect:
   detail: 2 GPU torchrun、colocate vllm_tensor_parallel_size=1/2：两 rank 同 prompt 返回不同 completions（all_gather 比对 False）；forward/backward 在不同序列上跑，训练正常结束无报错。
   objects:
+  - 输出内容
   - 训练样本流
   - 训练信号
   visibility: 静默错误
@@ -33,6 +34,7 @@ evidence:
 relations:
 - kind: var
   target: TRN-0592
+pattern: PAT-TRN-0114
 original:
   mechanism: 'huggingface/trl #9237（open，2026-12-26；trl commit 9f10ff847fcd、torchrun 2 GPU 复现）：PR #8405 让 GRPO/RLOO/Distillation 的 sampling 变为 tensor-parallel aware，其测试断言 TP 组各 rank 共持一个模型，应采样相同 completions（tests/test_grpo_trainer.py L2139-2140，seed/sampler 在 grpo_trainer.py L1235-1255），但该测试只覆盖 transformers generation。打开 use_vllm=True 后，colocate 模式在 vllm_tensor_parallel_size=1 和 2 下均确认：两个 rank 收到相同 prompts，却返回不同 completions；TP 分片的 forward/backward 于是在同一模型的两个 shard 上处理不同序列。server 模式按代码阅读同样有缺陷，但报告者未实际运行。报告提供最小复现：GRPOConfig(model_init_kwargs={"distributed_config": DistributedConfig(tp_size=2)}, use_vllm=True, vllm_mode="colocate", vllm_tensor_parallel_size=1, vllm_gpu_memory_utilization=0.3, learning_rate=0.1, per_device_train_batch_size=3, num_generations=3, gradient_accumulation_steps=2, max_steps=2)，reward 函数用 all_gather_object 比较各 rank completions，训练可完整结束但 completions_match 为 False。'
   source: https://github.com/huggingface/trl/issues/9237（open，2026-12-26，含 torchrun 2 卡复现脚本与 GPU 实测）
@@ -42,3 +44,31 @@ original:
 migration:
   method: scan
   scanned: '2026-12-27'
+  updates:
+  - date: '2026-12-27'
+    fields:
+    - pattern
+  audit:
+    source_check:
+      sha256: d17c6a67c2bf7a44b1c2f47ac7f3d4a3f65488bb515d44f64404a1beb161dd89
+      models:
+      - kimi-k3.1-pro
+      - glm-5.3
+      held: source_disputed
+    round: daily-audit-2026-12-27
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    corrected:
+      effect:
+        from: 训练样本流
+        to: 输出内容
+    held:
+    - source_disputed
+    uncertain:
+    - behavior

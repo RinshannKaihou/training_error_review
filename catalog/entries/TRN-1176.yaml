@@ -16,7 +16,7 @@ effect:
   objects:
   - 数值结果
   - 梯度
-  visibility: 数值异常
+  visibility: 静默错误
 mitigation:
   detect: 覆盖 FP16 输入、BF16/FP32 输出（混合输出 dtype）且 0<prob<1 的 DropoutDoMask，用 FP32 高精度缩放标杆对比 ±65504 等近 FP16 上界输入，检查中间 1/(1-prob) 溢出与额外舍入。
   fix: 修复 PR https://gitcode.com/cann/ops-math/merge_requests/9933（merged，2026-12-24，修复 FP16 输入转 BF16/FP32 输出溢出及精度问题）；#6581 已 closed，发布版本未核实
@@ -47,14 +47,15 @@ migration:
       - kimi-k3.1-pro
       - glm-5.3
       held: source_disputed
-    round: daily-audit-2026-12-26
+    round: daily-audit-2026-12-27
     base:
     - glm-5.3-flash
     - deepseek-v4.1-flash
     - qwen3.8-flash
-    panel:
-    - kimi-k3.1-pro
-    - glm-5.3
-    - qwen3.8-max
+    panel: []
+    corrected:
+      visibility:
+        from: 数值异常
+        to: 静默错误
     held:
     - source_disputed

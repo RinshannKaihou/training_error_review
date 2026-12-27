@@ -12,7 +12,7 @@ cause:
     stack: ms-swift
     subsystem: 损失计算
 effect:
-  detail: main bd4f3b6211：avg_tokens_across_devices=True、label_smoother 空、开 loss_scale/dft/channel、eval 传 None 时 loss 乘 num_processes，选错 best model/early stop。
+  detail: 多卡;average_tokens_across_devices=True、model_accepts_loss_kwargs=True;label_smoother空;loss_scale/dft/channel开;评测num_items_in_batch=None时loss×进程数,选错/早停
   objects:
   - 训练信号
   - 指标/日志
@@ -48,7 +48,7 @@ migration:
       - kimi-k3.1-pro
       - glm-5.3
       held: source_disputed
-    round: daily-audit-2026-12-26
+    round: daily-audit-2026-12-27
     base:
     - glm-5.3-flash
     - deepseek-v4.1-flash
@@ -57,7 +57,7 @@ migration:
     - kimi-k3.1-pro
     - glm-5.3
     - qwen3.8-max
+    rewritten:
+    - detail
     held:
     - source_disputed
-    uncertain:
-    - detail

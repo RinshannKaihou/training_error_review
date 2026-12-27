@@ -8,11 +8,11 @@ status: pending_audit
 cause:
   behavior: OPO/OTB/GRPO_PASSK 组统计未跳过 response_mask 全零行：全零组 0/0 得 NaN advantage 经 0*NaN 污染 backward；1活跃被零行拆成多成员致基线自消/归零；PASSK 仅1样本崩。
   objects:
-  - component: verl core_algos OPO/OTB
+  - component: verl OPO/OTB/GRPO_PASSK
     stack: verl
     subsystem: RL训练回路
 effect:
-  detail: verl 0cdfe250d131 CPU复现：OPO 含2零mask padding行前向loss=0.0但adv/梯度含NaN（masked_sum掩盖）；1活跃+3零行 OPO adv归0、OTB adv仅1.19e-7；GRPO_PASSK 遇1零padding行抛 ValueError。
+  detail: verl 0cdfe250d131：组内≥2零mask行且无有效token时OPO 0/0致adv含NaN；masked_sum使pg_loss有限（如0.0），梯度含NaN。1活跃+零行OPO adv归0；1活跃+3零行OTB约1.19e-7；GRPO_PASSK遇1零行抛ValueError。
   objects:
   - 训练信号
   - 梯度
@@ -43,12 +43,12 @@ migration:
   scanned: '2026-12-26'
   audit:
     source_check:
-      sha256: cc25ba7cecab610a107c35d4afd1e87092c6fe5c9b8e3d4dc08f0902186743ed
+      sha256: d783d5eecf2d5ca010408fc13ae59d35ab80435755a4b74ca0847b77cbf347a9
       models:
       - kimi-k3.1-pro
       - glm-5.3
       held: source_disputed
-    round: daily-audit-2026-12-26
+    round: daily-audit-2026-12-27
     base:
     - glm-5.3-flash
     - deepseek-v4.1-flash
@@ -57,7 +57,10 @@ migration:
     - kimi-k3.1-pro
     - glm-5.3
     - qwen3.8-max
+    rewritten:
+    - component
+    - detail
     held:
     - source_disputed
     uncertain:
-    - component
+    - visibility

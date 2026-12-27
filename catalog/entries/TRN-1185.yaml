@@ -6,13 +6,13 @@ title: SCEWithLogits 4D归约轴错与N=1广播拒绝
 kind: 故障
 status: pending_audit
 cause:
-  behavior: InferShape 按 dim=1 输出而 arch35 Tiling/Kernel 按末轴规约，广播经 DimensionCollapse 破坏类别轴；N=1 广播被合并拒绝，Empty/FullLoad/SplitR 有边界缺陷。
+  behavior: InferShape按dim=1输出，arch35 Tiling/Kernel曾按末轴规约；广播经DimensionCollapse可能破坏类别轴；N=1广播可能被合并并拒绝；Empty/FullLoad/SplitR边界缺陷。
   objects:
   - component: SCEWithLogits Tiling
     stack: cann
     subsystem: 算子/内核
 effect:
-  detail: 950PR/CANN9.3.0：4D [2,3,4,5] Case B 结果错、Case D OPTILING_FAILURE；[1,7]+[7] 等 4 个 N=1 反例修复前失败；SplitR 偏移 int32 溢出 -1478967296（应 2816000000）。
+  detail: 950PR/CANN9.3.0：4D[N,C,H,W]Case B结果错、Case D OPTILING_FAILURE；[1,7]+[7]、[7]+[1,7]等N=1反例修复前失败；SplitR int32偏移溢出-1478967296（应2816000000）。
   objects:
   - 数值结果
   - 梯度
@@ -42,3 +42,26 @@ original:
 migration:
   method: scan
   scanned: '2026-12-27'
+  audit:
+    source_check:
+      sha256: 411750d31e087aa03e2469a7d3081ab6158afc6a8e53a520fde1a0d27604167d
+      models:
+      - kimi-k3.1-pro
+      - glm-5.3
+      held: source_disputed
+    round: daily-audit-2026-12-27
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
+    - behavior
+    - detail
+    held:
+    - source_disputed
+    uncertain:
+    - effect

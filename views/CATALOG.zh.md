@@ -3838,7 +3838,7 @@
 `故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-16
 
 - **原因对象**：算子/内核 / cann / MaskedCausalConv1d arch35
-- **原因行为**：ParseTilingData 把 int64 tiling 参数存 uint32：xSStride_ 在 B×H≥2^32 回绕、SkipBytes 在 >2^31 回绕，合法大 shape 输出错并 DMA 越界。
+- **原因行为**：ParseTilingData 将 int64 tiling 参数存入 uint32，xSStride_ 在 B×H≥2^32、SkipBytes 在 B×H>2^31 时回绕，存在 DMA 越界风险。
 - **影响对象**：数值结果（静默错误）
 - **影响详情**：Ascend950PR CANN9.3.0 恒等卷积 w=[0,0,1]：shape {2,131073,16384} fp16 修复前 2^31 个元素不一致、修复后通过；{2,131072,16384} 与 {262144,2,8256} 正常；仅类型提升，无逻辑改动。
 - **改进措施**：检测 在 Ascend950PR 用 B*H>=2^31 的大 shape（如 {2,131073,16384}）跑 MaskedCausalConv1d 恒等卷积，逐位对比输出与输入；检查 tiling 字段 uint32/uint64。；修复 修复 PR https://gitcode.com/cann/ops-transformer/merge_requests/19151 （master，已合入）与 https://gitcode.com/cann/ops-transformer/merge_requests/19702 （9.3.0，merged）；发布未核实
@@ -4979,7 +4979,7 @@
 
 - **原因对象**：算子/内核 / cann / aclnnDropoutDoMask
 - **原因行为**：FP16 输入、BF16/FP32 输出且 0<prob<1：先按 FP16 计算 1/(1-prob) 缩放并保持 FP16 中间结果，超出 FP16 上界溢出后再 Cast 到目标输出类型，无法恢复。
-- **影响对象**：数值结果；梯度（数值异常）
+- **影响对象**：数值结果；梯度（静默错误）
 - **影响详情**：arch35 CANN：FP16 self=±65504、mask=1、shape[129]、prob=0.0784/0.5，输出 BF16/FP32 时中间 65504/(1-prob) 超 FP16 上界（理论-131008，FP32 可表示），Cast 后错；同类型与 prob=0/1 正常。
 - **改进措施**：检测 覆盖 FP16 输入、BF16/FP32 输出（混合输出 dtype）且 0<prob<1 的 DropoutDoMask，用 FP32 高精度缩放标杆对比 ±65504 等近 FP16 上界输入，检查中间 1/(1-prob) 溢出与额外舍入。；修复 修复 PR https://gitcode.com/cann/ops-math/merge_requests/9933（merged，2026-12-24，修复 FP16 输入转 BF16/FP32 输出溢出及精度问题）；#6581 已 closed，发布版本未核实
 - **来源**：https://gitcode.com/cann/ops-math/issues/6581
@@ -5013,7 +5013,7 @@
 
 - **原因对象**：算子/内核 / cann / FlashAttentionGrad
 - **原因行为**：4个 flash_attention_grad 头文件在 s1VecLoop 内每轮 AllocEventID 且无 ReleaseEventID；8 槽位耗尽后发布构建越界返回，硬件 3-bit 截断回绕可碰撞 EVENT_ID0/7。
-- **影响对象**：数值结果；梯度（静默错误）
+- **影响对象**：梯度；数值结果（静默错误）
 - **影响详情**：310P3/910A/910B4、CANN8.3~9.2.5，s1VecLoop>8、sinkRequiresGrad或重复申请无释放：无释放100/100返越界，配对释放0/100；eid=8碰EVENT_ID0致310P3 66~72/100、910A100/100错算，910B4探针0/100
 - **改进措施**：检测 检查 s1VecLoop 内 AllocEventID 是否配对 ReleaseEventID；在 310P3/910A/910B4 跑 LOOP_N=16 事件 ID 回读与外层 EVENT_ID0 碰撞探针（脏 UB -999 vs 123），覆盖 auto-sync on/off。；修复 待定（#10401 open，2026-12-25；建议 WaitFlag 后 ReleaseEventID 或循环外一次性申请；未见修复 PR/发布）
 - **来源**：https://gitcode.com/cann/ops-transformer/issues/10401
@@ -5034,9 +5034,9 @@
 `故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-27
 
 - **原因对象**：算子/内核 / cann / SCEWithLogits Tiling
-- **原因行为**：InferShape 按 dim=1 输出而 arch35 Tiling/Kernel 按末轴规约，广播经 DimensionCollapse 破坏类别轴；N=1 广播被合并拒绝，Empty/FullLoad/SplitR 有边界缺陷。
+- **原因行为**：InferShape按dim=1输出，arch35 Tiling/Kernel曾按末轴规约；广播经DimensionCollapse可能破坏类别轴；N=1广播可能被合并并拒绝；Empty/FullLoad/SplitR边界缺陷。
 - **影响对象**：数值结果；梯度（静默错误）
-- **影响详情**：950PR/CANN9.3.0：4D [2,3,4,5] Case B 结果错、Case D OPTILING_FAILURE；[1,7]+[7] 等 4 个 N=1 反例修复前失败；SplitR 偏移 int32 溢出 -1478967296（应 2816000000）。
+- **影响详情**：950PR/CANN9.3.0：4D[N,C,H,W]Case B结果错、Case D OPTILING_FAILURE；[1,7]+[7]、[7]+[1,7]等N=1反例修复前失败；SplitR int32偏移溢出-1478967296（应2816000000）。
 - **改进措施**：检测 在 950PR 上用 aclnnSoftmaxCrossEntropyWithLogits 跑 4D [2,3,4,5] 同形及 N/C/H/W 广播 labels、[1,7]+[7] 等 N=1 广播、C=63/64/65 与 127/128/129 FullLoad、C=4097 SplitR 和空 Tensor，核对 loss/backprop 形状、归约轴、CPU 参考与返回码。；修复 修复 PR https://gitcode.com/cann/ops-nn/merge_requests/21716（open，2026-12-26；4D 固定沿 dim=1 并记录物理 stride、N=1 直接 A=1/R=C、Empty/FullLoad/SplitR 修正；Host UT 57/57、GEIR 10/10、ST 7/7 与 950PR 真机验证通过；未合入/发布未核实）
 - **来源**：https://gitcode.com/cann/ops-nn/issues/13889；https://gitcode.com/cann/ops-nn/merge_requests/21716
 
@@ -6096,7 +6096,7 @@
 - **改进措施**：检测 在 910B4 上对比 libdevice.floor 与 tl.floor 的 stride=2/3 输出，检查 dst[0::stride] 是否为连续序列及 BLOCK≤64 的 UB 越界；覆盖 4 dtype、masked/unmasked。；修复 待定（#4038 open，2026-12-24；根因候选为 libdevice 与 strided 访存的 8 元素步进错配，未见修复 PR/发布）
 - **来源**：https://github.com/triton-lang/triton-ascend/issues/4038
 
-### TRN-1186 `ascendpytorch_tritonexp_gather_index_select_wrong` torchao gather 编译图算错致 loss NaN
+### TRN-1186 `ascendpytorch_tritonexp_gather_index_select_wrong` torch_npu 大张量 gather 编译图算错
 
 `故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-27
 
@@ -11060,7 +11060,7 @@
 - **原因对象**：损失计算 / ms-swift / Seq2SeqTrainer
 - **原因行为**：num_items_in_batch=None 时原地改成局部 token 数，触发末尾分支乘 num_processes；SP=1 时 loss 已按本地 token 平均，eval loss 被放大 N 倍。
 - **影响对象**：训练信号；指标/日志；训练轨迹（静默错误）
-- **影响详情**：main bd4f3b6211：avg_tokens_across_devices=True、label_smoother 空、开 loss_scale/dft/channel、eval 传 None 时 loss 乘 num_processes，选错 best model/early stop。
+- **影响详情**：多卡;average_tokens_across_devices=True、model_accepts_loss_kwargs=True;label_smoother空;loss_scale/dft/channel开;评测num_items_in_batch=None时loss×进程数,选错/早停
 - **改进措施**：检测 多卡 eval 调 Seq2SeqTrainer.compute_loss(..., num_items_in_batch=None)，与单卡/手动计算本地平均 loss 比较；覆盖 average_tokens_across_devices=True/False、SP=1/>1 与 loss_scale 开启，检查是否出现 N 倍放大。；修复 待定（#10921 open，2026-12-25；建议保留 num_items_in_batch=None 并用独立 denom，SP>1 时按 sp_group all_reduce；未见修复 PR/发布）
 - **来源**：https://github.com/modelscope/ms-swift/issues/10921
 
@@ -13221,10 +13221,10 @@
 
 `故障` · `pending_audit` · `rl` · `documented` · `NEW` · 发现 2026-12-26
 
-- **原因对象**：RL训练回路 / verl / verl core_algos OPO/OTB
+- **原因对象**：RL训练回路 / verl / verl OPO/OTB/GRPO_PASSK
 - **原因行为**：OPO/OTB/GRPO_PASSK 组统计未跳过 response_mask 全零行：全零组 0/0 得 NaN advantage 经 0*NaN 污染 backward；1活跃被零行拆成多成员致基线自消/归零；PASSK 仅1样本崩。
 - **影响对象**：训练信号；梯度；可用性/进度（数值异常）
-- **影响详情**：verl 0cdfe250d131 CPU复现：OPO 含2零mask padding行前向loss=0.0但adv/梯度含NaN（masked_sum掩盖）；1活跃+3零行 OPO adv归0、OTB adv仅1.19e-7；GRPO_PASSK 遇1零padding行抛 ValueError。
+- **影响详情**：verl 0cdfe250d131：组内≥2零mask行且无有效token时OPO 0/0致adv含NaN；masked_sum使pg_loss有限（如0.0），梯度含NaN。1活跃+零行OPO adv归0；1活跃+3零行OTB约1.19e-7；GRPO_PASSK遇1零行抛ValueError。
 - **改进措施**：检测 在 CPU 上对 compute_opo_outcome_advantage / compute_optimal_token_baseline_advantage / compute_grpo_passk_outcome_advantage 构造 pad_uid 零 mask 行、全零组、1 活跃+3 零行组，检查 adv 是否 NaN、活跃行 advantage 是否归零/自消、PASSK 是否崩，并 backward 检查 log_prob.grad 是否 NaN。；修复 待定（#9518 open，2026-12-25；建议组统计前过滤 response_mask 全零行并保留真实组 <2 的报错；未见修复 PR/发布）
 - **来源**：https://github.com/verl-project/verl/issues/9518
 
@@ -13234,7 +13234,7 @@
 
 - **原因对象**：RL训练回路 / trl / GRPOTrainer vLLM TP
 - **原因行为**：TP>1 且 use_vllm=True 时 vLLM 打破 TP 组同模型同采样不变量，同组各 rank 收到不同 completions；#8405 只覆盖 transformers generation。
-- **影响对象**：训练样本流；训练信号（静默错误）
+- **影响对象**：输出内容；训练样本流；训练信号（静默错误）
 - **影响详情**：2 GPU torchrun、colocate vllm_tensor_parallel_size=1/2：两 rank 同 prompt 返回不同 completions（all_gather 比对 False）；forward/backward 在不同序列上跑，训练正常结束无报错。
 - **改进措施**：检测 2 GPU 上让 GRPOTrainer 使用 DistributedConfig(tp_size=2)+use_vllm=True（colocate 与 server 模式），在 reward 函数里对 TP 组各 rank 的 completions 做 all_gather_object 比对是否一致，并检查训练是否报错。；修复 待定（#9237 open，2026-12-26；未见修复 PR；#8405 只让 transformers generation 的 TP 采样一致，vLLM 路径仍未处理）
 - **来源**：https://github.com/huggingface/trl/issues/9237

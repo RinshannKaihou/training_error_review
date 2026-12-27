@@ -2,7 +2,7 @@ id: TRN-1186
 legacy_ids: []
 slug: ascendpytorch_tritonexp_gather_index_select_wrong
 aliases: []
-title: torchao gather 编译图算错致 loss NaN
+title: torch_npu 大张量 gather 编译图算错
 kind: 故障
 status: pending_audit
 cause:
@@ -40,3 +40,25 @@ original:
 migration:
   method: scan
   scanned: '2026-12-27'
+  audit:
+    source_check:
+      sha256: 8ba12f8208425c9bee890396f2e4aa9ea9653214d063ac15b425c8455d1220d0
+      models:
+      - kimi-k3.1-pro
+      - glm-5.3
+      held: source_disputed
+    round: daily-audit-2026-12-27
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
+    - title
+    held:
+    - source_disputed
+    uncertain:
+    - component

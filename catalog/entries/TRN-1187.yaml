@@ -48,3 +48,23 @@ original:
 migration:
   method: scan
   scanned: '2026-12-27'
+  audit:
+    source_check:
+      sha256: 78b6f744b3e96f1b0ebdcdede5f259079acb4f43fe038eaef46434ce2efa83f9
+      models:
+      - kimi-k3.1-pro
+      - glm-5.3
+      held: source_disputed
+    round: daily-audit-2026-12-27
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    held:
+    - source_disputed
+    uncertain:
+    - behavior

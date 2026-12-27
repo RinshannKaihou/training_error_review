@@ -942,3 +942,27 @@ Im2colBackward 与 GridSampler2D/3DBackward 的 uint32 偏移溢出均属传统 
 CTC 损失主要用于语音/序列识别，未证实 LLM 训练主路径，范围外拒收。
 
 [cann/ops-nn #13853](https://gitcode.com/cann/ops-nn/issues/13853)
+
+## 不收录 · 参数校验/NaN 容差 GIGO 族（2026-12-27）
+
+aclnnDropout p=NaN、aclnnInplaceNormalTensor std=NaN、aclnnPdistForward p=NaN、IsClose/approximate_equal NaN 容差、reduce_std epsilon=NaN、roi_pooling spatial_scale=NaN 等属契约外非法入参或 NaN 校验缺口，正常训练不会传入，按 GIGO 口径拒收。
+
+[cann/ops-math #5560](https://gitcode.com/cann/ops-math/issues/5560) · [cann/ops-math #5872](https://gitcode.com/cann/ops-math/issues/5872) · [cann/ops-math #5917](https://gitcode.com/cann/ops-math/issues/5917) · [cann/ops-math #6260](https://gitcode.com/cann/ops-math/issues/6260) · [cann/ops-math #6279](https://gitcode.com/cann/ops-math/issues/6279) · [cann/ops-math #6622](https://gitcode.com/cann/ops-math/issues/6622) · [cann/ops-math #6057](https://gitcode.com/cann/ops-math/issues/6057) · [cann/ops-nn #13896](https://gitcode.com/cann/ops-nn/issues/13896)
+
+## 不收录 · ops-cv 传统 CV 算子与点云算子（2026-12-27）
+
+ResizeBilinearV2Grad/UpsampleBilinear2dBackward NHWC 1x1/1xW 静默丢梯度、ROIAlign 大采样网格 golden 与大坐标精度、StackBallQuery 超大点数邻居下标等均属传统 CV/点云算子，未证实 LLM 训练路径，范围外拒收。
+
+[cann/ops-cv #2977](https://gitcode.com/cann/ops-cv/issues/2977) · [cann/ops-cv #2979](https://gitcode.com/cann/ops-cv/issues/2979) · [cann/ops-math #6141](https://gitcode.com/cann/ops-math/issues/6141)
+
+## 不收录 · 文档/CI/需求/方法提案类（2026-12-27）
+
+文档反馈、需求建议、CI nightly 失败、RFC/方法提案无具体训练期静默正确性故障机制，按边界不编目。
+
+[cann/ops-math #5990](https://gitcode.com/cann/ops-math/issues/5990) · [cann/ops-math #5994](https://gitcode.com/cann/ops-math/issues/5994) · [cann/ops-math #5999](https://gitcode.com/cann/ops-math/issues/5999) · [cann/ops-math #5790](https://gitcode.com/cann/ops-math/issues/5790) · [cann/ops-nn #13863](https://gitcode.com/cann/ops-nn/issues/13863) · [cann/ops-nn #13864](https://gitcode.com/cann/ops-nn/issues/13864) · [deepspeedai/DeepSpeed #9424](https://github.com/deepspeedai/DeepSpeed/issues/9424) · [deepspeedai/DeepSpeed #9430](https://github.com/deepspeedai/DeepSpeed/issues/9430)
+
+## 不收录 · 纯崩溃/挂起或条件性阻塞风险（2026-12-27）
+
+BinaryCrossEntropyTiling/ExtendConvTranspose InferShape 空指针、AdaptiveMaxPool3D/IndexFill 等核内 SyncAll 漏 SetScheduleMode、SparseFlashAttentionGrad 同类调度契约违约等为崩溃或条件性阻塞风险，未见合法训练输入静默错值证据，按 fail-fast/纯稳定性边界暂不编目（继续留观）。
+
+[cann/ops-nn #13900](https://gitcode.com/cann/ops-nn/issues/13900) · [cann/ops-nn #13894](https://gitcode.com/cann/ops-nn/issues/13894) · [cann/ops-nn #13875](https://gitcode.com/cann/ops-nn/issues/13875) · [cann/ops-nn #13876](https://gitcode.com/cann/ops-nn/issues/13876) · [cann/ops-transformer #10417](https://gitcode.com/cann/ops-transformer/issues/10417)

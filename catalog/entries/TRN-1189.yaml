@@ -1,0 +1,44 @@
+id: TRN-1189
+legacy_ids: []
+slug: trl_grpo_vllm_tp_ranks_different_completions
+aliases: []
+title: GRPO vLLM路径TP组各rank采样不同
+kind: 故障
+status: pending_audit
+cause:
+  behavior: TP>1 且 use_vllm=True 时 vLLM 打破 TP 组同模型同采样不变量，同组各 rank 收到不同 completions；#8405 只覆盖 transformers generation。
+  objects:
+  - component: GRPOTrainer vLLM TP
+    stack: trl
+    subsystem: RL训练回路
+effect:
+  detail: 2 GPU torchrun、colocate vllm_tensor_parallel_size=1/2：两 rank 同 prompt 返回不同 completions（all_gather 比对 False）；forward/backward 在不同序列上跑，训练正常结束无报错。
+  objects:
+  - 训练样本流
+  - 训练信号
+  visibility: 静默错误
+mitigation:
+  detect: 2 GPU 上让 GRPOTrainer 使用 DistributedConfig(tp_size=2)+use_vllm=True（colocate 与 server 模式），在 reward 函数里对 TP 组各 rank 的 completions 做 all_gather_object 比对是否一致，并检查训练是否报错。
+  fix: 待定（#9237 open，2026-12-26；未见修复 PR；#8405 只让 transformers generation 的 TP 采样一致，vLLM 路径仍未处理）
+labels:
+  confidence: documented
+  coverage: var
+  discovered: '2026-12-27'
+  stage:
+  - rl
+remarks: 与 TRN-0592（set_seed device_specific 根因）症状相同、根因不同：本条为 vLLM 采样路径破坏 TP 不变量。
+evidence:
+- url: https://github.com/huggingface/trl/issues/9237
+  kind: github_issue
+relations:
+- kind: var
+  target: TRN-0592
+original:
+  mechanism: 'huggingface/trl #9237（open，2026-12-26；trl commit 9f10ff847fcd、torchrun 2 GPU 复现）：PR #8405 让 GRPO/RLOO/Distillation 的 sampling 变为 tensor-parallel aware，其测试断言 TP 组各 rank 共持一个模型，应采样相同 completions（tests/test_grpo_trainer.py L2139-2140，seed/sampler 在 grpo_trainer.py L1235-1255），但该测试只覆盖 transformers generation。打开 use_vllm=True 后，colocate 模式在 vllm_tensor_parallel_size=1 和 2 下均确认：两个 rank 收到相同 prompts，却返回不同 completions；TP 分片的 forward/backward 于是在同一模型的两个 shard 上处理不同序列。server 模式按代码阅读同样有缺陷，但报告者未实际运行。报告提供最小复现：GRPOConfig(model_init_kwargs={"distributed_config": DistributedConfig(tp_size=2)}, use_vllm=True, vllm_mode="colocate", vllm_tensor_parallel_size=1, vllm_gpu_memory_utilization=0.3, learning_rate=0.1, per_device_train_batch_size=3, num_generations=3, gradient_accumulation_steps=2, max_steps=2)，reward 函数用 all_gather_object 比较各 rank completions，训练可完整结束但 completions_match 为 False。'
+  source: https://github.com/huggingface/trl/issues/9237（open，2026-12-26，含 torchrun 2 卡复现脚本与 GPU 实测）
+  behavior: 在 TRL 的 GRPO/RLOO 训练中同时开启张量并行（DistributedConfig(tp_size>1)）和 use_vllm=True 时，一个 TP 组里的各 rank 拿到同一批 prompt 却生成不同的 completions；把各 rank 的 completions all_gather 起来比对直接不一致，训练不报错、不崩溃并正常跑完，但 TP 分片的 forward/backward 在不同序列上计算，reward/advantage 和梯度建立在互相矛盾的数据视图上，属于静默的强化学习训练正确性问题；只用 transformers generation 时不会触发。
+  trigger_surface: 'huggingface/trl（commit 9f10ff847fcd 及含 #8405 的版本）+ torchrun 2 GPU + GRPO/RLOO + use_vllm=True + DistributedConfig(tp_size>1)；colocate（vllm_tensor_parallel_size=1/2）已实测，server 模式按代码同缺陷'
+  discovery: 2026-12-27 每日扫描
+migration:
+  method: scan
+  scanned: '2026-12-27'

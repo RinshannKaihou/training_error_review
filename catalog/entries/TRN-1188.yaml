@@ -1,0 +1,46 @@
+id: TRN-1188
+legacy_ids: []
+slug: fla_chunkkda_fwd_bf16_stage_final_state_drift
+aliases: []
+title: ChunkKdaFwd 低精截断致FP32终态超差
+kind: 故障
+status: pending_audit
+cause:
+  behavior: A5 C64 V2 将 9 处阶段缓冲/接口张量强制截断为 BF16；V1 FP16 将 SCORE_T 强降 BF16 且多阶段低精写回 GM，均给 FP32 final_state 注入舍入误差。
+  objects:
+  - component: ChunkKdaFwd 终态
+    stack: cann
+    subsystem: 算子/内核
+effect:
+  detail: C64 V2：509/1000 例 final_state 超差，MR 0.32964~0.97094、rel_L2 0.17%~0.44%；V1：94/1000 例超差，BF16 ofs=True 94/108 败，FP16 ID1007 MR 0.988334。
+  objects:
+  - KV状态
+  - 数值结果
+  visibility: 静默错误
+mitigation:
+  detect: 在 Ascend 950PR 上用 fla_npu.ops.ascendc.chunk_kda_fwd 开启 output_final_state=True、非零载荷，分别跑 C64 V2（BF16/FP16）与 V1 arch35（BF16/FP16）多组 T/H/K=V=128 输入，逐槽与 CPU FP64 参考比对 final_state 的 matched_ratio/rel_L2，其余输出槽作对照。
+  fix: 修复 PR https://github.com/flashserve/flash-linear-attention-npu/pull/1777（open，2026-12-26；A5 V1/C64 V2 终态改为按原始 K、V、beta 与 FP32 门控累加值单独递推，保留 FP32 final_state 精度；未合入/发布未核实）
+labels:
+  confidence: documented
+  coverage: NEW
+  discovered: '2026-12-27'
+  stage:
+  - pretrain
+remarks: '反向精度问题 #1569/PR #1778 另见 watch 记录，不属本条。'
+evidence:
+- url: https://github.com/flashserve/flash-linear-attention-npu/issues/1570
+  kind: github_issue
+- url: https://github.com/flashserve/flash-linear-attention-npu/issues/1571
+  kind: github_issue
+- url: https://github.com/flashserve/flash-linear-attention-npu/pull/1777
+  kind: github_pr
+relations: []
+original:
+  mechanism: 'flashserve/flash-linear-attention-npu #1570 与 #1571（均 open，2026-12-09 创建、2026-12-26 更新；Ascend950PR_9579 arch35/DAV_3510、CANN 9.2.1、PyTorch/torch_npu 2.12.0、ATK 26.11.11，源码基线 f589e5b4、核对 main@b5397b52ed）：公开接口 chunk_kda_fwd/npu_chunk_kda_fwd 在 output_final_state=True 且载荷非零时，FP32 final_state 精度超差，失败几乎独占 final_state 输出槽。机制一（#1570，C64 V2 路径 aclnnChunkKdaFwdV2->l0op::KdaFwdV2，三算子 ChunkKdaFwdPrepare->ChunkFwdH->ChunkKdaFwdFinalize）：stage 张量与 Prepare/ChunkFwdH arch35 核把 9 处关键片内缓冲和阶段接口张量强制截断为 DT_BF16（约 0.17%~0.44% 中位 0.293% BF16 量化误差直接注入 FP32 递推 R_next=exp(g_last)R+kg^T v_new），正式 1000 例 491 PASS/509 FAIL，全部 509 个非零 final_state 用例都因 final_state 的 matched_ratio<0.99 失败（MR 0.32964~0.97094，rel_L2 0.17%~0.44%），其余 11 个输出槽与 64 个零载荷对照全过；聚焦 4 例 0 PASS/4 FAIL。机制二（#1571，V1/arch35 四阶段路径，use_v2=false）：FP16 输入时 chunk_kda_fwd_prepare.h 编译期强设 SCORE_T=bfloat16_t 提前降尾数，且 Prepare/PostWu/FwdH 跨阶段 w_/Akk/finalKg_/w/u/kg/v_new/gmH 均按 T 低精写回 GM，导致 BF16 final_state 累积舍入误差；正式 1000 例 906 PASS/94 FAIL，94 败全部在 bf16 & ofs=True（94/108），FP16 独立聚焦例 ID1007 因 M2 失败 MR=0.988334。PR #1777（open）在请求终态时按原始 K/V/beta 与 FP32 门控值单独计算状态递推，保留原注意力输出和反向缓存，未合入发布。'
+  source: https://github.com/flashserve/flash-linear-attention-npu/issues/1570 https://github.com/flashserve/flash-linear-attention-npu/issues/1571（均 open，含 950PR 真机/离线对照与分母）；修复 PR https://github.com/flashserve/flash-linear-attention-npu/pull/1777（open）
+  behavior: 在 Ascend 950PR 上用 flash-linear-attention 的 ChunkKdaFwd 做线性注意力训练并要求输出 final_state 时，前向不报错、其他输出槽看起来都正常，但 FP32 final_state 会静默失准：C64 V2 路径 1000 例有 509 例 final_state 因 matched_ratio<0.99 失败（最低 0.32964，rel_L2 0.17%~0.44%），V1 路径 1000 例有 94 例失败（BF16 94/108），FP16 特例也超差。训练中块间/序列间递推状态会带着这些额外舍入误差继续传播，接口返回成功、无 NaN，只有与 FP64 参考逐槽比对才暴露。
+  trigger_surface: Ascend 950PR（ascend950/arch35/DAV_3510）+ CANN 9.2.1 + fla_npu 2.12.0；ChunkKdaFwd C64 V2 或 V1 arch35，output_final_state=True、载荷非零，BF16/FP16 输入，K=V=128、C=64
+  discovery: 2026-12-27 每日扫描
+migration:
+  method: scan
+  scanned: '2026-12-27'

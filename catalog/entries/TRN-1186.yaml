@@ -1,0 +1,42 @@
+id: TRN-1186
+legacy_ids: []
+slug: ascendpytorch_tritonexp_gather_index_select_wrong
+aliases: []
+title: torchao gather 编译图算错致 loss NaN
+kind: 故障
+status: pending_audit
+cause:
+  behavior: npu_index 走上游 index_impl 的间接 load，未用 ops.indirect_indexing；triton_experimental 生成点核算错大张量 gather，index_select 经分解同样中招。
+  objects:
+  - component: TE gather lowering
+    stack: torch_npu
+    subsystem: 编译器
+effect:
+  detail: 950DT/bf16 [256,3072]、idx[2048]：x[idx] 与 index_select 均 20/20 错，max_abs≈4.86、num_mismatch≈46050/6291456；单卡复现，跨 seed 状态累积，首个 seed 偶尔正确。
+  objects:
+  - 数值结果
+  - 训练信号
+  visibility: 静默错误
+mitigation:
+  detect: 在 Ascend 950DT 上以 TORCHINDUCTOR_NPU_BACKEND=triton_experimental 编译 x[idx] 与 torch.index_select(x,0,idx)，bf16 x[256,3072]、int64 idx[2048]，重复多 seed 与同输入多轮执行，逐元素对比 eager；观察是否状态累积且首轮偶发通过。
+  fix: 待定（#6382 closed，2026-12-26；正文给出修复方向：为 aten.index_select 注册 npu_index_select 复用 npu_lowering_index_select，并将 x[idx] 简单前导维 gather 路由到该 indirect_indexing lowering；未见关联 PR/合入，发布未核实）
+labels:
+  confidence: documented
+  coverage: NEW
+  discovered: '2026-12-27'
+  stage:
+  - shared
+remarks: ''
+evidence:
+- url: https://gitcode.com/Ascend/pytorch/issues/6382
+  kind: gitcode_issue
+relations: []
+original:
+  mechanism: 'Ascend/pytorch #6382（closed，2026-12-26；Ascend950DT ×8、CANN 9.2.1、torch 2.15.0+cpu、torch_npu 2.15.0+git4cdc14f、triton-ascend 3.6.0+git97e8a2be、torchao 0.18.0）：在 TORCHINDUCTOR_NPU_BACKEND=triton_experimental 下对 Ascend950DT 编译大张量 gather（MoE token 分发 dispatched_hidden=x[sorted_token_idx]）大面积算错，单卡即可复现，与 EP/collective/量化精度无关。x[idx]（aten.index.Tensor）与 torch.index_select(x,0,idx) 均 20/20 错：bf16 x=[256,3072]、int64 idx=[2048]，20 个随机种子中 max_abs_err≈4.86、num_mismatch≈46050/6291456，且是跨次状态累积，同一输入反复编译执行时首个 seed 偶尔正确、后续几乎全错。根因：torch_npu 把 aten.index.Tensor 覆盖为 npu_index，其中 PointwiseSubgraphLowering 分支直接调用上游 torch._inductor.lowering.index_impl，其 inner_fn 生成的间接 load 没有走 torch_npu 的 ops.indirect_indexing，在 Ascend950DT triton codegen 下生成错误的点核 triton_unk_fused_index_0；aten.index_select 在 inductor_decompositions 中先被拆回 aten.index.Tensor，落到同一错误路径。对照 npu_lowering_index_select（现仅 embedding 使用）正确使用 ops.indirect_indexing/ops.index_select（CANN register gather），故正文建议把 aten.index_select 注册到 npu_index_select，并让 x[idx] 的简单单前导维整数索引先路由到 npu_lowering_index_select。问题发生于 Qwen3.5-122B-A10B 裁剪 4 层、q/k mxfp8、2 卡 EP、batch=2、seq=128 的训练场景，用户此前只能用 @torch.compiler.disable 把 gather 踢回 eager。'
+  source: https://gitcode.com/Ascend/pytorch/issues/6382（closed，2026-12-26，含最小 20 行单卡复现与根因分析）
+  behavior: 在 Ascend 950DT 上用 torch.compile(backend="inductor") 且 TORCHINDUCTOR_NPU_BACKEND=triton_experimental 训练 MXFP8/大张量模型时，只要图中包含 x[idx] 或 torch.index_select 这类大张量行 gather（如 MoE token 分发），编译能成功、训练也能跑完无报错，但 gather 结果大面积错误：bf16 [256,3072] 张量抓 2048 行时 20/20 个种子都错，约 4.6 万个元素错、max_abs≈4.86，且错误随重复执行累积，偶尔首个 seed 看起来正确；下游 loss 可能变 NaN，是 MXFP8 图模式训练的主要正确性 blocker 之一。
+  trigger_surface: Ascend950DT + CANN 9.2.1 + torch 2.15.0+cpu/torch_npu 2.15.0+git4cdc14f + triton-ascend 3.6.0+git97e8a2be + torchao 0.18.0；TORCHINDUCTOR_NPU_BACKEND=triton_experimental；aten.index.Tensor(x[idx]) 或 aten.index_select.default 大张量行 gather；单卡可复现
+  discovery: 2026-12-27 每日扫描
+migration:
+  method: scan
+  scanned: '2026-12-27'

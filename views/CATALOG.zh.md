@@ -3,13 +3,13 @@
 > 本文件由 `python3 tools/catalog_tool.py build` 从 `catalog/entries/*.yaml` 生成，**不要手改**。
 > 字段说明见 `catalog/SCHEMA.md`，受控词表见 `catalog/vocab.yaml`。
 
-共 1181 条；状态：active 1131、merged 4、pending_audit 14、retired 32
+共 1188 条；状态：active 1131、merged 4、pending_audit 21、retired 32
 
 | 原因子系统 | 条数 |
 |---|---|
 | 硬件 | 9 |
-| 算子/内核 | 427 |
-| 编译器 | 89 |
+| 算子/内核 | 431 |
+| 编译器 | 90 |
 | 运行时/执行 | 23 |
 | 集合通信 | 26 |
 | 并行切分 | 47 |
@@ -19,7 +19,7 @@
 | 解码/采样 | 4 |
 | 量化 | 55 |
 | 位置编码 | 16 |
-| 分词/模板 | 17 |
+| 分词/模板 | 18 |
 | 模型定义 | 22 |
 | 权重/检查点 | 60 |
 | 数据管线 | 54 |
@@ -27,7 +27,7 @@
 | 损失计算 | 44 |
 | MoE路由 | 38 |
 | 重计算/卸载 | 24 |
-| RL训练回路 | 129 |
+| RL训练回路 | 130 |
 | 观测/评测 | 23 |
 | 配置/参数 | 4 |
 | 构建/发布 | 1 |
@@ -1522,7 +1522,7 @@
 - **影响对象**：数值结果（静默错误）
 - **影响详情**：out stride=[16,2] 时 max|diff|=1.556（strided[1]=contig[2]、strided[2]=contig[4] 模式对上）；Ascend910B3、CANN 9.2.0
 - **改进措施**：检测 以非连续 out 调用后按原 stride 读回与连续基线对比；修复 待定（issue open：期望第一段 161002 或先转连续；当前行为是两者之外最差的第三种）
-- **来源**：https://gitcode.com/cann/ops-nn/issues/7668；https://gitcode.com/cann/ops-nn/issues/13629；https://gitcode.com/cann/ops-nn/issues/12593；https://gitcode.com/cann/ops-nn/issues/12586；https://gitcode.com/cann/ops-nn/issues/13817
+- **来源**：https://gitcode.com/cann/ops-nn/issues/7668；https://gitcode.com/cann/ops-nn/issues/13629；https://gitcode.com/cann/ops-nn/issues/12593；https://gitcode.com/cann/ops-nn/issues/12586；https://gitcode.com/cann/ops-nn/issues/13817；https://gitcode.com/cann/ops-nn/issues/12620；https://gitcode.com/cann/ops-nn/merge_requests/21806
 - **关联**：cross:INF-2261
 
 ### TRN-0529 `fa_score_v4_undeclared_attr_silent_default` FA Score V4 未声明属性静默默认
@@ -3931,8 +3931,8 @@
 - **原因行为**：两侧 softmaxSum 直接相加，同为 3e38 时和溢成 +Inf、权重变 0，out_attn 归零；零和/全掩码未处理成 NaN，Host CheckDtypeValid 逻辑或绕过混合 dtype。
 - **影响对象**：数值结果；隐状态（数值异常）
 - **影响详情**：910B4/CANN 9.3.0：两侧 sum=2 时输出 3；改 sum=3.0e38 后 SBH/TND 的 out_sum=Inf、out_attn=0（应 3，100% 偏差）；两侧 sum=0/全掩码输出 4096/4096 NaN；仅 curSum FP16 时二段才报 561000。
-- **改进措施**：检测 在 910B4 上跑 aclnnRingAttentionUpdate 对照：两侧 sum=2 与 3e38+3e38（SBH/TND）、sum=0/负 inf max、混合 curSum FP16，检查 out_sum/out_attn/NaN 数与两段返回码。；修复 待定（#9965 open，2026-12-16；建议归一化前等比例缩放权重防溢出、单独处理零分母并修 Host CheckDtypeValid 联合校验，未见 PR）
-- **来源**：https://gitcode.com/cann/ops-transformer/issues/9965
+- **改进措施**：检测 在 910B4 上跑 aclnnRingAttentionUpdate 对照：两侧 sum=2 与 3e38+3e38（SBH/TND）、sum=0/负 inf max、混合 curSum FP16，检查 out_sum/out_attn/NaN 数与两段返回码。；修复 修复 PR https://gitcode.com/cann/ops-transformer/merge_requests/20784（open，master，#10444 跟踪 #9965；归一化前按 1/8 等比例缩放权重、双侧零和/全掩码权重置 0）；9.3.0 回移 !20785 open；未见合入/发布
+- **来源**：https://gitcode.com/cann/ops-transformer/issues/9965；https://gitcode.com/cann/ops-transformer/issues/10444；https://gitcode.com/cann/ops-transformer/merge_requests/20784；https://gitcode.com/cann/ops-transformer/merge_requests/20785
 - **关联**：cross:INF-2902
 
 ### TRN-1010 `cann_alltoallv_gmm_33_experts_missing_tail` AlltoAllvGroupedMatMul 33 专家漏写尾行
@@ -4390,8 +4390,8 @@
 - **原因行为**：两侧 softmaxSum 均为正 FP32 正规数、softmaxMax 差从 80 调到 90 时，指数项提前下溢为 0，历史分支权重从非零变 0，合并 softmaxSum 退化为 1。
 - **影响对象**：数值结果；隐状态（静默错误）
 - **影响详情**：950PR/CANN9.3.0 SBH S=16/B=N=1/D=64：历史out=1、当前0，两侧softmaxSum均为严格正FP32正规数（如2^126与1）；gap=80与参考一致，gap=90历史权重归零且合并softmaxSum退化为1；910B正常，接口返回成功、无报错。
-- **改进措施**：检测 构造两侧 softmaxSum 为正正规数、softmaxMax 差 80/90 的 SBH 输入，在 950 与 910B 上分别跑 RingAttentionUpdate 并与 CPU 参考比合并输出/softmaxSum。；修复 待定（#10188 open，2026-12-22；未见修复 PR）
-- **来源**：https://gitcode.com/cann/ops-transformer/issues/10188
+- **改进措施**：检测 构造两侧 softmaxSum 为正正规数、softmaxMax 差 80/90 的 SBH 输入，在 950 与 910B 上分别跑 RingAttentionUpdate 并与 CPU 参考比合并输出/softmaxSum。；修复 修复 PR https://gitcode.com/cann/ops-transformer/merge_requests/20783（open，master，#10443 跟踪 #10188；拆四段 exp2 防提前下溢）；9.3.0 回移 !20785 open；未见合入/发布
+- **来源**：https://gitcode.com/cann/ops-transformer/issues/10188；https://gitcode.com/cann/ops-transformer/issues/10443；https://gitcode.com/cann/ops-transformer/merge_requests/20783；https://gitcode.com/cann/ops-transformer/merge_requests/20785
 - **关联**：cross:INF-3099
 
 ### TRN-1106 `ops_transformer_block_attn_res_square_overflow_zero` BlockAttnRes 平方溢出致 logitMax 归零
@@ -5017,6 +5017,51 @@
 - **影响详情**：310P3/910A/910B4、CANN8.3~9.2.5，s1VecLoop>8、sinkRequiresGrad或重复申请无释放：无释放100/100返越界，配对释放0/100；eid=8碰EVENT_ID0致310P3 66~72/100、910A100/100错算，910B4探针0/100
 - **改进措施**：检测 检查 s1VecLoop 内 AllocEventID 是否配对 ReleaseEventID；在 310P3/910A/910B4 跑 LOOP_N=16 事件 ID 回读与外层 EVENT_ID0 碰撞探针（脏 UB -999 vs 123），覆盖 auto-sync on/off。；修复 待定（#10401 open，2026-12-25；建议 WaitFlag 后 ReleaseEventID 或循环外一次性申请；未见修复 PR/发布）
 - **来源**：https://gitcode.com/cann/ops-transformer/issues/10401
+
+### TRN-1184 `opsnn_indexcopy_scatter_mask_ub_race` IndexCopy MaskSIMD UB竞争越界静默错值
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-27
+
+- **原因对象**：算子/内核 / cann / IndexCopy MaskSIMD
+- **原因行为**：arch35 ScatterUpdateMaskSIMDImpl 进入 isMask_=1 后缺 MTE2→S 与 V→S 同步；多批 GetValue 漏减 start；尾批 CeilAlign 整除截断致 4KiB UB 溢出。
+- **影响对象**：数值结果（静默错误）
+- **影响详情**：950PR/CANN9.2.0-beta.2 原生全速 9/32 目标行静默错写；ProcessSplitCol 多批 0/32、尾批 rowLoop=1025 丢 1/32；返回均 0。
+- **改进措施**：检测 在 950PR 上用 aclnnInplaceIndexCopy/aclnnIndexCopy 构造满足 CalcMask 准入的大 indicesSize 场景（4K–22K 行表、INT64/INT32、colBytes 跨 2048B、rowLoop=1025），逐行核对唯一目标行与基线，并用 racecheck 交叉验证 UB 同步。；修复 待定（#13879 open，2026-12-26，已分派；建议补 MTE2→S/V→S 同步、GetValue(i-start) 并修正尾批整除；未见修复 PR）
+- **来源**：https://gitcode.com/cann/ops-nn/issues/13879
+
+### TRN-1185 `opsnn_scewithlogits_4d_reduce_axis_broadcast` SCEWithLogits 4D归约轴错与N=1广播拒绝
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-27
+
+- **原因对象**：算子/内核 / cann / SCEWithLogits Tiling
+- **原因行为**：InferShape 按 dim=1 输出而 arch35 Tiling/Kernel 按末轴规约，广播经 DimensionCollapse 破坏类别轴；N=1 广播被合并拒绝，Empty/FullLoad/SplitR 有边界缺陷。
+- **影响对象**：数值结果；梯度（静默错误）
+- **影响详情**：950PR/CANN9.3.0：4D [2,3,4,5] Case B 结果错、Case D OPTILING_FAILURE；[1,7]+[7] 等 4 个 N=1 反例修复前失败；SplitR 偏移 int32 溢出 -1478967296（应 2816000000）。
+- **改进措施**：检测 在 950PR 上用 aclnnSoftmaxCrossEntropyWithLogits 跑 4D [2,3,4,5] 同形及 N/C/H/W 广播 labels、[1,7]+[7] 等 N=1 广播、C=63/64/65 与 127/128/129 FullLoad、C=4097 SplitR 和空 Tensor，核对 loss/backprop 形状、归约轴、CPU 参考与返回码。；修复 修复 PR https://gitcode.com/cann/ops-nn/merge_requests/21716（open，2026-12-26；4D 固定沿 dim=1 并记录物理 stride、N=1 直接 A=1/R=C、Empty/FullLoad/SplitR 修正；Host UT 57/57、GEIR 10/10、ST 7/7 与 950PR 真机验证通过；未合入/发布未核实）
+- **来源**：https://gitcode.com/cann/ops-nn/issues/13889；https://gitcode.com/cann/ops-nn/merge_requests/21716
+
+### TRN-1187 `fla_kda_prepare_reduce_sync_nondeterministic` KDA Prepare 缺同步致块逆矩阵非确定
+
+`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-27
+
+- **原因对象**：算子/内核 / cann / ChunkKdaFwdPrepare
+- **原因行为**：arch22 两级 WholeReduceMax 间缺少 V→V 屏障，第二轮可能读到旧分组最大值，令求逆分支判定不稳定；同输入同流重复调用 Akk 尾行变化。
+- **影响对象**：数值结果；训练信号（不可复现）
+- **影响详情**：910_9382/CANN9.2.1/26.10.0+feature：同流固定输入 6 次调用得 6 种 Akk 尾行字节摘要；首轮 WholeReduceMax 后加 VBarrier 后 600 次调用仅 1 种摘要，接口无报错。
+- **改进措施**：检测 在 A3 上用 fla_npu ascendc.npu_chunk_kda_fwd_prepare 固定输入（NTD、T=8192、H=2、D=128、C=64、重复尾 key、高 beta）同流连续提交 6 次并同步，比较各次 Akk 尾行原始字节哈希；再对照 CPU/高精参考确认所选求逆路径。；修复 在首轮 WholeReduceMax 后插入 PipeBarrier<PIPE_V>()；PR #1415 已合入 main，#1416 与 #1627 分别回移至 v26.10.0、v26.11.0（发布版本未核实；#1567 所用 26.10.0+feature wheel 未注明源提交，无法确认包含修复）
+- **来源**：https://github.com/flashserve/flash-linear-attention-npu/issues/1567；https://github.com/flashserve/flash-linear-attention-npu/pull/1415；https://github.com/flashserve/flash-linear-attention-npu/pull/1416；https://github.com/flashserve/flash-linear-attention-npu/pull/1627
+- **关联**：cross:INF-3147
+
+### TRN-1188 `fla_chunkkda_fwd_bf16_stage_final_state_drift` ChunkKdaFwd 低精截断致FP32终态超差
+
+`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-27
+
+- **原因对象**：算子/内核 / cann / ChunkKdaFwd 终态
+- **原因行为**：A5 C64 V2 将 9 处阶段缓冲/接口张量强制截断为 BF16；V1 FP16 将 SCORE_T 强降 BF16 且多阶段低精写回 GM，均给 FP32 final_state 注入舍入误差。
+- **影响对象**：KV状态；数值结果（静默错误）
+- **影响详情**：C64 V2：509/1000 例 final_state 超差，MR 0.32964~0.97094、rel_L2 0.17%~0.44%；V1：94/1000 例超差，BF16 ofs=True 94/108 败，FP16 ID1007 MR 0.988334。
+- **改进措施**：检测 在 Ascend 950PR 上用 fla_npu.ops.ascendc.chunk_kda_fwd 开启 output_final_state=True、非零载荷，分别跑 C64 V2（BF16/FP16）与 V1 arch35（BF16/FP16）多组 T/H/K=V=128 输入，逐槽与 CPU FP64 参考比对 final_state 的 matched_ratio/rel_L2，其余输出槽作对照。；修复 修复 PR https://github.com/flashserve/flash-linear-attention-npu/pull/1777（open，2026-12-26；A5 V1/C64 V2 终态改为按原始 K、V、beta 与 FP32 门控累加值单独递推，保留 FP32 final_state 精度；未合入/发布未核实）
+- **来源**：https://github.com/flashserve/flash-linear-attention-npu/issues/1570；https://github.com/flashserve/flash-linear-attention-npu/issues/1571；https://github.com/flashserve/flash-linear-attention-npu/pull/1777
 
 ## 编译器
 
@@ -5663,8 +5708,8 @@
 - **原因行为**：fp16/bf16 tl.load 后 .to(tl.float32) 的 tile 直接作为 tl.dot 操作数时，融合的 16→32 位转换与 UB→cube staging 破坏操作数；先 host 升 fp32 则位精确。
 - **影响对象**：梯度；数值结果（静默错误）
 - **影响详情**：950PR + triton-ascend 3.6.0.post2：FLA GKA 反向 fp32 输入 reldiff=0，fp16 输入 0.904475（逐位稳定），bf16 同样触发；A3/910 与 GPU 不复现，无报错/NaN。
-- **改进措施**：检测 在 950 上对同一 kernel 分别喂 fp16/bf16 输入与 host 侧升 fp32 的输入，比较反向输出与 FP64 参考的相对误差；重点覆盖 tl.load(...).to(tl.float32) 直接进 tl.dot 的 shape。；修复 规避：host 侧先把输入升 fp32 再传入；issue 未给源码级修复，open。
-- **来源**：https://github.com/triton-lang/triton-ascend/issues/3806
+- **改进措施**：检测 在 950 上对同一 kernel 分别喂 fp16/bf16 输入与 host 侧升 fp32 的输入，比较反向输出与 FP64 参考的相对误差；重点覆盖 tl.load(...).to(tl.float32) 直接进 tl.dot 的 shape。；修复 规避：host 侧先把输入升 fp32 再传入；#3805 全掩码 other 未送达与 #3806 16 位转换损坏均 open，未见源码级修复/发布；推理库 INF-2767 已合并登记两触发
+- **来源**：https://github.com/triton-lang/triton-ascend/issues/3806；https://github.com/triton-lang/triton-ascend/issues/3805
 - **关联**：cross:INF-2767
 
 ### TRN-0905 `triton_ascend_950_loop_carried_state_tile_nan` 950 循环携带状态 tile 被编译器破坏
@@ -6050,6 +6095,17 @@
 - **影响详情**：910B4：libdevice 取整配 stride=2/3 读写，fp32/int32/int16/int8（含 masked）写 [0,8,16,...] 非 [0,1,...]；BLOCK≤64 UB 越界出垃圾；stride=1 或 tl.floor 正常。
 - **改进措施**：检测 在 910B4 上对比 libdevice.floor 与 tl.floor 的 stride=2/3 输出，检查 dst[0::stride] 是否为连续序列及 BLOCK≤64 的 UB 越界；覆盖 4 dtype、masked/unmasked。；修复 待定（#4038 open，2026-12-24；根因候选为 libdevice 与 strided 访存的 8 元素步进错配，未见修复 PR/发布）
 - **来源**：https://github.com/triton-lang/triton-ascend/issues/4038
+
+### TRN-1186 `ascendpytorch_tritonexp_gather_index_select_wrong` torchao gather 编译图算错致 loss NaN
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-27
+
+- **原因对象**：编译器 / torch_npu / TE gather lowering
+- **原因行为**：npu_index 走上游 index_impl 的间接 load，未用 ops.indirect_indexing；triton_experimental 生成点核算错大张量 gather，index_select 经分解同样中招。
+- **影响对象**：数值结果；训练信号（静默错误）
+- **影响详情**：950DT/bf16 [256,3072]、idx[2048]：x[idx] 与 index_select 均 20/20 错，max_abs≈4.86、num_mismatch≈46050/6291456；单卡复现，跨 seed 状态累积，首个 seed 偶尔正确。
+- **改进措施**：检测 在 Ascend 950DT 上以 TORCHINDUCTOR_NPU_BACKEND=triton_experimental 编译 x[idx] 与 torch.index_select(x,0,idx)，bf16 x[256,3072]、int64 idx[2048]，重复多 seed 与同输入多轮执行，逐元素对比 eager；观察是否状态累积且首轮偶发通过。；修复 待定（#6382 closed，2026-12-26；正文给出修复方向：为 aten.index_select 注册 npu_index_select 复用 npu_lowering_index_select，并将 x[idx] 简单前导维 gather 路由到该 indirect_indexing lowering；未见关联 PR/合入，发布未核实）
+- **来源**：https://gitcode.com/Ascend/pytorch/issues/6382
 
 ## 运行时/执行
 
@@ -8258,6 +8314,17 @@
 - **改进措施**：检测 用 mistral_nemo 模板对无 system 消息 encode，search '{{SYSTEM}}'；覆盖 Mistral-Nemo/Small-2409/Large-2407/Ministral-8B；修复 待定（#10897 open，2026-12-23；建议仅在 system 非 None 时用 system_prompt）
 - **来源**：https://github.com/modelscope/ms-swift/issues/10897
 
+### TRN-1190 `msswift_muse_glimmer_15_wrong_10_template` Muse-Glimmer 1.5 错用1.0模板致目标偏移
+
+`故障` · `pending_audit` · `sft` · `documented` · `NEW` · 发现 2026-12-27
+
+- **原因对象**：分词/模板 / ms-swift / V5 muse_glimmer 模板
+- **原因行为**：V5 将 Muse-Glimmer 1.0/1.5 同注册为 muse_glimmer 并按 1.0 系统块/recipient 渲染；1.5 的 chat_template 不同，同例 token IDs 与监督目标偏移。
+- **影响对象**：输入编码；训练样本流（静默错误）
+- **影响详情**：bd4f3b6 CPU：inference Hello! 58 ids vs native 154；training+reasoning 72 vs 168，均不相等；提示/监督边界、token IDs 与 supervised targets 偏移；v4 旧栈同类。
+- **改进措施**：检测 用 Muse-Glimmer-1.5-30B 的 processor 自带 apply_chat_template 与 ms-swift V5/V4 build_template 对同一 messages（INFER/TRAIN、带 reasoning_content、system、多轮、含转义 <|）分别编码，断言 template.encode 的 input_ids 与 native 逐 token 相等并核对 prompt mask 与监督区间。；修复 已修复：PR https://github.com/modelscope/ms-swift/pull/10929（v5）与 https://github.com/modelscope/ms-swift/pull/10930（v4 legacy）均于 2026-12-26 merged；V5 注册 muse_glimmer_1_5 并渲染 checkpoint 原生 Jinja，仅 Muse-Glimmer-1.5-30B 路由新模板，1.0 不变；CPU 回归 4/4 fail→4/4 pass，未跑 30B 权重/GPU，发布未核实
+- **来源**：https://github.com/modelscope/ms-swift/issues/10928；https://github.com/modelscope/ms-swift/pull/10929；https://github.com/modelscope/ms-swift/pull/10930
+
 ## 模型定义
 
 ### TRN-0097 `sparse_attn_window_crosses_packed_document_boundary` torchtitan DSV4 稀疏注意力窗口跨越 packed 文档边界
@@ -10460,8 +10527,8 @@
 - **原因行为**：FP32 的 v_t、epsilon 或 m_t 落入次正规区间时，arch35 AdamDivVF 路径输出 varRef 偏差 107.9%-3000% 或 ±Inf/NaN。
 - **影响对象**：优化器状态；模型权重（数值异常）
 - **影响详情**：950PR 1000 例中 12/12 次正规用例 FAIL；4 例全正规输入也因 beta2*v 或 (1-beta2)g^2 下溢触发 107.9%-902.1% 偏差；另有 322 个 ±Inf、64 个 NaN。
-- **改进措施**：检测 在 950PR 上对 ApplyAdamV2 FP32 构造 v_t/epsilon/m_t 次正规用例（含全正规输入下溢），逐槽对比 mRef/vRef/varRef 与 FP64 golden。；修复 待定（#12828 open，2026-12-15；源码定位 apply_adam_v2_kernel.h AdamDivVF）
-- **来源**：https://gitcode.com/cann/ops-nn/issues/12828
+- **改进措施**：检测 在 950PR 上对 ApplyAdamV2 FP32 构造 v_t/epsilon/m_t 次正规用例（含全正规输入下溢），逐槽对比 mRef/vRef/varRef 与 FP64 golden。；修复 待定（#12828 已 closed（2026-12-17）修复未核实；#13890 open，2026-12-26，已分派；均未见已核实修复/发布）
+- **来源**：https://gitcode.com/cann/ops-nn/issues/12828；https://gitcode.com/cann/ops-nn/issues/13890
 
 ### TRN-1101 `deepspeed_zenflow_wrong_param_update_frozen` ZenFlow 冻结/未用参数致更新写错权重
 
@@ -13160,6 +13227,18 @@
 - **影响详情**：verl 0cdfe250d131 CPU复现：OPO 含2零mask padding行前向loss=0.0但adv/梯度含NaN（masked_sum掩盖）；1活跃+3零行 OPO adv归0、OTB adv仅1.19e-7；GRPO_PASSK 遇1零padding行抛 ValueError。
 - **改进措施**：检测 在 CPU 上对 compute_opo_outcome_advantage / compute_optimal_token_baseline_advantage / compute_grpo_passk_outcome_advantage 构造 pad_uid 零 mask 行、全零组、1 活跃+3 零行组，检查 adv 是否 NaN、活跃行 advantage 是否归零/自消、PASSK 是否崩，并 backward 检查 log_prob.grad 是否 NaN。；修复 待定（#9518 open，2026-12-25；建议组统计前过滤 response_mask 全零行并保留真实组 <2 的报错；未见修复 PR/发布）
 - **来源**：https://github.com/verl-project/verl/issues/9518
+
+### TRN-1189 `trl_grpo_vllm_tp_ranks_different_completions` GRPO vLLM路径TP组各rank采样不同
+
+`故障` · `pending_audit` · `rl` · `documented` · `var` · 发现 2026-12-27
+
+- **原因对象**：RL训练回路 / trl / GRPOTrainer vLLM TP
+- **原因行为**：TP>1 且 use_vllm=True 时 vLLM 打破 TP 组同模型同采样不变量，同组各 rank 收到不同 completions；#8405 只覆盖 transformers generation。
+- **影响对象**：训练样本流；训练信号（静默错误）
+- **影响详情**：2 GPU torchrun、colocate vllm_tensor_parallel_size=1/2：两 rank 同 prompt 返回不同 completions（all_gather 比对 False）；forward/backward 在不同序列上跑，训练正常结束无报错。
+- **改进措施**：检测 2 GPU 上让 GRPOTrainer 使用 DistributedConfig(tp_size=2)+use_vllm=True（colocate 与 server 模式），在 reward 函数里对 TP 组各 rank 的 completions 做 all_gather_object 比对是否一致，并检查训练是否报错。；修复 待定（#9237 open，2026-12-26；未见修复 PR；#8405 只让 transformers generation 的 TP 采样一致，vLLM 路径仍未处理）
+- **来源**：https://github.com/huggingface/trl/issues/9237
+- **关联**：var:TRN-0592
 
 ## 观测/评测
 

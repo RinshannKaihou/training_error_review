@@ -1,0 +1,44 @@
+id: TRN-1185
+legacy_ids: []
+slug: opsnn_scewithlogits_4d_reduce_axis_broadcast
+aliases: []
+title: SCEWithLogits 4D归约轴错与N=1广播拒绝
+kind: 故障
+status: pending_audit
+cause:
+  behavior: InferShape 按 dim=1 输出而 arch35 Tiling/Kernel 按末轴规约，广播经 DimensionCollapse 破坏类别轴；N=1 广播被合并拒绝，Empty/FullLoad/SplitR 有边界缺陷。
+  objects:
+  - component: SCEWithLogits Tiling
+    stack: cann
+    subsystem: 算子/内核
+effect:
+  detail: 950PR/CANN9.3.0：4D [2,3,4,5] Case B 结果错、Case D OPTILING_FAILURE；[1,7]+[7] 等 4 个 N=1 反例修复前失败；SplitR 偏移 int32 溢出 -1478967296（应 2816000000）。
+  objects:
+  - 数值结果
+  - 梯度
+  visibility: 静默错误
+mitigation:
+  detect: 在 950PR 上用 aclnnSoftmaxCrossEntropyWithLogits 跑 4D [2,3,4,5] 同形及 N/C/H/W 广播 labels、[1,7]+[7] 等 N=1 广播、C=63/64/65 与 127/128/129 FullLoad、C=4097 SplitR 和空 Tensor，核对 loss/backprop 形状、归约轴、CPU 参考与返回码。
+  fix: 修复 PR https://gitcode.com/cann/ops-nn/merge_requests/21716（open，2026-12-26；4D 固定沿 dim=1 并记录物理 stride、N=1 直接 A=1/R=C、Empty/FullLoad/SplitR 修正；Host UT 57/57、GEIR 10/10、ST 7/7 与 950PR 真机验证通过；未合入/发布未核实）
+labels:
+  confidence: documented
+  coverage: NEW
+  discovered: '2026-12-27'
+  stage:
+  - shared
+remarks: 与 TRN-0555（同算子 labels/features 不一致越界写）为不同机制。
+evidence:
+- url: https://gitcode.com/cann/ops-nn/issues/13889
+  kind: gitcode_issue
+- url: https://gitcode.com/cann/ops-nn/merge_requests/21716
+  kind: gitcode_pr
+relations: []
+original:
+  mechanism: 'cann/ops-nn #13889（open，2026-12-26；Ascend950PR_9589、CANN/OPP 9.3.0，ops-nn 源码基线相关 tiling/kernel 路径）：aclnnSoftmaxCrossEntropyWithLogits 在 4D 输入下 InferShape 按 dim=1 输出 loss=[N,1,H,W]，但 arch35 Tiling/Kernel 曾按末轴规约；features/labels 广播经过 DimensionCollapse 后还可能破坏类别轴，导致 Case B 结果错误、Case D 出现 OPTILING_FAILURE。N=1 的一维广播（[1,7]+[7]、[7]+[1,7]）可能被合并成一维并被 Tiling 拒绝。另有空 Tensor、FullLoad 整向量边界和 SplitR 偏移风险：Empty 执行无用 stride 计算，FullLoad 无尾块时仍读取 UB，SplitR 的 once*i 在 int32 下溢出（离线复算旧 -1478967296 应为 int64 2816000000）。修复 PR !21716（open）将 4D 统一按 A=N*H*W、R=C、A0=H*W 沿 dim=1 计算，记录 N/C/H/W 物理 stride 并令广播维 stride=0，N=1 时设 A=1/R=C，补维后同形 brcDim=0、实际标量广播 brcDim=1，Empty 时 C=0 且其他维非零则完整清零 loss，FullLoad 仅在有尾块时读取，SplitR 偏移用 int64；PR 附 Host UT 57/57、GEIR 10/10、ST 7/7 及 950PR 真机 142/142、空输出 59/59、N=1 修复后 31/31 等记录，未合入发布。'
+  source: https://gitcode.com/cann/ops-nn/issues/13889（open，2026-12-26）；修复 PR https://gitcode.com/cann/ops-nn/merge_requests/21716（open，2026-12-26）
+  behavior: 在 Ascend 950 上用 SoftmaxCrossEntropyWithLogits 训练含 4D 输入或 N=1 广播的模型时，会出现两类问题：4D [N,C,H,W] 的 loss/backprop 可能按错误轴规约或类别轴被破坏，loss 数值与梯度静默算错（Case B），或直接 Tiling 失败（Case D）；[1,7]+[7] 这类合法的 N=1 一维广播在修复前被拒绝，4 个反例失败。另有 FullLoad 无尾块多读 UB、SplitR 大 C 时 int32 偏移溢出等边界风险，修复前 C 很大时输出/偏移出错且无提示。
+  trigger_surface: Ascend950PR_9589 + CANN/OPP 9.3.0 + aclnnSoftmaxCrossEntropyWithLogits；4D [N,C,H,W] 或 N/C/H/W 广播 labels，N=1 一维广播，C=63/64/65、127/128/129、4097 等边界及空 Tensor
+  discovery: 2026-12-27 每日扫描
+migration:
+  method: scan
+  scanned: '2026-12-27'

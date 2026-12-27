@@ -1,0 +1,50 @@
+id: TRN-1187
+legacy_ids: []
+slug: fla_kda_prepare_reduce_sync_nondeterministic
+aliases: []
+title: KDA Prepare 缺同步致块逆矩阵非确定
+kind: 故障
+status: pending_audit
+cause:
+  behavior: arch22 两级 WholeReduceMax 间缺少 V→V 屏障，第二轮可能读到旧分组最大值，令求逆分支判定不稳定；同输入同流重复调用 Akk 尾行变化。
+  objects:
+  - component: ChunkKdaFwdPrepare
+    stack: cann
+    subsystem: 算子/内核
+effect:
+  detail: 910_9382/CANN9.2.1/26.10.0+feature：同流固定输入 6 次调用得 6 种 Akk 尾行字节摘要；首轮 WholeReduceMax 后加 VBarrier 后 600 次调用仅 1 种摘要，接口无报错。
+  objects:
+  - 数值结果
+  - 训练信号
+  visibility: 不可复现
+mitigation:
+  detect: 在 A3 上用 fla_npu ascendc.npu_chunk_kda_fwd_prepare 固定输入（NTD、T=8192、H=2、D=128、C=64、重复尾 key、高 beta）同流连续提交 6 次并同步，比较各次 Akk 尾行原始字节哈希；再对照 CPU/高精参考确认所选求逆路径。
+  fix: '在首轮 WholeReduceMax 后插入 PipeBarrier<PIPE_V>()；PR #1415 已合入 main，#1416 与 #1627 分别回移至 v26.10.0、v26.11.0（发布版本未核实；#1567 所用 26.10.0+feature wheel 未注明源提交，无法确认包含修复）'
+labels:
+  confidence: documented
+  coverage: NEW
+  discovered: '2026-12-27'
+  stage:
+  - pretrain
+remarks: 训练侧单独登记；反向关联由审计同步。
+evidence:
+- url: https://github.com/flashserve/flash-linear-attention-npu/issues/1567
+  kind: github_issue
+- url: https://github.com/flashserve/flash-linear-attention-npu/pull/1415
+  kind: github_pr
+- url: https://github.com/flashserve/flash-linear-attention-npu/pull/1416
+  kind: github_pr
+- url: https://github.com/flashserve/flash-linear-attention-npu/pull/1627
+  kind: github_pr
+relations:
+- kind: cross
+  target: INF-3147
+original:
+  mechanism: 'flashserve/flash-linear-attention-npu #1567（open，2026-12-09、2026-12-26 更新；Ascend910_9382 A3、CANN 9.2.1、Python 3.11.18、PyTorch 2.10.0+cpu、torch_npu 2.10.0.post7、fla_npu A3 26.10.0+feature wheel）：AscendC ChunkKdaFwdPrepare 在 arch22 上两级 WholeReduceMax 之间缺少同步，第一轮将分组最大值写入 small_ 后只建立异步写回依赖，第二轮归约可能提前读取旧的分组最大值，导致同一 chunk 稳定选择不同求逆路径（1/32 阈值附近判定翻转）。最小复现用 NTD、H=2、T=8192、D=128、C=64、k[:,63::C]=k[:,62::C]、beta[:,63::C]=1.0、use_gate_in_kernel/use_exp2/use_qk_l2norm_in_kernel/use_beta_sigmoid_in_kernel=True、backward_mode=recompute，在同一 stream 连续提交 6 次 Prepare 后对各 chunk Akk 最后一行按原始字节计算 sha256：修复前 calls=6 distinct_Akk_hashes=6；仅在第一级 WholeReduceMax 后增加 VBarrier 后 calls=600 distinct_Akk_hashes=1。训练侧 KDA 线性注意力前向的 Prepare 阶段使用同一算子，Akk 进入块内求逆与后续 forward/backward；同样的固定输入/设备/stream 会得到不同中间量，属训练前向非确定性，issue 未给端到端 loss/梯度数值，也未由样本数推断发生率。该缺陷与推理库 INF-3147 同机制（本库训练侧单独登记，仅写训练影响）；修复 PR #1415 合入 main，#1416/#1627 回移。'
+  source: https://github.com/flashserve/flash-linear-attention-npu/issues/1567（open，含 6 次对 600 次哈希对照与最小复现）；修复 PR https://github.com/flashserve/flash-linear-attention-npu/pull/1415 https://github.com/flashserve/flash-linear-attention-npu/pull/1416 https://github.com/flashserve/flash-linear-attention-npu/pull/1627
+  behavior: 在 A3 上用 flash-linear-attention 的 KDA 线性注意力训练（调用 ChunkKdaFwdPrepare）时，算子正常返回无异常，但同一份固定输入、同一 stream 连续多次调用会得到不同的 Akk 块逆矩阵尾行内容（修复前 6 次调用出现 6 种哈希），也就是说前向结果不可复现，后续注意力输出与梯度可能随之变化；只有对同一输入重复提交并逐字节比对才能发现，loss 曲线未必立刻异常。
+  trigger_surface: Ascend910_9382（A3、arch22）+ CANN 9.2.1 + fla_npu 26.10.0+feature；ChunkKdaFwdPrepare、NTD、H=2、T=8192、D=128、C=64，启用 qk_l2norm_in_kernel 与 use_gate_in_kernel；同 stream 重复调用
+  discovery: 2026-12-27 每日扫描（跨库训练侧）
+migration:
+  method: scan
+  scanned: '2026-12-27'

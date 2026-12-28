@@ -6,7 +6,7 @@ title: TorchAir 共享权重广播反向与舍入梯度错
 kind: 故障
 status: pending_audit
 cause:
-  behavior: matmul_backward GE converter 对共享二维右矩阵的广播反向未按两侧 mask 归约且丢连续 Cast 舍入；AOT 平方反向 pow(x,1.0) 未保留 FP32 原值，梯度偏离参考。
+  behavior: matmul_backward共享二维右矩阵时输入/上游梯度批次、序列合并不完整，广播反向缺少对缺失批次维与显式单例维求和；低精度输入经前一个Cast、下一个Cast回FP32省略中间舍入；AOT平方反向pow(x,1.0)改写FP32原值
   objects:
   - component: matmul_backward/Pow/Cast
     stack: torchair
@@ -43,3 +43,20 @@ original:
 migration:
   method: scan
   scanned: '2026-12-28'
+  audit:
+    source_check:
+      held: source_unavailable
+      error: CalledProcessError
+    round: daily-audit-2026-12-28
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
+    - behavior
+    held:
+    - source_unavailable

@@ -6,7 +6,7 @@ title: MoeTokenUnpermuteWithEp 无probs漏写与NaN丢失
 kind: 故障
 status: pending_audit
 cause:
-  behavior: 无 probs 且 numTopk*4>remainMemorySpace 时 Host 零分块仍返成功，out 全留哨兵；有 probs 时 kernel 对 probs==0 短路输出0，丢失 NaN。
+  behavior: 无probs且numTopk*4>remainMemorySpace时Host零分块；probs非空、有效EP区间内probs==0且permutedTokens含±Inf/NaN时输出0，丢失0*Inf/NaN的IEEE NaN传播。
   objects:
   - component: MoeTokenUnpermuteWithEp
     stack: cann
@@ -49,7 +49,7 @@ migration:
       - kimi-k3.1-pro
       - glm-5.3
       held: source_disputed
-    round: daily-audit-2026-12-27
+    round: daily-audit-2026-12-28
     base:
     - glm-5.3-flash
     - deepseek-v4.1-flash
@@ -58,7 +58,7 @@ migration:
     - kimi-k3.1-pro
     - glm-5.3
     - qwen3.8-max
+    rewritten:
+    - behavior
     held:
     - source_disputed
-    uncertain:
-    - behavior

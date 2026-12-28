@@ -34,6 +34,7 @@ evidence:
 relations:
 - kind: var
   target: TRN-1183
+pattern: PAT-TRN-0115
 original:
   mechanism: 'cann/ops-transformer issue #10471（open，2026-12-27；代码基线 b72ea96961ec914e3c5b823133a907b6963a9d4b）：mc2/mega_moe/op_host/CMakeLists.txt 显式开启 OPTIONS --cce-auto-sync=on，ccec 在该模式下保留并使用 EVENT_ID7 插入标量流水线自动同步（如 MTE2->S、S->MTE3）；但 mc2/mega_moe/op_kernel/arch22/mega_moe_kernel_a3_dedup.hpp:385 在开启自动同步时手动发出 SetFlag<HardEvent::MTE2_S>((s&1)?EVENT_ID7:EVENT_ID6)，同目录 a2_a3_copy_helpers.hpp:153-154 也手动使用 S_MTE3(EVENT_ID7)。硬件上每个 (pipe_pair,event_id) 通道遵循 FIFO 计数语义，编译器随后插入的 WaitFlag(MTE2_S,EVENT_ID7) 会提前消费更早的手动令牌，而非等待后一次 DMA 完成，PIPE_S 于是在 DMA 写完 UB 前读出脏数据。issue 用最小 dav-c220-vec 核在 Ascend 910B4、CANN 9.2.1、-O2 --cce-auto-sync -mllvm -api-deps-filter 下 N=100 复现 100/100 读脏（-999 vs 期望 123）；反汇编显示编译器在 DataCopy->GetValue 插入 SET/WAIT_FLAG(MTE2->S,E7)，仅把手动事件改为 EVENT_ID5 时 318-word 二进制只改 1 个字且 0/100 读脏。CANN 版本、--cce-auto-sync 配置与真机探针结果均来自 issue。与 TRN-1183 同属事件 ID 冲突致同步提前放行，但触发点是手动硬编码冲突而非 AllocEventID 泄漏回绕。'
   source: cann/ops-transformer issue https://gitcode.com/cann/ops-transformer/issues/10471 （open，2026-12-27；未见修复 PR）
@@ -43,3 +44,27 @@ original:
 migration:
   method: scan
   scanned: '2026-12-28'
+  updates:
+  - date: '2026-12-28'
+    fields:
+    - pattern
+  audit:
+    source_check:
+      sha256: 4a5cc9c3b523fabc259e915f904606192b844bd5b5666612451acba007216577
+      models:
+      - kimi-k3.1-pro
+      - glm-5.3
+      held: source_disputed
+    round: daily-audit-2026-12-28
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    held:
+    - source_disputed
+    uncertain:
+    - behavior

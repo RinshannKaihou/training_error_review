@@ -34,6 +34,7 @@ evidence:
 relations:
 - kind: var
   target: TRN-1183
+pattern: PAT-TRN-0115
 original:
   mechanism: 'cann/ops-nn issue #13917（open，2026-12-27，代码基线 454718679c212ddff5dae84da87e500125f744d2）：AscendC kernel_tpipe_impl.h 的 TPipe::FetchEventID(HardEvent) 仅通过 sff0(ptr->eventOccupy) 读取首个空闲位，不调用 sbitset1 标记占用；只有 AllocEventID<HardEvent>() 会置占用位。因此对同一流水线对连续多次调用 FetchEventID 始终返回相同 EVENT_ID0，本应独立的 ping/pong 或多阶段句柄静默碰撞。issue 在 HEAD 上列出 7 个文件共 17 组遗漏：norm/add_rms_norm_single_n.h 的 ProcessFp32（MTE2_V×2，200/203 行，Fp16/Bf16 已改）、group_norm_silu_quant 的 regbase_many_tiny_groups、renorm_sm_cr_packed、renorm_sm_st_pipelined、renorm_sm_tl_stable、inplace_apply_ada_max、scaled_masked_softmax_grad_v2_large_headdim；另有 ms_deform_attn_310p.h:909-925 从 V_MTE2 池取 ID 却用于 SetFlag/WaitFlag<V_MTE3> 的跨池错配（310P 开 --cce-auto-sync=on 时暂时被编译器 PIPE_V 屏障遮蔽，关闭自动同步暴露）。issue 给出最小核在 Ascend 310P3/910A/910B4 上连续两次 FetchEventID(MTE2_V) 回读 [0,0]、改 AllocEventID 为 [0,1]；并称同类别名机制已在 310P3/910A/910B4 真机复现验证。issue 核验 CANN 8.3.RC1/9.1.0/9.2.1 头文件。与 TRN-1183（AllocEventID 循环泄漏耗尽回绕）同属事件句柄冲突致同步提前放行，但本条缺陷是 FetchEventID 不置占位位。'
   source: cann/ops-nn issue https://gitcode.com/cann/ops-nn/issues/13917 （open，2026-12-27；未见修复 PR）
@@ -43,3 +44,22 @@ original:
 migration:
   method: scan
   scanned: '2026-12-28'
+  updates:
+  - date: '2026-12-28'
+    fields:
+    - pattern
+  audit:
+    source_check:
+      sha256: 1ff989fa0090117343cdbfe75c81b7ea9579c3232f4b43f076b5ed7ab34f68ff
+      models:
+      - kimi-k3.1-pro
+      - glm-5.3
+      held: source_disputed
+    round: daily-audit-2026-12-28
+    base:
+    - glm-5.3-flash
+    - deepseek-v4.1-flash
+    - qwen3.8-flash
+    panel: []
+    held:
+    - source_disputed

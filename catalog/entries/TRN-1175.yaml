@@ -30,7 +30,9 @@ remarks: ''
 evidence:
 - url: https://gitcode.com/mindspore/mindspore/issues/30021
   kind: gitcode_issue
-relations: []
+relations:
+- kind: cross
+  target: INF-3208
 original:
   mechanism: 'mindspore #30021（open，2026-12-24；master dde435098a65；Ascend AICPU 算子 cumulativelogsumexp.cc）：三处实现缺陷。1）L125-155 用 double min0=(a<b)?a:b; max0=(a>b)?a:b; temp=log(1+exp(min0-max0))+max0。输入含连续 -inf 时 min0=max0=-inf，min0-max0=NaN，temp 变 NaN；后续有限值比较落回 b，把 NaN 洗成数值并平白多加 ln(2)：[-inf,-inf,1.0,2.0] 期望 [-inf,-inf,1.0,2.3133]，实测第三项 1.6931、第四项 2.5514。2）exclusive=true 时首元素写死有限极小值 -65504/-3.4028235e38/-1.797e308 而非 -inf。3）ParallelFor 回调接收 start/end 却未传入 CumulativeProcess，每线程都处理 [0,outer) 并并发写同一输出，多行输入竞争。'
   source: https://gitcode.com/mindspore/mindspore/issues/30021
@@ -44,7 +46,7 @@ migration:
     source_check:
       held: source_unavailable
       error: CalledProcessError
-    round: daily-audit-2026-12-27
+    round: daily-audit-2026-12-28
     base:
     - glm-5.3-flash
     - deepseek-v4.1-flash
@@ -55,3 +57,9 @@ migration:
     - qwen3.8-max
     held:
     - source_unavailable
+    uncertain:
+    - detail
+  updates:
+  - date: '2026-12-28'
+    fields:
+    - relations

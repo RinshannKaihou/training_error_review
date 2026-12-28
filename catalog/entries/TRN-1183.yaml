@@ -31,6 +31,7 @@ evidence:
 - url: https://gitcode.com/cann/ops-transformer/issues/10401
   kind: gitcode_issue
 relations: []
+pattern: PAT-TRN-0115
 original:
   mechanism: 'cann/ops-transformer #10401（open，2026-12-25；涉及 experimental/attention/flash_attention_grad/op_kernel/ 下 4 个头文件：bn2gs1_us1s2.h、bn2gs1s2_us1s2.h、bn2gs2_us1s2.h、ws_reduce.h）：在 for(curS1Idx < s1VecLoop) 循环体内每轮调用 GetTPipePtr()->AllocEventID<HardEvent::MTE2_V>()（sinkRequiresGrad 时还调 AllocEventID<MTE3_V>()），整个文件 0 次 ReleaseEventID。CANN kernel_tpipe_impl.h 的 AllocEventID 用 64 位 eventOccupy 位图找首个 0 位并置 1，但硬件事件 ID 仅 8 个槽位（QUE_MAX_EVENT=8，合法 0..7）：调试构建超 8 轮触发 ASSERT，-O2 发布构建静默越界返回 8,9,...，硬件按 3-bit 截断成 8&7=0 / 15&7=7，与外部活跃 EVENT_ID0 或 auto-sync 保留槽位碰撞，导致提前放行并静默读脏 UB。跨 3 代芯片×4 个 CANN 版本真机 A/B：无释放时 100/100 返回越界 ID [0..15]，配对释放 0/100；eid=8 碰撞外层 EVENT_ID0 造成脏值 -999 vs 期望 123，310P3 59~72/100、910A 100/100、910B4 观测 0/100 错算（但 100/100 越界 ID）。'
   source: https://gitcode.com/cann/ops-transformer/issues/10401
@@ -47,7 +48,7 @@ migration:
       - kimi-k3.1-pro
       - glm-5.3
       held: source_disputed
-    round: daily-audit-2026-12-27
+    round: daily-audit-2026-12-28
     base:
     - glm-5.3-flash
     - deepseek-v4.1-flash
@@ -56,9 +57,9 @@ migration:
     - kimi-k3.1-pro
     - glm-5.3
     - qwen3.8-max
-    corrected:
-      effect:
-        from: 数值结果
-        to: 梯度
     held:
     - source_disputed
+  updates:
+  - date: '2026-12-28'
+    fields:
+    - pattern

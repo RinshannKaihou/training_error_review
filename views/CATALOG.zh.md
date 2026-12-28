@@ -3,7 +3,7 @@
 > 本文件由 `python3 tools/catalog_tool.py build` 从 `catalog/entries/*.yaml` 生成，**不要手改**。
 > 字段说明见 `catalog/SCHEMA.md`，受控词表见 `catalog/vocab.yaml`。
 
-共 1199 条；状态：active 1131、merged 4、pending_audit 32、retired 32
+共 1199 条；状态：active 1132、merged 4、pending_audit 31、retired 32
 
 | 原因子系统 | 条数 |
 |---|---|
@@ -4840,7 +4840,7 @@
 `故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-24
 
 - **原因对象**：算子/内核 / cann / 950 随机算子
-- **原因行为**：950 随机算子底层 23-bit 均匀源、端点回绕/模映射与低精度 cumsum：Uniform 端点质量搬移、Multinomial 小类丢失、Bernoulli/exponential 尾部截断、randint 模偏差
+- **原因行为**：950随机算子FP64均匀源仅23位；FP16/BF16 Uniform禁用上端点回绕；replacement=True Multinomial低精度cumsum/CDF归一化；int64大区间取模未拒绝采样
 - **影响对象**：数值结果；训练样本流（静默错误）
 - **影响详情**：BF16/FP16 uniform_[0,1)端点及非零区间概率搬移33%~100%；BF16/FP16 replacement=True multinomial小权重命中恒0；FP64 p<2^-23恒0；FP64 exp右尾卡23ln2；int64 randint大区间模偏差6%~25%
 - **改进措施**：检测 在 Ascend 950 上对 uniform_/multinomial/bernoulli/exponential_/randint 做分布检验（分位点、稀有事件、尾部最大值、模偏差）并与 CPU/理论值对比；仅看执行成功会漏检；修复 待定（#6517-#6521 open；issue 要求随机数源、端点映射与整数取模统一整改，未见修复 PR）
@@ -4972,6 +4972,7 @@
 - **影响详情**：Ascend AICPU（master dde43509）：带掩码 [-inf,-inf,1,2] 期望 [-inf,-inf,1,2.3133]，实测第3项1.6931、第4项2.5514；exclusive=true 首元素非-inf；ParallelFor 多线程数据竞争；接口无报错。
 - **改进措施**：检测 在 Ascend AICPU 上对含前导 -inf 的向量跑 CumulativeLogsumexp（reverse/exclusive 各组合），对比 PyTorch/TF 期望 [-inf,-inf,1.0,2.3133]，并测多行以暴露 ParallelFor 并发写。；修复 待定（#30021 open，2026-12-24；源码定位 L31-40/L125-155/L210-218；未见修复 PR/发布）
 - **来源**：https://gitcode.com/mindspore/mindspore/issues/30021
+- **关联**：cross:INF-3208
 
 ### TRN-1176 `opsmath_dropout_domask_fp16_mixed_out_overflow` DropoutDoMask FP16转高精输出中间溢出
 
@@ -4989,7 +4990,7 @@
 `故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-26
 
 - **原因对象**：算子/内核 / cann / MoeTokenUnpermuteWithEp
-- **原因行为**：无 probs 且 numTopk*4>remainMemorySpace 时 Host 零分块仍返成功，out 全留哨兵；有 probs 时 kernel 对 probs==0 短路输出0，丢失 NaN。
+- **原因行为**：无probs且numTopk*4>remainMemorySpace时Host零分块；probs非空、有效EP区间内probs==0且permutedTokens含±Inf/NaN时输出0，丢失0*Inf/NaN的IEEE NaN传播。
 - **影响对象**：数值结果；隐状态（静默错误）
 - **影响详情**：950PR/CANN 9.3.0 双标杆：无 probs 大 numTopk 正式2/300+聚焦8/16 返0但 out 全为初值1.0（171552元素，mare 2.16e4~3.93e6）；probs==0 遇 ±Inf/NaN 输出0丢150处NaN（10例608元素）。
 - **改进措施**：检测 950PR 上覆盖 probs=None 且 topK 跨 remainMemorySpace 阈值（h=16/17920/20992/36864，topK=2048/2752/3072/62912）检查 out 是否保持哨兵；以及 probs=0 搭配 Inf/NaN 检查 IEEE NaN 传播。；修复 待定（#10315 open，2026-12-24；推理库已收 INF-3200，训练侧条目；未见修复 PR/发布）
@@ -6176,6 +6177,7 @@
 - **影响详情**：910B4：libdevice 取整配 stride=2/3 读写，fp32/int32/int16/int8（含 masked）写 [0,8,16,...] 非 [0,1,...]；BLOCK≤64 UB 越界出垃圾；stride=1 或 tl.floor 正常。
 - **改进措施**：检测 在 910B4 上对比 libdevice.floor 与 tl.floor 的 stride=2/3 输出，检查 dst[0::stride] 是否为连续序列及 BLOCK≤64 的 UB 越界；覆盖 4 dtype、masked/unmasked。；修复 待定（#4038 open，2026-12-24；根因候选为 libdevice 与 strided 访存的 8 元素步进错配，未见修复 PR/发布）
 - **来源**：https://github.com/triton-lang/triton-ascend/issues/4038
+- **关联**：cross:INF-3206
 
 ### TRN-1186 `ascendpytorch_tritonexp_gather_index_select_wrong` torch_npu 大张量 gather 编译图算错
 
@@ -6193,7 +6195,7 @@
 `故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-28
 
 - **原因对象**：编译器 / torchair / matmul_backward/Pow/Cast
-- **原因行为**：matmul_backward GE converter 对共享二维右矩阵的广播反向未按两侧 mask 归约且丢连续 Cast 舍入；AOT 平方反向 pow(x,1.0) 未保留 FP32 原值，梯度偏离参考。
+- **原因行为**：matmul_backward共享二维右矩阵时输入/上游梯度批次、序列合并不完整，广播反向缺少对缺失批次维与显式单例维求和；低精度输入经前一个Cast、下一个Cast回FP32省略中间舍入；AOT平方反向pow(x,1.0)改写FP32原值
 - **影响对象**：梯度；模型权重；训练信号（静默错误）
 - **影响详情**：910B2、TorchAir e1cf55b6、CANN 9.2：原版 4 个共享权重用例 3 失败、连续 Cast 2 用例均败；改后 6/6 通过。共享投影 216 行/134632 结果与 CPU 一致；去掉一次幂处理后 48 个梯度 26 个不同（max_abs≈5.96e-8）。
 - **改进措施**：检测 在 Ascend 910B2 + TorchAir 上跑 tests/st/torchair_gradient_and_rounding_st.py -k 'shared_weight or roundtrip or float_power or boolean_mask_and_index'，覆盖共享权重广播反向、连续 Cast 往返、平方反向及单侧求导，逐结果与 CPU 参考比对。；修复 修复 PR https://gitcode.com/Ascend/torchair/merge_requests/4328 （open，2026-12-27；需配套 torch_npu/op-plugin 路由分解改动，仅本 PR 不补全跨仓实现；未合入/发布未核实）
@@ -8035,9 +8037,9 @@
 
 ### TRN-1197 `opsnn_fakequant_cachemask_output_index_mismatch` FakeQuantAffineCachemask 输出索引配置错位
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-28
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-28
 
-- **原因对象**：量化 / cann / FakeQuantCachemask 配置
+- **原因对象**：量化 / cann / FakeQuantAffineCachemask
 - **原因行为**：ascend910b/910_93/kirin9030/kirinx90 的 binary.json 中 12 个 mask 输出 index 写成 0 应为 1，与 OpDef 及 350/950 配置不一致，mask/y 槽映射错误。
 - **影响对象**：数值结果；训练信号（静默错误）
 - **影响详情**：PR 逐条解析 6 平台 36 个 op_list 条目，修复前 12 条 mask index 与 OpDef 不匹配，修复后 36/36 匹配；仅静态配置核对，未跑 NPU，实际错值形态未实测。

@@ -1,0 +1,42 @@
+id: TRN-1199
+legacy_ids: []
+slug: opsnn_lpnormv2_near_integer_p_template_offset
+aliases: []
+title: LpNormV2 近整数 p 错派整数模板致范数偏移
+kind: 故障
+status: pending_audit
+cause:
+  behavior: arch35 Host 用 Isclose(p,1/2/3,1e-6) 把邻近整数的合法非整数 p 派到整数模板；p≈1/2 丢指数偏置改算 L1/L2，p≈3 混用 recp=1/p 与硬编码 |x|^3，破坏正齐次性。
+  objects:
+  - component: lp_norm_v2 arch35 tiling
+    stack: cann
+    subsystem: 算子/内核
+effect:
+  detail: 950PR、fp32 [16,256]、p=1.0000009：12915.5420 vs 参考 12915.4760（+70.83 ULP，rmseR=134.615）；[1,65536] 达 +108.89 ULP；p≈3 反向偏移；72 个合法 FP32 p 受影响，接口正常返回。
+  objects:
+  - 数值结果
+  - 训练信号
+  visibility: 静默错误
+mitigation:
+  detect: 在 Ascend 950PR/arch35 上用 fp32 输入（如 [16,256]、[8,4096]、[1,65536]）调用 aclnnNorm/aclnnLinalgVectorNorm，取 p 在 1/2/3 附近 1e-6 内的合法非整数值（如 1.0000009、2.0000018、3.0000027），与 FP64 CPU/GPU 参考比对 ULP 与 rmseR，并检查 p≈3 的正齐次性。
+  fix: 待定（#13895 open，2026-12-27；建议仅精确 p==1/2/3 走整数特化，并修正 HandleP3 的 recp 与硬编码 |x|^3；未见修复 PR）
+labels:
+  confidence: documented
+  coverage: NEW
+  discovered: '2026-12-28'
+  stage:
+  - shared
+remarks: ''
+evidence:
+- url: https://gitcode.com/cann/ops-nn/issues/13895
+  kind: gitcode_issue
+relations: []
+original:
+  mechanism: 'cann/ops-nn issue #13895（open，2026-12-27，源码基线 9afb40e8de53d18347114bf2d409236ac43c62c7，另核对 abbfee248077b228c50e474b45ab9e47c3a12c58）：Ascend 950PR（arch35/DAV_3510/RegBase）上 aclnnNorm/aclnnLinalgVectorNorm 经 op_api/aclnn_norm.cpp -> l0op::LpNormV2 -> op_host/arch35/lp_norm_v2_tiling_arch35.cpp 分派。Host 定义 FLT_EPSILON=1e-6 与 Isclose(rel_tol=1e-6)，第 255-266 行用 Isclose(p_,P1/P2/P3) 把 1/2/3 周边共 72 个合法非整数 FP32 值错派到整数核：p≈1/2 的 TEMPLATE_P1/P2 丢弃指数偏置 δ=p-k 改算 ||x||_1/||x||_2；HandleP3 第 186 行又赋 recp_=1/p_，而 LpNormV2P3Dag 第 418 行 OpCube 硬编码 |x|^3，组合出 (∑|x_i|^3)^{1/p} = (||x||_3)^{3/p} 的非齐次量，p≈3 出现反向偏移。issue 在 Ascend 950PR、CANN 9.3.0~weekly.20261223.01、PyTorch 2.12.0 上实测：fp32 [16,256] [-100,100] p=1.0000009 实测 12915.5420（参考 12915.4760，+70.83 ULP，rmseR=134.615）；[8,4096] p=1.0000009 +82.25 ULP；[1,65536] p=1.0000009 328230.6562 vs 328227.2535（+108.89 ULP，rmseR=122.488）；p=2.0000018 +39.32 ULP；p=3.0000027 -52.41 ULP；离线反事实把 Isclose 换精确 p==Pk 后 11 例误差下降 5.07x~239.44x 并恢复正齐次性。'
+  source: cann/ops-nn issue https://gitcode.com/cann/ops-nn/issues/13895 （open，2026-12-27；未见修复 PR）
+  behavior: 在 Ascend 950PR（arch35）上用 fp32 输入调用 aclnnNorm/aclnnLinalgVectorNorm，且 p 是接近 1、2 或 3 的合法非整数 float32（差值在 1e-6 相对容差内，如 1.0000009、2.0000018、3.0000027）时，接口正常返回但整个输出出现同号系统性偏移，最大相对误差约 1.04e-5（108.89 ULP、rmseR 可达 148），p≈3 方向相反并破坏正齐次性；训练/评估中 norm 数值看似合理却已偏离。
+  trigger_surface: Ascend 950PR（arch35/DAV_3510/RegBase）+ CANN 9.3.0~weekly.20261223.01 + PyTorch 2.12.0；fp32 输入、归约轴长度>1、p 与 1/2/3 精确值相差在 1e-6 相对容差内的合法非整数标量
+  discovery: 2026-12-28 每日扫描
+migration:
+  method: scan
+  scanned: '2026-12-28'

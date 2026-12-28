@@ -1,0 +1,43 @@
+id: TRN-1193
+legacy_ids: []
+slug: mindspore_layernormgradgrad_fp16_half_accum_zero
+aliases: []
+title: MindSpore LayerNormGradGrad FP16 梯度归零停滞
+kind: 故障
+status: pending_audit
+cause:
+  behavior: DT_FLOAT16 分支直接以 Eigen::half 做除法和累加：g_num>65504 时 static_cast<half>(g_num) 变 +inf，sum2~sum7 全 0；常规维度累加停滞。
+  objects:
+  - component: AICPU LayerNormGradGrad
+    stack: mindspore
+    subsystem: 算子/内核
+effect:
+  detail: Ascend 910B3、CANN 8.5.0.alpha002、g_num=65536 时 sum 全 0（应1.5）；g_num=4096 停在1.0（应1.5，误差>33%）；原生 __fp16 复现，算子无报错。
+  objects:
+  - 梯度
+  - 模型权重
+  - 训练信号
+  visibility: 静默错误
+mitigation:
+  detect: 在 Ascend 910B3 的 MindSpore AICPU 路径用 DT_FLOAT16 输入调用 LayerNormGradGrad，覆盖 g_num=256*256=65536 与 4096，逐元素对比 sum2~sum7 与 FP32 累加参考；检查是否有全 0 或停在 fp16 可表示步长。
+  fix: 待定（#30024 open，2026-12-27；正文建议 DT_FLOAT16 内部用 float 累加 sum2~sum7，最后统一除以 float(g_num) 再写回 half；未见修复 PR）
+labels:
+  confidence: documented
+  coverage: NEW
+  discovered: '2026-12-28'
+  stage:
+  - shared
+remarks: ''
+evidence:
+- url: https://atomgit.com/mindspore/mindspore/issues/30024
+  kind: gitcode_issue
+relations: []
+original:
+  mechanism: 'mindspore/mindspore issue #30024（open，2026-12-27，对应 GitHub mindspore-ai/mindspore#1032，master dde435098a）：Ascend AICPU 的 layer_norm_grad_grad.cc 在 DT_FLOAT16 分支把 T=Eigen::half 直接传给 SwitchParallelCompute0/1，并在半精度下直接除以 static_cast<T>(g_num) 再累加 sum2~sum7（第 88/92/94/114/116/120 行）。这产生两类错误：g_num>65504 时 static_cast<Eigen::half>(g_num) 直接溢出为 +inf，每步增量变 0，sum2~sum7 全为 0；g_num=4096 等常规维度下，每一步先把单元素除以 4096 再往半精度累加器加，累加到 1.0 左右后单步增量小于 fp16 半个 ULP，结果卡在 1.0（正确 1.5，误差超过 33%）。issue 给出 Ascend 910B3 主机 aarch64 原生 __fp16 最小复现：g_num=65536 buggy=0.000000、fixed=1.500000；g_num=4096 buggy=1.000000、fixed=1.500000。修复建议是在内部用 float 累加 sum2~sum7，最后统一用 float 除再写回 Eigen::half。'
+  source: mindspore/mindspore issue https://atomgit.com/mindspore/mindspore/issues/30024 （open，2026-12-27；未见修复 PR）
+  behavior: 在 Ascend 910B3 上用 MindSpore AICPU 执行 float16 的 LayerNormGradGrad 时，大特征图（如 256x256，g_num=65536）的 sum2~sum7 全部变成 0，梯度整块归零；常规维度 4096 时累加值停在 1.0（正确 1.5，误差超过 33%），梯度精度停滞且算子正常返回、无任何报错或 NaN，只有与 FP32 参考对拍才看得出。
+  trigger_surface: Ascend 910B3 + CANN 8.5.0.alpha002 + MindSpore master dde435098a 的 Ascend AICPU LayerNormGradGrad，DT_FLOAT16，归约元素数 g_num>=4096（g_num>65504 归零）
+  discovery: 2026-12-28 每日扫描
+migration:
+  method: scan
+  scanned: '2026-12-28'

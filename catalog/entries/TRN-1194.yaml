@@ -1,0 +1,45 @@
+id: TRN-1194
+legacy_ids: []
+slug: ops_transformer_megamoe_eventid7_autosync_collision
+aliases: []
+title: MegaMoE 手动 EVENT_ID7 撞编译器保留槽
+kind: 故障
+status: pending_audit
+cause:
+  behavior: ccec 在 --cce-auto-sync=on 下保留 EVENT_ID7；核内又手发同号 SetFlag<MTE2_S>(EVENT_ID7)，令牌提前消费致 PIPE_S 读脏 UB。
+  objects:
+  - component: MegaMoE A3 dedup kernel
+    stack: cann
+    subsystem: 算子/内核
+effect:
+  detail: Ascend 910B4、CANN 9.2.1、--cce-auto-sync=on，N=100 最小核 100/100 读脏 UB（-999 vs 期望123）；仅将手动 EVENT_ID7 改 EVENT_ID5，318-word 二进制仅 1 字变化，0/100 读脏。
+  objects:
+  - 数值结果
+  - 隐状态
+  - 训练信号
+  visibility: 静默错误
+mitigation:
+  detect: 在 Ascend 910B4/CANN 9.2.1 上用 --cce-auto-sync=on -mllvm -api-deps-filter 编译含手动 SetFlag<MTE2_S>(EVENT_ID7) 与后续大块 DataCopy/GetValue 的最小核，重复 N=100 检查 GetValue 是否读到 -999；对照改 EVENT_ID5 与 TPipe::AllocEventID。
+  fix: 待定（#10471 open，2026-12-27；建议避开编译器保留的 EVENT_ID7 或改用 AllocEventID 分配；未见修复 PR）
+labels:
+  confidence: documented
+  coverage: var
+  discovered: '2026-12-28'
+  stage:
+  - pretrain
+remarks: 与 TRN-1183 共享 AscendC 事件 ID 冲突导致同步令牌提前消费、静默读脏 UB 的机制；本条触发点为手动 EVENT_ID7 与 --cce-auto-sync 编译器保留槽碰撞。
+evidence:
+- url: https://gitcode.com/cann/ops-transformer/issues/10471
+  kind: gitcode_issue
+relations:
+- kind: var
+  target: TRN-1183
+original:
+  mechanism: 'cann/ops-transformer issue #10471（open，2026-12-27；代码基线 b72ea96961ec914e3c5b823133a907b6963a9d4b）：mc2/mega_moe/op_host/CMakeLists.txt 显式开启 OPTIONS --cce-auto-sync=on，ccec 在该模式下保留并使用 EVENT_ID7 插入标量流水线自动同步（如 MTE2->S、S->MTE3）；但 mc2/mega_moe/op_kernel/arch22/mega_moe_kernel_a3_dedup.hpp:385 在开启自动同步时手动发出 SetFlag<HardEvent::MTE2_S>((s&1)?EVENT_ID7:EVENT_ID6)，同目录 a2_a3_copy_helpers.hpp:153-154 也手动使用 S_MTE3(EVENT_ID7)。硬件上每个 (pipe_pair,event_id) 通道遵循 FIFO 计数语义，编译器随后插入的 WaitFlag(MTE2_S,EVENT_ID7) 会提前消费更早的手动令牌，而非等待后一次 DMA 完成，PIPE_S 于是在 DMA 写完 UB 前读出脏数据。issue 用最小 dav-c220-vec 核在 Ascend 910B4、CANN 9.2.1、-O2 --cce-auto-sync -mllvm -api-deps-filter 下 N=100 复现 100/100 读脏（-999 vs 期望 123）；反汇编显示编译器在 DataCopy->GetValue 插入 SET/WAIT_FLAG(MTE2->S,E7)，仅把手动事件改为 EVENT_ID5 时 318-word 二进制只改 1 个字且 0/100 读脏。CANN 版本、--cce-auto-sync 配置与真机探针结果均来自 issue。与 TRN-1183 同属事件 ID 冲突致同步提前放行，但触发点是手动硬编码冲突而非 AllocEventID 泄漏回绕。'
+  source: cann/ops-transformer issue https://gitcode.com/cann/ops-transformer/issues/10471 （open，2026-12-27；未见修复 PR）
+  behavior: 在 Ascend 910B4 上以 --cce-auto-sync=on 编译并运行 MegaMoE A3 dedup 核（或同样手动 SetFlag<MTE2_S>(EVENT_ID7) 的核）时，PIPE_S 的 GetValue 在 DMA 完成前读到陈旧 UB（最小探针 -999，期望 123；N=100 复现 100/100）；模型层表现为 MoE 行元数据/scales 偶发错值且算子正常返回、无报错，loss 可能仍看似正常。
+  trigger_surface: Ascend 910B4（dav-c220-vec）+ CANN 9.2.1 + --cce-auto-sync=on -mllvm -api-deps-filter；MegaMoE A3 dedup 手动 EVENT_ID7 与编译器保留 EVENT_ID7 同通道
+  discovery: 2026-12-28 每日扫描
+migration:
+  method: scan
+  scanned: '2026-12-28'

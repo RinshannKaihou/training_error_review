@@ -1,0 +1,45 @@
+id: TRN-1196
+legacy_ids: []
+slug: torchair_shared_weight_broadcast_backward_rounding
+aliases: []
+title: TorchAir 共享权重广播反向与舍入梯度错
+kind: 故障
+status: pending_audit
+cause:
+  behavior: matmul_backward GE converter 对共享二维右矩阵的广播反向未按两侧 mask 归约且丢连续 Cast 舍入；AOT 平方反向 pow(x,1.0) 未保留 FP32 原值，梯度偏离参考。
+  objects:
+  - component: matmul_backward/Pow/Cast
+    stack: torchair
+    subsystem: 编译器
+effect:
+  detail: 910B2、TorchAir e1cf55b6、CANN 9.2：原版 4 个共享权重用例 3 失败、连续 Cast 2 用例均败；改后 6/6 通过。共享投影 216 行/134632 结果与 CPU 一致；去掉一次幂处理后 48 个梯度 26 个不同（max_abs≈5.96e-8）。
+  objects:
+  - 梯度
+  - 模型权重
+  - 训练信号
+  visibility: 静默错误
+mitigation:
+  detect: 在 Ascend 910B2 + TorchAir 上跑 tests/st/torchair_gradient_and_rounding_st.py -k 'shared_weight or roundtrip or float_power or boolean_mask_and_index'，覆盖共享权重广播反向、连续 Cast 往返、平方反向及单侧求导，逐结果与 CPU 参考比对。
+  fix: 修复 PR https://gitcode.com/Ascend/torchair/merge_requests/4328 （open，2026-12-27；需配套 torch_npu/op-plugin 路由分解改动，仅本 PR 不补全跨仓实现；未合入/发布未核实）
+labels:
+  confidence: documented
+  coverage: NEW
+  discovered: '2026-12-28'
+  stage:
+  - shared
+remarks: ''
+evidence:
+- url: https://gitcode.com/Ascend/torchair/issues/1133
+  kind: gitcode_issue
+- url: https://gitcode.com/Ascend/torchair/merge_requests/4328
+  kind: gitcode_pr
+relations: []
+original:
+  mechanism: 'Ascend/torchair issue #1133 / PR !4328（open，2026-12-27）：TorchAir 的 GE converter 在三类训练反向路径偏离 aten/CPU 语义。1) matmul_backward 只生成所需分量但共享二维右矩阵时，把输入和上游梯度的批次、序列位置合并不完整，广播反向缺少对缺失批次维和显式单例维的求和；PR 改为两侧梯度掩码遵循、共享右矩阵先合并再算二维梯度、其他广播求和。2) 低精度输入经过前一个 Cast、下一个 Cast 回 FP32 时中间舍入被省略；PR 用 TensorMove 保留中间舍入。3) AOT 生成的平方反向调用 aten.pow.Tensor_Scalar(x,1.0)，原路由把 FP32 原值改写（含零符号/存储）；PR 只在输入输出均 FP32、指数为 Python 1 时用 TensorMove 保留原值和独立输出。PR 在 TorchAir e1cf55b68328、PyTorch 2.15.0、CANN 9.2、Ascend910B2 上验证：原版 4 个共享权重用例 3 失败，连续 Cast 2 用例均失败；只换入合并后的 TorchAir 后 6 项全部通过，共享投影 216 行 134632 个结果与 CPU 一致，舍入专项 24 行 576 结果一致；去掉一次幂处理后原平方反向 48 个梯度中 26 个与参考不同（max_abs≈5.96e-8），加入后 48/48 一致。PR 说明完整路由回归需要 torch_npu/op-plugin 配套改动，未在其他型号实测，也未评估复制带来的吞吐影响。'
+  source: Ascend/torchair issue https://gitcode.com/Ascend/torchair/issues/1133 ；修复 PR https://gitcode.com/Ascend/torchair/merge_requests/4328 （open，2026-12-27；未合入/未发布）
+  behavior: 在 Ascend 910B2 上用 TorchAir/GE 后端编译训练图时，共享二维权重或共享投影的广播反向会给出错误梯度（原版 4 个共享权重用例 3 个失败），低精度 Cast 往返丢失中间舍入，平方反向的梯度有约 5.96e-8 级偏差（48 个梯度中 26 个与参考不同）；训练不报错、loss 曲线看似正常，只有与 CPU/ aten 梯度逐项对拍才发现。
+  trigger_surface: Ascend 910B2 + CANN 9.2 + TorchAir e1cf55b6 + PyTorch 2.15.0，torch.compile(backend='npu')/GE 路径的共享权重广播反向、低精度 Cast 往返、平方反向及单侧求导
+  discovery: 2026-12-28 每日扫描
+migration:
+  method: scan
+  scanned: '2026-12-28'

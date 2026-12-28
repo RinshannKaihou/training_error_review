@@ -1,0 +1,47 @@
+id: TRN-1191
+legacy_ids: []
+slug: ops_transformer_ffnv2_msd_weight_offset_wrap
+aliases: []
+title: FFNV2 W8A16 MoE 专家权重偏移回绕
+kind: 故障
+status: pending_audit
+cause:
+  behavior: W8A16 MoE MSD 路径的 w1CoreOffset/w2CoreOffset 与相关 GM 偏移用 uint32，专家数大时 32 位回绕，专家 128 读到专家 0 的权重。
+  objects:
+  - component: FFNV2 MSD 权重偏移
+    stack: cann
+    subsystem: 算子/内核
+effect:
+  detail: Ascend 910B3、E=130、W8A16 MoE：修复前专家 128 输出与专家 0 相同（均 2.00），仅改第一/二层权重后分别得 6.00/10.00；E=4 对照正常；无报错。
+  objects:
+  - 数值结果
+  - 隐状态
+  - 训练信号
+  visibility: 静默错误
+mitigation:
+  detect: 在 Ascend 910B3 上构造 E>128 的 FFNV2 W8A16 MoE，固定其余专家只修改专家 128 的 w1/w2，逐专家对比输出是否退化为专家 0，并检查 GM 偏移是否 64 位。
+  fix: 修复 PR https://gitcode.com/cann/ops-transformer/merge_requests/20817 （open，2026-12-27；权重偏移与 MSD 相关 GM 偏移改 uint64，910B3 E=130 验证；未合入/发布未核实）
+labels:
+  confidence: documented
+  coverage: NEW
+  discovered: '2026-12-28'
+  stage:
+  - pretrain
+remarks: '推理库 INF-2899 已收同源 issue #9967；本条为训练侧 FFN MoE 路径交叉条目。'
+evidence:
+- url: https://gitcode.com/cann/ops-transformer/issues/9967
+  kind: gitcode_issue
+- url: https://gitcode.com/cann/ops-transformer/merge_requests/20817
+  kind: gitcode_pr
+relations:
+- kind: cross
+  target: INF-2899
+original:
+  mechanism: 'cann/ops-transformer issue #9967 / PR !20817（open，2026-12-27）：FFNV2 W8A16 MoE MSD 路径 ffn_antiquant_msd.h 中 w1CoreOffset、w2CoreOffset 以及相关 GM 偏移使用 uint32_t，专家数较大时偏移乘法发生 32 位回绕。Ascend 910B3 上 E=130 复现：修复前专家 128 输出与专家 0 相同（2.00），专家组数超过 128 后权重读取发生别名；PR 将这些偏移统一提升为 uint64_t。PR 同时修复 test_aclnn_ffn.cpp 示例按 ACL_FLOAT16 建张量但用 float 缓冲读取的问题（#9972），该示例问题不属本条主机制。PR 未写 CANN 版本与具体模型规模。推理库已以 INF-2899 收录同一 issue 的推理侧影响；训练侧 FFNV2 MoE 前向/反向同样读取专家权重，故新建训练条目并 cross 关联。'
+  source: cann/ops-transformer issue https://gitcode.com/cann/ops-transformer/issues/9967 ；修复 PR https://gitcode.com/cann/ops-transformer/merge_requests/20817 （open，2026-12-27，未合入/未发布）
+  behavior: 在 Ascend 910B3 上训练/运行 W8A16 MoE FFN（专家数较大，E=130 复现）时，专家 128 的输出与专家 0 完全相同，修改专家 128 的 w1 或 w2 权重会分别错误地改变该输出（6.00/10.00），而 E=4 对照正常；算子不报错、loss 不会直接提示，只有逐专家对拍或改动单专家权重才发现专家权重被错误读取。
+  trigger_surface: Ascend 910B3 + CANN（版本未注明）+ FFNV2 W8A16 MoE MSD 路径，专家数 E>128（复现 E=130）
+  discovery: 2026-12-28 每日扫描
+migration:
+  method: scan
+  scanned: '2026-12-28'

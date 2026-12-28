@@ -1,0 +1,45 @@
+id: TRN-1192
+legacy_ids: []
+slug: ops_transformer_chunk_kda_bf16_band_clamp
+aliases: []
+title: ChunkKdaFwd BF16 分带门控截断对角缩 1/64
+kind: 故障
+status: pending_audit
+cause:
+  behavior: Arch22 BF16 prepare 把 band 两侧因子各自 clamp 到 [-126,120] 再相乘；|g|>10.92 时上界截为 2^120、下界截为 2^-126，乘积固定 2^-6，真实值应为 1。
+  objects:
+  - component: chunk_kda_fwd prepare
+    stack: cann
+    subsystem: 算子/内核
+effect:
+  detail: 910_93/A3 Arch22 BF16 C64/C128，use_gate_in_kernel=false 或 safe_gate=false、|g|>10.92 时 Aqk[0,0] 4.0→0.0625、行1/15→1.7578，Akk/attn_out/状态偏离且无报错。
+  objects:
+  - 数值结果
+  - 隐状态
+  - 训练信号
+  visibility: 静默错误
+mitigation:
+  detect: 在 Ascend 910_93（A3）上用 Arch22 BF16 chunk_kda_fwd、K=V=128、C=64/128，设 use_gate_in_kernel=false 并令单 token gate 幅值超过 10.92，检查 Aqk 对角线是否从 4.0 缩到 0.0625，并与 FP32 参考及 FP16 分支对照。
+  fix: 待定（#10468 open，2026-12-27；未见修复 PR；FP16 分支已改为在 FP32 中先算指数差，BF16 分支与 Arch35 同模式未改）
+labels:
+  confidence: documented
+  coverage: NEW
+  discovered: '2026-12-28'
+  stage:
+  - pretrain
+remarks: 同一 issue 的推理侧条目为 INF-3205；本条为训练侧 KDA 前向条目。
+evidence:
+- url: https://gitcode.com/cann/ops-transformer/issues/10468
+  kind: gitcode_issue
+relations:
+- kind: cross
+  target: INF-3205
+original:
+  mechanism: 'cann/ops-transformer issue #10468（open，2026-12-27，master 66fb76aed）：chunk_kda_fwd 在 Ascend 910_93（Atlas A3）/Arch22、BF16 输入、use_gate_in_kernel=false 路径下，将 chunk 内 gate 按每 16 行一个 band 取中点 ref，拆成 2^{G_i-G_ref} 与 2^{G_ref-G_j} 两个因子。chunk_kda_fwd_prepare_vector.h:319-327 的 ComputeClampedExp2 对每个因子独立 clamp 到 [-126,120] 后再相乘；g 为自然对数 gate，累积和转 log2 后，当单 token |g|>126/(8*log2(e))≈10.92 时，距 ref 8 行的 q 侧因子被截到 2^120、对应 k 侧因子被截到 2^-126，两者乘积固定 2^-6，而真实对角线应为 1。实测 Aqk[0,0] 从 4.0 变 0.0625，行 1/15 变约 1.7578，只有 ref 行 8 正常；chunk_size=64/128 均复现，Akk、attn_out、qg、kg 和状态更新同样受影响。use_gate_in_kernel=true 且 safe_gate=false 时 gamma<-10.92 也会触发；safe_gate=true 因下界限制不触发。同文件 FP16 分支已用 FP32 指数差规避，Arch35 的 chunk_kda_fwd_prepare_128.h 仍有相同独立 Exp2Clamped 模式（未在 A5 验证）。推理库 INF-3205 已据同一 issue 收录；训练侧使用同一前向算子，故新建训练条目并 cross 关联。'
+  source: cann/ops-transformer issue https://gitcode.com/cann/ops-transformer/issues/10468 （open，2026-12-27；未见修复 PR）
+  behavior: 在 Ascend 910_93（A3）上用 Arch22 BF16 训练或运行 chunk_kda_fwd，当单 token 的 gate 衰减幅值超过约 10.92（use_gate_in_kernel=false，或 safe_gate=false 且 gamma<-10.92）时，每个 16 行 band 中远离中点的对角线 Aqk 被静默缩小到 2^-6（例如 4.0 变 0.0625），Akk、attn_out、qg、kg 与状态更新一起偏离；接口正常返回，loss 不会报错，只有对拍或与 FP32/FP16 分支对照才发现精度已毁。
+  trigger_surface: Ascend 910_93（Atlas A3）/Arch22 + CANN 9.2.1 + chunk_kda_fwd BF16，chunk_size=64 或 128，use_gate_in_kernel=false 或 safe_gate=false，单 token gate 幅值 >10.92
+  discovery: 2026-12-28 每日扫描
+migration:
+  method: scan
+  scanned: '2026-12-28'

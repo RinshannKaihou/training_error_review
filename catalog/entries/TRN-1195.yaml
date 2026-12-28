@@ -1,0 +1,45 @@
+id: TRN-1195
+legacy_ids: []
+slug: opsnn_fetch_eventid_alias_event0
+aliases: []
+title: AscendC FetchEventID 不占位致事件ID别名
+kind: 故障
+status: pending_audit
+cause:
+  behavior: TPipe::FetchEventID 只读 sff0 首空闲位而不置 eventOccupy，同一流水线连续调用恒返回 EVENT_ID0；7 个核函数 17 组本应独立的 ping/pong 句柄静默别名，另有跨事件池错配。
+  objects:
+  - component: TPipe FetchEventID 与7核函数
+    stack: cann
+    subsystem: 算子/内核
+effect:
+  detail: 310P3/910A/910B4 连续两次 FetchEventID(MTE2_V) 均返回 [0,0]（AllocEventID 为 [0,1]）；涉及 add_rms_norm Fp32、renorm、inplace_apply_ada_max 等 7 核，多缓冲同步失效可错值，无报错。
+  objects:
+  - 数值结果
+  - 隐状态
+  - 训练信号
+  visibility: 静默错误
+mitigation:
+  detect: 在 Ascend 310P3/910A/910B4 上编译最小 AscendC 核，连续两次 GetTPipePtr()->FetchEventID(HardEvent::MTE2_V) 回读返回值是否为 [0,0]，并对照 AllocEventID 的 [0,1]；再对列出 7 个核函数跑 racecheck 或双缓冲对比。
+  fix: 待定（#13917 open，2026-12-27；建议改用 AllocEventID 并配套 ReleaseEventID，同时修正 ms_deform_attn_310p 的事件池；未见修复 PR）
+labels:
+  confidence: documented
+  coverage: var
+  discovered: '2026-12-28'
+  stage:
+  - shared
+remarks: 与 TRN-1183 共享事件 ID 冲突导致同步提前放行/读脏 UB 的机制；本条为 FetchEventID 不占位引发的句柄别名与跨池错配。
+evidence:
+- url: https://gitcode.com/cann/ops-nn/issues/13917
+  kind: gitcode_issue
+relations:
+- kind: var
+  target: TRN-1183
+original:
+  mechanism: 'cann/ops-nn issue #13917（open，2026-12-27，代码基线 454718679c212ddff5dae84da87e500125f744d2）：AscendC kernel_tpipe_impl.h 的 TPipe::FetchEventID(HardEvent) 仅通过 sff0(ptr->eventOccupy) 读取首个空闲位，不调用 sbitset1 标记占用；只有 AllocEventID<HardEvent>() 会置占用位。因此对同一流水线对连续多次调用 FetchEventID 始终返回相同 EVENT_ID0，本应独立的 ping/pong 或多阶段句柄静默碰撞。issue 在 HEAD 上列出 7 个文件共 17 组遗漏：norm/add_rms_norm_single_n.h 的 ProcessFp32（MTE2_V×2，200/203 行，Fp16/Bf16 已改）、group_norm_silu_quant 的 regbase_many_tiny_groups、renorm_sm_cr_packed、renorm_sm_st_pipelined、renorm_sm_tl_stable、inplace_apply_ada_max、scaled_masked_softmax_grad_v2_large_headdim；另有 ms_deform_attn_310p.h:909-925 从 V_MTE2 池取 ID 却用于 SetFlag/WaitFlag<V_MTE3> 的跨池错配（310P 开 --cce-auto-sync=on 时暂时被编译器 PIPE_V 屏障遮蔽，关闭自动同步暴露）。issue 给出最小核在 Ascend 310P3/910A/910B4 上连续两次 FetchEventID(MTE2_V) 回读 [0,0]、改 AllocEventID 为 [0,1]；并称同类别名机制已在 310P3/910A/910B4 真机复现验证。issue 核验 CANN 8.3.RC1/9.1.0/9.2.1 头文件。与 TRN-1183（AllocEventID 循环泄漏耗尽回绕）同属事件句柄冲突致同步提前放行，但本条缺陷是 FetchEventID 不置占位位。'
+  source: cann/ops-nn issue https://gitcode.com/cann/ops-nn/issues/13917 （open，2026-12-27；未见修复 PR）
+  behavior: 在 Ascend 310P3/910A/910B4 上训练或运行 add_rms_norm、renorm、inplace_apply_ada_max、scaled_masked_softmax_grad_v2 等核函数（尤其关闭 auto-sync 或依赖多缓冲 ping/pong）时，多个本应独立的 HardEvent 事件句柄实际都指向 EVENT_ID0，流水同步可能提前放行并读到未完成的 UB 数据；算子正常返回、无报错，输入/梯度静默错值或时序相关不稳定。
+  trigger_surface: Ascend 310P3/910A/910B4 + CANN 8.3.RC1/9.1.0/9.2.1 + 7 个 ops-nn 核函数（add_rms_norm Fp32、group_norm_silu_quant、renorm×3、inplace_apply_ada_max、scaled_masked_softmax_grad_v2）及 ms_deform_attn_310p
+  discovery: 2026-12-28 每日扫描
+migration:
+  method: scan
+  scanned: '2026-12-28'

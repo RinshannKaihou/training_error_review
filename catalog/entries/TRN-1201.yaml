@@ -1,0 +1,45 @@
+id: TRN-1201
+legacy_ids: []
+slug: msswift_react_template_list_membership_bypass
+aliases: []
+title: ms-swift ReAct 模板列表误判跳过工具格式
+kind: 故障
+status: pending_audit
+cause:
+  behavior: 18 个非 ReAct 模板与 _swift_prepare_inputs 用 keyword in content；合并 assistant 后 content 为 list，in 恒 False，静默绕过 ReAct 格式化。
+  objects:
+  - component: agent 模板 ReAct 判断
+    stack: ms-swift
+    subsystem: 分词/模板
+effect:
+  detail: v4 合并 assistant（narration+tool_call）分段后不识别 Action，改用原生 tool_response 标签并丢 followup；影响 hermes/deepseek/glm/llama 等 18 模板。
+  objects:
+  - 输入编码
+  - 训练样本流
+  - 训练信号
+  visibility: 静默错误
+mitigation:
+  detect: 在 v4 ms-swift 中用含 narration+tool_call 的连续 assistant 消息加后续 tool/user 轮构造样本，走 Template._swift_prepare_inputs 与 18 个非 ReAct agent 模板，检查渲染是否仍生成 ReAct Observation 格式及 _tool_user_followup 是否正确设置；对照非分段 content 的字符串路径。
+  fix: 修复 PR https://github.com/modelscope/ms-swift/pull/10938 （open，2026-12-27；跨 merged assistant 分段检查 ReAct action markers；未合入/发布未核实）
+labels:
+  confidence: documented
+  coverage: NEW
+  discovered: '2026-12-28'
+  stage:
+  - sft
+remarks: ''
+evidence:
+- url: https://github.com/modelscope/ms-swift/issues/10937
+  kind: github_issue
+- url: https://github.com/modelscope/ms-swift/pull/10938
+  kind: github_pr
+relations: []
+original:
+  mechanism: 'modelscope/ms-swift issue #10937（open，2026-12-27，main cf97376c0，v4 默认 CLI）：当 assistant turn 含 narration/thinking 后跟 tool calls 时，Template._swift_prepare_inputs 会把连续 assistant 消息合并成 segments 列表（pre_message[''content'']=[narration, tool_call_str]），以保持 loss/loss_scale 对齐。PR #10203（Gemma4）与 #10284（ReAct 基类）修了一部分，但三处遗漏仍在：1) 18 个支持 ReAct fallback 的非 ReAct agent 模板（hermes、hunyuan_hermes、qwen3_coder、qwen3_5、deepseek_v3_1、deepseek_v4、deepseek_v41、flint、chatglm4、glm4、glm4_5、glm4_7、glm5_1、hy_v3、hy_v3_preview、kimi_k25、ling3、llama3、llama4、minicpm5、minimax_m2、minimax_m3、seed_oss、spark2_5、xing4_0、youtu）仍执行 self.keyword.action in assistant_content and self.keyword.action_input in assistant_content；assistant_content 为 list 时 in 做元素成员判断，恒为 False，静默跳过 ReAct Observation: 格式化，改用原生 <tool_response>/<tool_result>/<response> 标签。2) Template._swift_prepare_inputs 第 1482 行同样用 pre_content 做 in 判断，合并 ReAct assistant turn 后 is_react=False，跳过 _format_react_tool_user_followup 并漏设 _tool_user_followup，导致 _get_last_user_index 等后续逻辑错位。3) 同一列表 check 还在多处复现。结果训练样本的模板渲染/监督目标发生变化但预处理不报错。'
+  source: modelscope/ms-swift issue https://github.com/modelscope/ms-swift/issues/10937 （open，2026-12-27）；修复 PR https://github.com/modelscope/ms-swift/pull/10938 （open，2026-12-27，未合入/未发布）
+  behavior: 在 ms-swift v4 默认模板下训练带 narration/thinking+tool_call 的 ReAct agent 数据时，合并后的 assistant content 是分段列表，18 个非 ReAct agent 模板和预处理都检测不到 Action/Action Input，于是按原生 tool_response/tool_result 标签渲染并跳过多轮 tool/user followup 处理；对话格式和监督位置被静默改变，训练不报错，只有检查 tokenized 样本或与字符串 content 路径对照才发现。
+  trigger_surface: ms-swift v4（main cf97376c0，USE_SWIFT_V5 未设）+ 18 个支持 ReAct fallback 的 agent 模板 + 连续 assistant 消息含 narration/thinking 后接 tool_call 并被合并为 segments 列表
+  discovery: 2026-12-28 每日扫描
+migration:
+  method: scan
+  scanned: '2026-12-28'

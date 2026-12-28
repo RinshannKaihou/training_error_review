@@ -1,0 +1,42 @@
+id: TRN-1198
+legacy_ids: []
+slug: opsnn_embeddingbag_tail_v_mte3_sync_oob
+aliases: []
+title: EmbeddingBag 非对齐尾块缺同步越界污染
+kind: 故障
+status: pending_audit
+cause:
+  behavior: 310P/910A 的 UBToGM 非 32B 对齐尾块先 Duplicate 清零，随后 SetAtomicAdd+DataCopy 缺 V_MTE3 同步；MTE3 读到未清零 UB 脏值并累加到相邻 GM 元素。
+  objects:
+  - component: EmbeddingBag UBToGM 尾块
+    stack: cann
+    subsystem: 算子/内核
+effect:
+  detail: 310P3 CANN 8.3.RC1/9.2.5 92/100 越界污染相邻区间（368 元素 787 vs 10，max_oob_err=777）；910A/CANN 9.1.0 99/100；补 V_MTE3 后 0/100，有效区间 0 错。
+  objects:
+  - 数值结果
+  - 训练信号
+  visibility: 静默错误
+mitigation:
+  detect: 在 Ascend 310P3（CANN 8.3.RC1/9.2.5）与 910A（CANN 9.1.0）上编译最小 AscendC 核，保留 Duplicate(0,mask) 与 SetAtomicAdd+DataCopy 顺序，UB 尾通道预填 777.0、相邻 GM 置 10.0，N=100 检查相邻 GM 是否被污染；补 V_MTE3 对拍。
+  fix: 待定（#13918 open，2026-12-27；建议在 Duplicate 后补 SetFlag/WaitFlag<HardEvent::V_MTE3>；未见修复 PR）
+labels:
+  confidence: documented
+  coverage: NEW
+  discovered: '2026-12-28'
+  stage:
+  - shared
+remarks: ''
+evidence:
+- url: https://gitcode.com/cann/ops-nn/issues/13918
+  kind: gitcode_issue
+relations: []
+original:
+  mechanism: 'cann/ops-nn issue #13918（open，2026-12-27，代码基线 454718679c212ddff5dae84da87e500125f744d2）：在 #if __CCE_AICORE__ < 220（Ascend 310P / 910A）的 UBToGM 尾块写出路径中，index/embedding_bag/op_kernel/embedding_bag_fp16.h 第 269-282 行与 embedding_bag.h 第 266-280 行先通过 Duplicate<C>(tensor[alignLength],0,mask,1,1,1)（PIPE_V）清零非 32B 对齐尾通道，随后立即在 PIPE_MTE3 上 SetAtomicAdd<C>() + DataCopy + SetAtomicNone()，两者之间完全缺少 HardEvent::V_MTE3 同步。PIPE_MTE3 可能在 Duplicate 完成前读出 UB 残留非零脏值并通过 SetAtomicAdd 累加到 GM 中相邻输出元素。issue 核查 CANN 8.3.RC1（dav-m200）、9.2.5（dav-m200）与 9.1.0（dav-c100）在 --cce-auto-sync -mllvm -api-deps-filter 下编译的 ELF，编译不会自动插入 V->MTE3 同步（SET_FLAG(V->MTE3) 数均为 0）。真机最小核 N=100：310P3 CANN 8.3.RC1 与 9.2.5 均 92/100 越界污染（368 元素 787.0 vs 10.0，max_oob_err=777.00），910A CANN 9.1.0 为 99/100（396 元素同样）；在 Duplicate 后补 SetFlag/WaitFlag<V_MTE3> 后全部配置 0/100 污染、0/100 有效区间错误。'
+  source: cann/ops-nn issue https://gitcode.com/cann/ops-nn/issues/13918 （open，2026-12-27；未见修复 PR）
+  behavior: 在 Ascend 310P3 或 910A 上用 EmbeddingBag 处理非 32B 对齐的尾块尺寸时，算子正常返回但相邻 GM 区间被写入脏值（尾通道 777.0 累加到初始 10.0 变 787.0，368~396 个元素被越界污染），表现为 embedding 聚合输出/梯度在相邻元素上出现无法解释的偏移，训练 loss 可能仍看似正常。
+  trigger_surface: Ascend 310P3（CANN 8.3.RC1/9.2.5）或 Ascend 910A（CANN 9.1.0），EmbeddingBag 非 32B 对齐尾块 UBToGM 路径（__CCE_AICORE__<220），float/fp16 路径，--cce-auto-sync 开或关均可
+  discovery: 2026-12-28 每日扫描
+migration:
+  method: scan
+  scanned: '2026-12-28'

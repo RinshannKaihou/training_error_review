@@ -487,3 +487,10 @@ msprobe PyTorch eager 配置 custom_api=['torch.ops.msprobe_demo'] 后 torch.ops
 verl V1 trainer 在 AgentLoopWorkerTQ 进程被 OOM killer 等杀死后，StreamingDataloader.sample() 一直等待该 worker 未完成的 prompts，sync 模式默认无异常、进度停在 running:2/finished:14 且 GPU 0%，colocate_async 同样卡住；属编排假活/无训练步可分析的盲区。
 
 [verl-project/verl #9547](https://github.com/verl-project/verl/issues/9547)
+
+
+## 测试盲区 · flash_attn 分阶段 golden 缓存未区分输入生成设备（2026-12-28）
+
+`flash_attn` 的 pytest 在分阶段执行时可先后以 CPU gen,golden、NPU gen、CPU golden 写入同一输出目录；`inputs_digest` 只记录 seed、键名、形状与类型，生成输入却按参考设备选择 RNG，缓存检查无法区分输入已变，第三步复用旧 `golden.pt` 返回成功。实测第二步同输入在空目录重算 out 有 639/640 个值不同、lse 5/5 不同；自动 ID 在 run,compare 路径还会跳过输入指纹。属测试标杆/输入缓存与比较器盲区，不代表 NPU 计算错误。修复 PR !20823（open）按输入生成设备区分 golden 缓存并校验保存指纹。
+
+[cann/ops-transformer #10472](https://gitcode.com/cann/ops-transformer/issues/10472) · [cann/ops-transformer !20823](https://gitcode.com/cann/ops-transformer/merge_requests/20823)

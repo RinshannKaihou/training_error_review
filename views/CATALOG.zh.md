@@ -3,13 +3,13 @@
 > 本文件由 `python3 tools/catalog_tool.py build` 从 `catalog/entries/*.yaml` 生成，**不要手改**。
 > 字段说明见 `catalog/SCHEMA.md`，受控词表见 `catalog/vocab.yaml`。
 
-共 1188 条；状态：active 1131、merged 4、pending_audit 21、retired 32
+共 1199 条；状态：active 1131、merged 4、pending_audit 32、retired 32
 
 | 原因子系统 | 条数 |
 |---|---|
 | 硬件 | 9 |
-| 算子/内核 | 431 |
-| 编译器 | 90 |
+| 算子/内核 | 438 |
+| 编译器 | 91 |
 | 运行时/执行 | 23 |
 | 集合通信 | 26 |
 | 并行切分 | 47 |
@@ -17,9 +17,9 @@
 | 调度/服务 | 2 |
 | 输出解析 | 2 |
 | 解码/采样 | 4 |
-| 量化 | 55 |
+| 量化 | 56 |
 | 位置编码 | 16 |
-| 分词/模板 | 18 |
+| 分词/模板 | 19 |
 | 模型定义 | 22 |
 | 权重/检查点 | 60 |
 | 数据管线 | 54 |
@@ -28,7 +28,7 @@
 | MoE路由 | 38 |
 | 重计算/卸载 | 24 |
 | RL训练回路 | 130 |
-| 观测/评测 | 23 |
+| 观测/评测 | 24 |
 | 配置/参数 | 4 |
 | 构建/发布 | 1 |
 | 待定 | 1 |
@@ -5063,6 +5063,87 @@
 - **改进措施**：检测 在 Ascend 950PR 上用 fla_npu.ops.ascendc.chunk_kda_fwd 开启 output_final_state=True、非零载荷，分别跑 C64 V2（BF16/FP16）与 V1 arch35（BF16/FP16）多组 T/H/K=V=128 输入，逐槽与 CPU FP64 参考比对 final_state 的 matched_ratio/rel_L2，其余输出槽作对照。；修复 修复 PR https://github.com/flashserve/flash-linear-attention-npu/pull/1777（open，2026-12-26；A5 V1/C64 V2 终态改为按原始 K、V、beta 与 FP32 门控累加值单独递推，保留 FP32 final_state 精度；未合入/发布未核实）
 - **来源**：https://github.com/flashserve/flash-linear-attention-npu/issues/1570；https://github.com/flashserve/flash-linear-attention-npu/issues/1571；https://github.com/flashserve/flash-linear-attention-npu/pull/1777
 
+### TRN-1191 `ops_transformer_ffnv2_msd_weight_offset_wrap` FFNV2 W8A16 MoE 专家权重偏移回绕
+
+`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-28
+
+- **原因对象**：算子/内核 / cann / FFNV2 MSD 权重偏移
+- **原因行为**：W8A16 MoE MSD 路径的 w1CoreOffset/w2CoreOffset 与相关 GM 偏移用 uint32，专家数大时 32 位回绕，专家 128 读到专家 0 的权重。
+- **影响对象**：数值结果；隐状态；训练信号（静默错误）
+- **影响详情**：Ascend 910B3、E=130、W8A16 MoE：修复前专家 128 输出与专家 0 相同（均 2.00），仅改第一/二层权重后分别得 6.00/10.00；E=4 对照正常；无报错。
+- **改进措施**：检测 在 Ascend 910B3 上构造 E>128 的 FFNV2 W8A16 MoE，固定其余专家只修改专家 128 的 w1/w2，逐专家对比输出是否退化为专家 0，并检查 GM 偏移是否 64 位。；修复 修复 PR https://gitcode.com/cann/ops-transformer/merge_requests/20817 （open，2026-12-27；权重偏移与 MSD 相关 GM 偏移改 uint64，910B3 E=130 验证；未合入/发布未核实）
+- **来源**：https://gitcode.com/cann/ops-transformer/issues/9967；https://gitcode.com/cann/ops-transformer/merge_requests/20817
+- **关联**：cross:INF-2899
+
+### TRN-1192 `ops_transformer_chunk_kda_bf16_band_clamp` ChunkKdaFwd BF16 分带门控截断对角缩 1/64
+
+`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-28
+
+- **原因对象**：算子/内核 / cann / chunk_kda_fwd prepare
+- **原因行为**：Arch22 BF16 prepare 把 band 两侧因子各自 clamp 到 [-126,120] 再相乘；|g|>10.92 时上界截为 2^120、下界截为 2^-126，乘积固定 2^-6，真实值应为 1。
+- **影响对象**：数值结果；隐状态；训练信号（静默错误）
+- **影响详情**：910_93/A3 Arch22 BF16 C64/C128，use_gate_in_kernel=false 或 safe_gate=false、|g|>10.92 时 Aqk[0,0] 4.0→0.0625、行1/15→1.7578，Akk/attn_out/状态偏离且无报错。
+- **改进措施**：检测 在 Ascend 910_93（A3）上用 Arch22 BF16 chunk_kda_fwd、K=V=128、C=64/128，设 use_gate_in_kernel=false 并令单 token gate 幅值超过 10.92，检查 Aqk 对角线是否从 4.0 缩到 0.0625，并与 FP32 参考及 FP16 分支对照。；修复 待定（#10468 open，2026-12-27；未见修复 PR；FP16 分支已改为在 FP32 中先算指数差，BF16 分支与 Arch35 同模式未改）
+- **来源**：https://gitcode.com/cann/ops-transformer/issues/10468
+- **关联**：cross:INF-3205
+
+### TRN-1193 `mindspore_layernormgradgrad_fp16_half_accum_zero` MindSpore LayerNormGradGrad FP16 梯度归零停滞
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-28
+
+- **原因对象**：算子/内核 / mindspore / AICPU LayerNormGradGrad
+- **原因行为**：DT_FLOAT16 分支直接以 Eigen::half 做除法和累加：g_num>65504 时 static_cast<half>(g_num) 变 +inf，sum2~sum7 全 0；常规维度累加停滞。
+- **影响对象**：梯度；模型权重；训练信号（静默错误）
+- **影响详情**：Ascend 910B3、CANN 8.5.0.alpha002、g_num=65536 时 sum 全 0（应1.5）；g_num=4096 停在1.0（应1.5，误差>33%）；原生 __fp16 复现，算子无报错。
+- **改进措施**：检测 在 Ascend 910B3 的 MindSpore AICPU 路径用 DT_FLOAT16 输入调用 LayerNormGradGrad，覆盖 g_num=256*256=65536 与 4096，逐元素对比 sum2~sum7 与 FP32 累加参考；检查是否有全 0 或停在 fp16 可表示步长。；修复 待定（#30024 open，2026-12-27；正文建议 DT_FLOAT16 内部用 float 累加 sum2~sum7，最后统一除以 float(g_num) 再写回 half；未见修复 PR）
+- **来源**：https://atomgit.com/mindspore/mindspore/issues/30024
+
+### TRN-1194 `ops_transformer_megamoe_eventid7_autosync_collision` MegaMoE 手动 EVENT_ID7 撞编译器保留槽
+
+`故障` · `pending_audit` · `pretrain` · `documented` · `var` · 发现 2026-12-28
+
+- **原因对象**：算子/内核 / cann / MegaMoE A3 dedup kernel
+- **原因行为**：ccec 在 --cce-auto-sync=on 下保留 EVENT_ID7；核内又手发同号 SetFlag<MTE2_S>(EVENT_ID7)，令牌提前消费致 PIPE_S 读脏 UB。
+- **影响对象**：数值结果；隐状态；训练信号（静默错误）
+- **影响详情**：Ascend 910B4、CANN 9.2.1、--cce-auto-sync=on，N=100 最小核 100/100 读脏 UB（-999 vs 期望123）；仅将手动 EVENT_ID7 改 EVENT_ID5，318-word 二进制仅 1 字变化，0/100 读脏。
+- **改进措施**：检测 在 Ascend 910B4/CANN 9.2.1 上用 --cce-auto-sync=on -mllvm -api-deps-filter 编译含手动 SetFlag<MTE2_S>(EVENT_ID7) 与后续大块 DataCopy/GetValue 的最小核，重复 N=100 检查 GetValue 是否读到 -999；对照改 EVENT_ID5 与 TPipe::AllocEventID。；修复 待定（#10471 open，2026-12-27；建议避开编译器保留的 EVENT_ID7 或改用 AllocEventID 分配；未见修复 PR）
+- **来源**：https://gitcode.com/cann/ops-transformer/issues/10471
+- **关联**：var:TRN-1183
+
+### TRN-1195 `opsnn_fetch_eventid_alias_event0` AscendC FetchEventID 不占位致事件ID别名
+
+`故障` · `pending_audit` · `shared` · `documented` · `var` · 发现 2026-12-28
+
+- **原因对象**：算子/内核 / cann / TPipe FetchEventID 与7核函数
+- **原因行为**：TPipe::FetchEventID 只读 sff0 首空闲位而不置 eventOccupy，同一流水线连续调用恒返回 EVENT_ID0；7 个核函数 17 组本应独立的 ping/pong 句柄静默别名，另有跨事件池错配。
+- **影响对象**：数值结果；隐状态；训练信号（静默错误）
+- **影响详情**：310P3/910A/910B4 连续两次 FetchEventID(MTE2_V) 均返回 [0,0]（AllocEventID 为 [0,1]）；涉及 add_rms_norm Fp32、renorm、inplace_apply_ada_max 等 7 核，多缓冲同步失效可错值，无报错。
+- **改进措施**：检测 在 Ascend 310P3/910A/910B4 上编译最小 AscendC 核，连续两次 GetTPipePtr()->FetchEventID(HardEvent::MTE2_V) 回读返回值是否为 [0,0]，并对照 AllocEventID 的 [0,1]；再对列出 7 个核函数跑 racecheck 或双缓冲对比。；修复 待定（#13917 open，2026-12-27；建议改用 AllocEventID 并配套 ReleaseEventID，同时修正 ms_deform_attn_310p 的事件池；未见修复 PR）
+- **来源**：https://gitcode.com/cann/ops-nn/issues/13917
+- **关联**：var:TRN-1183
+
+### TRN-1198 `opsnn_embeddingbag_tail_v_mte3_sync_oob` EmbeddingBag 非对齐尾块缺同步越界污染
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-28
+
+- **原因对象**：算子/内核 / cann / EmbeddingBag UBToGM 尾块
+- **原因行为**：310P/910A 的 UBToGM 非 32B 对齐尾块先 Duplicate 清零，随后 SetAtomicAdd+DataCopy 缺 V_MTE3 同步；MTE3 读到未清零 UB 脏值并累加到相邻 GM 元素。
+- **影响对象**：数值结果；训练信号（静默错误）
+- **影响详情**：310P3 CANN 8.3.RC1/9.2.5 92/100 越界污染相邻区间（368 元素 787 vs 10，max_oob_err=777）；910A/CANN 9.1.0 99/100；补 V_MTE3 后 0/100，有效区间 0 错。
+- **改进措施**：检测 在 Ascend 310P3（CANN 8.3.RC1/9.2.5）与 910A（CANN 9.1.0）上编译最小 AscendC 核，保留 Duplicate(0,mask) 与 SetAtomicAdd+DataCopy 顺序，UB 尾通道预填 777.0、相邻 GM 置 10.0，N=100 检查相邻 GM 是否被污染；补 V_MTE3 对拍。；修复 待定（#13918 open，2026-12-27；建议在 Duplicate 后补 SetFlag/WaitFlag<HardEvent::V_MTE3>；未见修复 PR）
+- **来源**：https://gitcode.com/cann/ops-nn/issues/13918
+
+### TRN-1199 `opsnn_lpnormv2_near_integer_p_template_offset` LpNormV2 近整数 p 错派整数模板致范数偏移
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-28
+
+- **原因对象**：算子/内核 / cann / lp_norm_v2 arch35 tiling
+- **原因行为**：arch35 Host 用 Isclose(p,1/2/3,1e-6) 把邻近整数的合法非整数 p 派到整数模板；p≈1/2 丢指数偏置改算 L1/L2，p≈3 混用 recp=1/p 与硬编码 |x|^3，破坏正齐次性。
+- **影响对象**：数值结果；训练信号（静默错误）
+- **影响详情**：950PR、fp32 [16,256]、p=1.0000009：12915.5420 vs 参考 12915.4760（+70.83 ULP，rmseR=134.615）；[1,65536] 达 +108.89 ULP；p≈3 反向偏移；72 个合法 FP32 p 受影响，接口正常返回。
+- **改进措施**：检测 在 Ascend 950PR/arch35 上用 fp32 输入（如 [16,256]、[8,4096]、[1,65536]）调用 aclnnNorm/aclnnLinalgVectorNorm，取 p 在 1/2/3 附近 1e-6 内的合法非整数值（如 1.0000009、2.0000018、3.0000027），与 FP64 CPU/GPU 参考比对 ULP 与 rmseR，并检查 p≈3 的正齐次性。；修复 待定（#13895 open，2026-12-27；建议仅精确 p==1/2/3 走整数特化，并修正 HandleP3 的 recp 与硬编码 |x|^3；未见修复 PR）
+- **来源**：https://gitcode.com/cann/ops-nn/issues/13895
+
 ## 编译器
 
 ### TRN-0016 `triton_autotune_rank_divergent_tiling` Triton autotune 使各 rank 归约 tiling 分叉
@@ -6106,6 +6187,17 @@
 - **影响详情**：950DT/bf16 [256,3072]、idx[2048]：x[idx] 与 index_select 均 20/20 错，max_abs≈4.86、num_mismatch≈46050/6291456；单卡复现，跨 seed 状态累积，首个 seed 偶尔正确。
 - **改进措施**：检测 在 Ascend 950DT 上以 TORCHINDUCTOR_NPU_BACKEND=triton_experimental 编译 x[idx] 与 torch.index_select(x,0,idx)，bf16 x[256,3072]、int64 idx[2048]，重复多 seed 与同输入多轮执行，逐元素对比 eager；观察是否状态累积且首轮偶发通过。；修复 待定（#6382 closed，2026-12-26；正文给出修复方向：为 aten.index_select 注册 npu_index_select 复用 npu_lowering_index_select，并将 x[idx] 简单前导维 gather 路由到该 indirect_indexing lowering；未见关联 PR/合入，发布未核实）
 - **来源**：https://gitcode.com/Ascend/pytorch/issues/6382
+
+### TRN-1196 `torchair_shared_weight_broadcast_backward_rounding` TorchAir 共享权重广播反向与舍入梯度错
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-28
+
+- **原因对象**：编译器 / torchair / matmul_backward/Pow/Cast
+- **原因行为**：matmul_backward GE converter 对共享二维右矩阵的广播反向未按两侧 mask 归约且丢连续 Cast 舍入；AOT 平方反向 pow(x,1.0) 未保留 FP32 原值，梯度偏离参考。
+- **影响对象**：梯度；模型权重；训练信号（静默错误）
+- **影响详情**：910B2、TorchAir e1cf55b6、CANN 9.2：原版 4 个共享权重用例 3 失败、连续 Cast 2 用例均败；改后 6/6 通过。共享投影 216 行/134632 结果与 CPU 一致；去掉一次幂处理后 48 个梯度 26 个不同（max_abs≈5.96e-8）。
+- **改进措施**：检测 在 Ascend 910B2 + TorchAir 上跑 tests/st/torchair_gradient_and_rounding_st.py -k 'shared_weight or roundtrip or float_power or boolean_mask_and_index'，覆盖共享权重广播反向、连续 Cast 往返、平方反向及单侧求导，逐结果与 CPU 参考比对。；修复 修复 PR https://gitcode.com/Ascend/torchair/merge_requests/4328 （open，2026-12-27；需配套 torch_npu/op-plugin 路由分解改动，仅本 PR 不补全跨仓实现；未合入/发布未核实）
+- **来源**：https://gitcode.com/Ascend/torchair/issues/1133；https://gitcode.com/Ascend/torchair/merge_requests/4328
 
 ## 运行时/执行
 
@@ -7788,8 +7880,8 @@
 - **原因行为**：启动检查只比较 QAT 与 rollout 的 mode 集合，不看 linear/moe 各组覆盖；linear:null 或 moe:null 的部分配置被放行，QAT 却对全部可量化 linear 开伪量化。
 - **影响对象**：模型权重；训练信号（静默错误）
 - **影响详情**：linear:null,moe:MXFP8 或 moe:null 时 exporter 只量部分模块，启动检查仍 PASSED；配置枚举显示 QAT 与 rollout 对 24 个 HF 权重不一致（全量 MXFP8 为 0），训练见到的模型与 rollout 分布静默偏离。
-- **改进措施**：检测 枚举 rollout.quantization.linear/moe 为 null 的部分配置，比较启动检查结果与导出/QAT 实际量化模块集合；检查 group_linear/group_moe 覆盖与 ignore 列表是否一致。；修复 待定（#9312 open，2026-12-16；建议启动检查拒绝线性/专家部分未量化的 mode 配置，或按 rollout 覆盖自动禁用对应 QAT 量化器；未见 PR）
-- **来源**：https://github.com/verl-project/verl/issues/9312
+- **改进措施**：检测 枚举 rollout.quantization.linear/moe 为 null 的部分配置，比较启动检查结果与导出/QAT 实际量化模块集合；检查 group_linear/group_moe 覆盖与 ignore 列表是否一致。；修复 修复 PR https://github.com/verl-project/verl/pull/9579 （open，2026-12-27；拒绝 MoE-only MXFP8 配置或要求 ignore 列出 dense 模块；未合入/发布未核实）
+- **来源**：https://github.com/verl-project/verl/issues/9312；https://github.com/verl-project/verl/issues/9578；https://github.com/verl-project/verl/pull/9579
 
 ### TRN-1032 `opsnn_swiglu_mx_quant_non_tail_axis_mode_fallback` swiglu_mx_quant 非尾轴 mode 2/3 回落 mode0
 
@@ -7940,6 +8032,17 @@
 - **改进措施**：检测 在 910B3/CANN 9.2.1 A8W4 MSD NZ 上跑 M=1,K=16,N=64,E=1 与 M=191,K=2048,N=1472,E=5（K分4组）多 tensor 用例，对有效行 INT8 输出和 FP32 scale 与独立 CPU 参考比对并检查非有限 scale。；修复 修复 PR https://gitcode.com/cann/ops-transformer/merge_requests/19345（open，2026-12-10，重写 A8W4 MSD 调度并修 K 尾与多 tensor 专家基址；发布未核实）
 - **来源**：https://gitcode.com/cann/ops-transformer/issues/10385
 - **关联**：cross:INF-2650
+
+### TRN-1197 `opsnn_fakequant_cachemask_output_index_mismatch` FakeQuantAffineCachemask 输出索引配置错位
+
+`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-28
+
+- **原因对象**：量化 / cann / FakeQuantCachemask 配置
+- **原因行为**：ascend910b/910_93/kirin9030/kirinx90 的 binary.json 中 12 个 mask 输出 index 写成 0 应为 1，与 OpDef 及 350/950 配置不一致，mask/y 槽映射错误。
+- **影响对象**：数值结果；训练信号（静默错误）
+- **影响详情**：PR 逐条解析 6 平台 36 个 op_list 条目，修复前 12 条 mask index 与 OpDef 不匹配，修复后 36/36 匹配；仅静态配置核对，未跑 NPU，实际错值形态未实测。
+- **改进措施**：检测 逐条解析各平台 binary.json 的 op_list，对照 FakeQuantAffineCachemask OpDef 检查 y/mask 输出名称与 index；在 910B/910_93 上跑 FakeQuantAffineCachemask 前反向并检查返回的 mask 是否为预期布尔掩码。；修复 修复 PR https://gitcode.com/cann/ops-nn/merge_requests/21846 （open，2026-12-27；改 4 份 binary.json 共 12 个 mask index 0→1；静态核对 36/36，未运行 NPU 测试；未合入/发布未核实）
+- **来源**：https://gitcode.com/cann/ops-nn/issues/13869；https://gitcode.com/cann/ops-nn/merge_requests/21846
 
 ## 位置编码
 
@@ -8324,6 +8427,17 @@
 - **影响详情**：bd4f3b6 CPU：inference Hello! 58 ids vs native 154；training+reasoning 72 vs 168，均不相等；提示/监督边界、token IDs 与 supervised targets 偏移；v4 旧栈同类。
 - **改进措施**：检测 用 Muse-Glimmer-1.5-30B 的 processor 自带 apply_chat_template 与 ms-swift V5/V4 build_template 对同一 messages（INFER/TRAIN、带 reasoning_content、system、多轮、含转义 <|）分别编码，断言 template.encode 的 input_ids 与 native 逐 token 相等并核对 prompt mask 与监督区间。；修复 已修复：PR https://github.com/modelscope/ms-swift/pull/10929（v5）与 https://github.com/modelscope/ms-swift/pull/10930（v4 legacy）均于 2026-12-26 merged；V5 注册 muse_glimmer_1_5 并渲染 checkpoint 原生 Jinja，仅 Muse-Glimmer-1.5-30B 路由新模板，1.0 不变；CPU 回归 4/4 fail→4/4 pass，未跑 30B 权重/GPU，发布未核实
 - **来源**：https://github.com/modelscope/ms-swift/issues/10928；https://github.com/modelscope/ms-swift/pull/10929；https://github.com/modelscope/ms-swift/pull/10930
+
+### TRN-1201 `msswift_react_template_list_membership_bypass` ms-swift ReAct 模板列表误判跳过工具格式
+
+`故障` · `pending_audit` · `sft` · `documented` · `NEW` · 发现 2026-12-28
+
+- **原因对象**：分词/模板 / ms-swift / agent 模板 ReAct 判断
+- **原因行为**：18 个非 ReAct 模板与 _swift_prepare_inputs 用 keyword in content；合并 assistant 后 content 为 list，in 恒 False，静默绕过 ReAct 格式化。
+- **影响对象**：输入编码；训练样本流；训练信号（静默错误）
+- **影响详情**：v4 合并 assistant（narration+tool_call）分段后不识别 Action，改用原生 tool_response 标签并丢 followup；影响 hermes/deepseek/glm/llama 等 18 模板。
+- **改进措施**：检测 在 v4 ms-swift 中用含 narration+tool_call 的连续 assistant 消息加后续 tool/user 轮构造样本，走 Template._swift_prepare_inputs 与 18 个非 ReAct agent 模板，检查渲染是否仍生成 ReAct Observation 格式及 _tool_user_followup 是否正确设置；对照非分段 content 的字符串路径。；修复 修复 PR https://github.com/modelscope/ms-swift/pull/10938 （open，2026-12-27；跨 merged assistant 分段检查 ReAct action markers；未合入/发布未核实）
+- **来源**：https://github.com/modelscope/ms-swift/issues/10937；https://github.com/modelscope/ms-swift/pull/10938
 
 ## 模型定义
 
@@ -9169,8 +9283,8 @@
 - **原因行为**：BaseConverter 在 --num-layer-list 非均匀时按 layer_list 建本地索引，--noop-layers 归属却按 num_layers//pp_size 均匀划分；可删错层或 KeyError。
 - **影响对象**：模型权重（静默错误）
 - **影响详情**：2 PP、12 层、--num-layer-list 8,4、--noop-layers 9：均匀口径把 noop 定位到 stage1 本地 3，实际层 9 在 stage1 本地 1；移除错层后转换继续，权重与配置错位。
-- **改进措施**：检测 用非均匀 --num-layer-list + --noop-layers 对比转换前后实际保留层号与层索引映射；检查是否落到错误 PP stage。；修复 修复 PR https://gitcode.com/Ascend/MindSpeed-LLM/merge_requests/5384（open，2026-12-16；按实际 PP 层偏移定位 noop 层，未发布）
-- **来源**：https://gitcode.com/Ascend/MindSpeed-LLM/issues/2026；https://gitcode.com/Ascend/MindSpeed-LLM/merge_requests/5384
+- **改进措施**：检测 用非均匀 --num-layer-list + --noop-layers 对比转换前后实际保留层号与层索引映射；检查是否落到错误 PP stage。；修复 修复 PRs https://gitcode.com/Ascend/MindSpeed-LLM/merge_requests/5384 （open，2026-12-16）与 https://gitcode.com/Ascend/MindSpeed-LLM/merge_requests/5411 （open，2026-12-27，按累计层偏移覆盖通用/DeepSeek4/Mg2Hf）；均未合入/发布未核实
+- **来源**：https://gitcode.com/Ascend/MindSpeed-LLM/issues/2026；https://gitcode.com/Ascend/MindSpeed-LLM/merge_requests/5384；https://gitcode.com/Ascend/MindSpeed-LLM/merge_requests/5411
 
 ### TRN-0999 `trl_ref_adapter_copy_skips_default_weights` TRL 参考 adapter 复制跳过 .default 权重
 
@@ -13501,6 +13615,17 @@
 - **改进措施**：检测 对每轮 refit_runs 历史断言 finite kl 与 k3_kl<阈值；检查退出码与逐轮记录一致性。；修复 修复 PR https://github.com/verl-project/verl/pull/8564（open 2026-11-05）：校验每个已记录轮次（finite kl/k3_kl + k3_kl<--max-k3-kl），任一轮失败即失败并报轮号与指标；29 项 CPU 回归（原始脚本 27 失败/2 过）。未合。
 - **来源**：https://github.com/verl-project/verl/pull/8564
 
+### TRN-1200 `msswift_compute_acc_cu_seqlens_cross_boundary` ms-swift padding_free seq_acc 跨样本配对
+
+`故障` · `pending_audit` · `sft；pretrain` · `documented` · `NEW` · 发现 2026-12-28
+
+- **原因对象**：观测/评测 / ms-swift / compute_acc 指标
+- **原因行为**：compute_acc(seq, cu_seqlens) 先移位 labels/preds，却用未调整 cu_seqlens 切 masks，把序列 i 末 token 预测与 i+1 首 token 标签配对。
+- **影响对象**：指标/日志；测试判定（静默错误）
+- **影响详情**：padding_free+seq 模式下首 token 被监督（pretraining、--loss_scale all、completion_only_loss=False）或含 1-token 序列时，seq_acc 被跨边界配对污染；标准 SFT mask=-100 时隐藏；CPU 复现。
+- **改进措施**：检测 在 CPU 上构造两条各 4 token 的 packed batch，分别以 padded（[2,4]）与 padding_free（[1,8]+cu_seqlens=[0,4,8]）调用 swift.metrics.compute_acc(acc_strategy='seq')，令首 token 有监督，比较两者 seq_acc 是否一致。；修复 修复 PR https://github.com/modelscope/ms-swift/pull/10935 （open，2026-12-27；调整 cu_seqlens 对应的 masks 边界以排除跨序列配对；未合入/发布未核实）
+- **来源**：https://github.com/modelscope/ms-swift/issues/10934；https://github.com/modelscope/ms-swift/pull/10935
+
 ## 配置/参数
 
 ### TRN-0024 `training_args_env_leak_sticky_bf16_precision` TrainingArguments 环境变量泄漏使 fp32 配置沿用 bf16
@@ -13522,8 +13647,8 @@
 - **原因行为**：参数声明后从未被消费（死参数）或被硬编码覆盖：ms-swift --mtp_shared_weights 无 consumer；verl 用硬编码 value_model 覆盖 critic model_type；另有多个同型键。
 - **影响对象**：模型权重；性能/资源（静默错误）
 - **影响详情**：无报错、无日志差：ms-swift 训出 N 层独立 MTP 权重而非部署用的单层重复 drafter；verl 自定义 critic 引擎静默退回 stock；SP、FSDP2、router replay 等设置静默不生效，曾被误读成显存容量问题。
-- **改进措施**：检测 待定；修复 待定
-- **来源**：https://github.com/modelscope/ms-swift/issues/9936；https://github.com/verl-project/verl/issues/7460；https://github.com/verl-project/verl/issues/7463；https://github.com/verl-project/verl/issues/7462；https://github.com/verl-project/verl/issues/7476；https://github.com/huggingface/trl/issues/6791；https://github.com/verl-project/verl/pull/7597；https://github.com/verl-project/verl/issues/7662；https://github.com/NVIDIA/Megatron-LM/issues/9376；https://gitcode.com/Ascend/MindSpeed-LLM/issues/2029
+- **改进措施**：检测 待定；修复 修复 PR https://gitcode.com/Ascend/MindSpeed-LLM/merge_requests/5412 （open，2026-12-27；统一 12 组废弃参数迁移并追踪显式 CLI 传参；未合入/发布未核实）
+- **来源**：https://github.com/modelscope/ms-swift/issues/9936；https://github.com/verl-project/verl/issues/7460；https://github.com/verl-project/verl/issues/7463；https://github.com/verl-project/verl/issues/7462；https://github.com/verl-project/verl/issues/7476；https://github.com/huggingface/trl/issues/6791；https://github.com/verl-project/verl/pull/7597；https://github.com/verl-project/verl/issues/7662；https://github.com/NVIDIA/Megatron-LM/issues/9376；https://gitcode.com/Ascend/MindSpeed-LLM/issues/2029；https://gitcode.com/Ascend/MindSpeed-LLM/merge_requests/5412
 - **关联**：var:TRN-0055
 
 ### TRN-0246 `fsdp_engine_dtype_config_ignored_rollout_trainer_split` verl FSDP 引擎不读 dtype 配置，训练侧静默保持 BF16

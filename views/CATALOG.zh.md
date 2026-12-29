@@ -5014,7 +5014,7 @@
 
 - **原因对象**：算子/内核 / cann / FlashAttentionGrad
 - **原因行为**：4个 flash_attention_grad 头文件在 s1VecLoop 内每轮 AllocEventID 且无 ReleaseEventID；8 槽位耗尽后发布构建越界返回，硬件 3-bit 截断回绕可碰撞 EVENT_ID0/7。
-- **影响对象**：梯度；数值结果（静默错误）
+- **影响对象**：数值结果；梯度（静默错误）
 - **影响详情**：310P3/910A/910B4、CANN8.3~9.2.5，s1VecLoop>8、sinkRequiresGrad或重复申请无释放：无释放100/100返越界，配对释放0/100；eid=8碰EVENT_ID0致310P3 66~72/100、910A100/100错算，910B4探针0/100
 - **改进措施**：检测 检查 s1VecLoop 内 AllocEventID 是否配对 ReleaseEventID；在 310P3/910A/910B4 跑 LOOP_N=16 事件 ID 回读与外层 EVENT_ID0 碰撞探针（脏 UB -999 vs 123），覆盖 auto-sync on/off。；修复 待定（#10401 open，2026-12-25；建议 WaitFlag 后 ReleaseEventID 或循环外一次性申请；未见修复 PR/发布）
 - **来源**：https://gitcode.com/cann/ops-transformer/issues/10401
@@ -5058,7 +5058,7 @@
 `故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-27
 
 - **原因对象**：算子/内核 / cann / ChunkKdaFwd 终态
-- **原因行为**：A5 C64 V2 将 9 处阶段缓冲/接口张量强制截断为 BF16；V1 FP16 将 SCORE_T 强降 BF16 且多阶段低精写回 GM，均给 FP32 final_state 注入舍入误差。
+- **原因行为**：C64 V2 将 9 处关键片内缓冲和阶段接口张量强制截断为 BF16；V1 FP16 输入时编译期强设 SCORE_T=bfloat16_t，并多阶段低精写回 GM。
 - **影响对象**：KV状态；数值结果（静默错误）
 - **影响详情**：C64 V2：509/1000 例 final_state 超差，MR 0.32964~0.97094、rel_L2 0.17%~0.44%；V1：94/1000 例超差，BF16 ofs=True 94/108 败，FP16 ID1007 MR 0.988334。
 - **改进措施**：检测 在 Ascend 950PR 上用 fla_npu.ops.ascendc.chunk_kda_fwd 开启 output_final_state=True、非零载荷，分别跑 C64 V2（BF16/FP16）与 V1 arch35（BF16/FP16）多组 T/H/K=V=128 输入，逐槽与 CPU FP64 参考比对 final_state 的 matched_ratio/rel_L2，其余输出槽作对照。；修复 修复 PR https://github.com/flashserve/flash-linear-attention-npu/pull/1777（open，2026-12-26；A5 V1/C64 V2 终态改为按原始 K、V、beta 与 FP32 门控累加值单独递推，保留 FP32 final_state 精度；未合入/发布未核实）

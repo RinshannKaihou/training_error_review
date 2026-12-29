@@ -6,7 +6,7 @@ title: ChunkKdaFwd 低精截断致FP32终态超差
 kind: 故障
 status: pending_audit
 cause:
-  behavior: A5 C64 V2 将 9 处阶段缓冲/接口张量强制截断为 BF16；V1 FP16 将 SCORE_T 强降 BF16 且多阶段低精写回 GM，均给 FP32 final_state 注入舍入误差。
+  behavior: C64 V2 将 9 处关键片内缓冲和阶段接口张量强制截断为 BF16；V1 FP16 输入时编译期强设 SCORE_T=bfloat16_t，并多阶段低精写回 GM。
   objects:
   - component: ChunkKdaFwd 终态
     stack: cann
@@ -48,7 +48,7 @@ migration:
     source_check:
       held: source_unavailable
       error: ValueError
-    round: daily-audit-2026-12-28
+    round: daily-audit-2026-12-29
     base:
     - glm-5.3-flash
     - deepseek-v4.1-flash
@@ -57,7 +57,7 @@ migration:
     - kimi-k3.1-pro
     - glm-5.3
     - qwen3.8-max
+    rewritten:
+    - behavior
     held:
     - source_unavailable
-    uncertain:
-    - behavior

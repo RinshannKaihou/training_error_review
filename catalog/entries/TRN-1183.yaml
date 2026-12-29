@@ -14,8 +14,8 @@ cause:
 effect:
   detail: 310P3/910A/910B4、CANN8.3~9.2.5，s1VecLoop>8、sinkRequiresGrad或重复申请无释放：无释放100/100返越界，配对释放0/100；eid=8碰EVENT_ID0致310P3 66~72/100、910A100/100错算，910B4探针0/100
   objects:
-  - 梯度
   - 数值结果
+  - 梯度
   visibility: 静默错误
 mitigation:
   detect: 检查 s1VecLoop 内 AllocEventID 是否配对 ReleaseEventID；在 310P3/910A/910B4 跑 LOOP_N=16 事件 ID 回读与外层 EVENT_ID0 碰撞探针（脏 UB -999 vs 123），覆盖 auto-sync on/off。
@@ -43,12 +43,9 @@ migration:
   scanned: '2026-12-26'
   audit:
     source_check:
-      sha256: 72c38d802928ab00e017461d461d5f1f01de4f335a73628eb81519042961b150
-      models:
-      - kimi-k3.1-pro
-      - glm-5.3
-      held: source_disputed
-    round: daily-audit-2026-12-28
+      held: source_unavailable
+      error: CalledProcessError
+    round: daily-audit-2026-12-29
     base:
     - glm-5.3-flash
     - deepseek-v4.1-flash
@@ -57,8 +54,12 @@ migration:
     - kimi-k3.1-pro
     - glm-5.3
     - qwen3.8-max
+    corrected:
+      effect:
+        from: 梯度
+        to: 数值结果
     held:
-    - source_disputed
+    - source_unavailable
   updates:
   - date: '2026-12-28'
     fields:

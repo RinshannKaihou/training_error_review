@@ -3,7 +3,7 @@
 > 本文件由 `python3 tools/catalog_tool.py build` 从 `catalog/entries/*.yaml` 生成，**不要手改**。
 > 字段说明见 `catalog/SCHEMA.md`，受控词表见 `catalog/vocab.yaml`。
 
-共 1199 条；状态：active 1132、merged 4、pending_audit 31、retired 32
+共 1199 条；状态：active 1133、merged 4、pending_audit 30、retired 32
 
 | 原因子系统 | 条数 |
 |---|---|
@@ -4980,7 +4980,7 @@
 
 - **原因对象**：算子/内核 / cann / aclnnDropoutDoMask
 - **原因行为**：FP16 输入、BF16/FP32 输出且 0<prob<1：先按 FP16 计算 1/(1-prob) 缩放并保持 FP16 中间结果，超出 FP16 上界溢出后再 Cast 到目标输出类型，无法恢复。
-- **影响对象**：数值结果；梯度（静默错误）
+- **影响对象**：数值结果；梯度（数值异常）
 - **影响详情**：arch35 CANN：FP16 self=±65504、mask=1、shape[129]、prob=0.0784/0.5，输出 BF16/FP32 时中间 65504/(1-prob) 超 FP16 上界（理论-131008，FP32 可表示），Cast 后错；同类型与 prob=0/1 正常。
 - **改进措施**：检测 覆盖 FP16 输入、BF16/FP32 输出（混合输出 dtype）且 0<prob<1 的 DropoutDoMask，用 FP32 高精度缩放标杆对比 ±65504 等近 FP16 上界输入，检查中间 1/(1-prob) 溢出与额外舍入。；修复 修复 PR https://gitcode.com/cann/ops-math/merge_requests/9933（merged，2026-12-24，修复 FP16 输入转 BF16/FP32 输出溢出及精度问题）；#6581 已 closed，发布版本未核实
 - **来源**：https://gitcode.com/cann/ops-math/issues/6581
@@ -13619,7 +13619,7 @@
 
 ### TRN-1200 `msswift_compute_acc_cu_seqlens_cross_boundary` ms-swift padding_free seq_acc 跨样本配对
 
-`故障` · `pending_audit` · `sft；pretrain` · `documented` · `NEW` · 发现 2026-12-28
+`故障` · `active` · `sft；pretrain` · `documented` · `NEW` · 发现 2026-12-28
 
 - **原因对象**：观测/评测 / ms-swift / compute_acc 指标
 - **原因行为**：compute_acc(seq, cu_seqlens) 先移位 labels/preds，却用未调整 cu_seqlens 切 masks，把序列 i 末 token 预测与 i+1 首 token 标签配对。

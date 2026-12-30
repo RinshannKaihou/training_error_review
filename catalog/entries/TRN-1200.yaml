@@ -4,7 +4,7 @@ slug: msswift_compute_acc_cu_seqlens_cross_boundary
 aliases: []
 title: ms-swift padding_free seq_acc 跨样本配对
 kind: 故障
-status: pending_audit
+status: active
 cause:
   behavior: compute_acc(seq, cu_seqlens) 先移位 labels/preds，却用未调整 cu_seqlens 切 masks，把序列 i 末 token 预测与 i+1 首 token 标签配对。
   objects:
@@ -49,12 +49,24 @@ migration:
       models:
       - kimi-k3.1-pro
       - glm-5.3
-      held: source_disputed
-    round: daily-audit-2026-12-29
+    round: daily-audit-2026-12-30
     base:
     - glm-5.3-flash
     - deepseek-v4.1-flash
     - qwen3.8-flash
     panel: []
-    held:
-    - source_disputed
+    previous:
+      source_check:
+        sha256: 9501d89b5a76d6107a08f0a0c0bd6e24cf9a772bf5bd4ca393bb912ca49a3fc6
+        models:
+        - kimi-k3.1-pro
+        - glm-5.3
+        held: source_disputed
+      round: daily-audit-2026-12-29
+      base:
+      - glm-5.3-flash
+      - deepseek-v4.1-flash
+      - qwen3.8-flash
+      panel: []
+      held:
+      - source_disputed

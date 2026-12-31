@@ -6,7 +6,7 @@ title: KDA Prepare 缺同步致块逆矩阵非确定
 kind: 故障
 status: pending_audit
 cause:
-  behavior: arch22 两级 WholeReduceMax 间缺少 V→V 屏障，第二轮可能读到旧分组最大值，令求逆分支判定不稳定；同输入同流重复调用 Akk 尾行变化。
+  behavior: arch22 上两级 WholeReduceMax 间缺少同步，首轮写分组最大值后仅建立异步写回依赖，第二轮归约可能提前读取旧值，致同一 chunk 在 1/32 阈值附近求逆路径判定翻转。
   objects:
   - component: ChunkKdaFwdPrepare
     stack: cann
@@ -55,7 +55,7 @@ migration:
       - kimi-k3.1-pro
       - glm-5.3
       held: source_disputed
-    round: daily-audit-2026-12-30
+    round: daily-audit-2026-12-31
     base:
     - glm-5.3-flash
     - deepseek-v4.1-flash
@@ -64,7 +64,7 @@ migration:
     - kimi-k3.1-pro
     - glm-5.3
     - qwen3.8-max
+    rewritten:
+    - behavior
     held:
     - source_disputed
-    uncertain:
-    - behavior

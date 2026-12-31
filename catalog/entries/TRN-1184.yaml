@@ -4,7 +4,7 @@ slug: opsnn_indexcopy_scatter_mask_ub_race
 aliases: []
 title: IndexCopy MaskSIMD UB竞争越界静默错值
 kind: 故障
-status: pending_audit
+status: active
 cause:
   behavior: arch35 ScatterUpdateMaskSIMDImpl 进入 isMask_=1 后缺 MTE2→S 与 V→S 同步；多批 GetValue 漏减 start；尾批 CeilAlign 整除截断致 4KiB UB 溢出。
   objects:
@@ -45,8 +45,7 @@ migration:
       models:
       - kimi-k3.1-pro
       - glm-5.3
-      held: source_disputed
-    round: daily-audit-2026-12-30
+    round: daily-audit-2026-12-31
     base:
     - glm-5.3-flash
     - deepseek-v4.1-flash
@@ -55,5 +54,21 @@ migration:
     - kimi-k3.1-pro
     - glm-5.3
     - qwen3.8-max
-    held:
-    - source_disputed
+    previous:
+      source_check:
+        sha256: ef733027cf98ef1bafdbc9cd6dca901cfa7ba83af015e94e47905f18368da605
+        models:
+        - kimi-k3.1-pro
+        - glm-5.3
+        held: source_disputed
+      round: daily-audit-2026-12-30
+      base:
+      - glm-5.3-flash
+      - deepseek-v4.1-flash
+      - qwen3.8-flash
+      panel:
+      - kimi-k3.1-pro
+      - glm-5.3
+      - qwen3.8-max
+      held:
+      - source_disputed

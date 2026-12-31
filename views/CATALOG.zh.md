@@ -3,7 +3,7 @@
 > 本文件由 `python3 tools/catalog_tool.py build` 从 `catalog/entries/*.yaml` 生成，**不要手改**。
 > 字段说明见 `catalog/SCHEMA.md`，受控词表见 `catalog/vocab.yaml`。
 
-共 1199 条；状态：active 1133、merged 4、pending_audit 30、retired 32
+共 1199 条；状态：active 1134、merged 4、pending_audit 29、retired 32
 
 | 原因子系统 | 条数 |
 |---|---|
@@ -5014,14 +5014,14 @@
 
 - **原因对象**：算子/内核 / cann / FlashAttentionGrad
 - **原因行为**：4个 flash_attention_grad 头文件在 s1VecLoop 内每轮 AllocEventID 且无 ReleaseEventID；8 槽位耗尽后发布构建越界返回，硬件 3-bit 截断回绕可碰撞 EVENT_ID0/7。
-- **影响对象**：数值结果；梯度（静默错误）
+- **影响对象**：梯度；数值结果（静默错误）
 - **影响详情**：310P3/910A/910B4、CANN8.3~9.2.5，s1VecLoop>8、sinkRequiresGrad或重复申请无释放：无释放100/100返越界，配对释放0/100；eid=8碰EVENT_ID0致310P3 66~72/100、910A100/100错算，910B4探针0/100
 - **改进措施**：检测 检查 s1VecLoop 内 AllocEventID 是否配对 ReleaseEventID；在 310P3/910A/910B4 跑 LOOP_N=16 事件 ID 回读与外层 EVENT_ID0 碰撞探针（脏 UB -999 vs 123），覆盖 auto-sync on/off。；修复 待定（#10401 open，2026-12-25；建议 WaitFlag 后 ReleaseEventID 或循环外一次性申请；未见修复 PR/发布）
 - **来源**：https://gitcode.com/cann/ops-transformer/issues/10401
 
 ### TRN-1184 `opsnn_indexcopy_scatter_mask_ub_race` IndexCopy MaskSIMD UB竞争越界静默错值
 
-`故障` · `pending_audit` · `shared` · `documented` · `NEW` · 发现 2026-12-27
+`故障` · `active` · `shared` · `documented` · `NEW` · 发现 2026-12-27
 
 - **原因对象**：算子/内核 / cann / IndexCopy MaskSIMD
 - **原因行为**：arch35 ScatterUpdateMaskSIMDImpl 进入 isMask_=1 后缺 MTE2→S 与 V→S 同步；多批 GetValue 漏减 start；尾批 CeilAlign 整除截断致 4KiB UB 溢出。
@@ -5046,7 +5046,7 @@
 `故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-27
 
 - **原因对象**：算子/内核 / cann / ChunkKdaFwdPrepare
-- **原因行为**：arch22 两级 WholeReduceMax 间缺少 V→V 屏障，第二轮可能读到旧分组最大值，令求逆分支判定不稳定；同输入同流重复调用 Akk 尾行变化。
+- **原因行为**：arch22 上两级 WholeReduceMax 间缺少同步，首轮写分组最大值后仅建立异步写回依赖，第二轮归约可能提前读取旧值，致同一 chunk 在 1/32 阈值附近求逆路径判定翻转。
 - **影响对象**：数值结果；训练信号（不可复现）
 - **影响详情**：910_9382/CANN9.2.1/26.10.0+feature：同流固定输入 6 次调用得 6 种 Akk 尾行字节摘要；首轮 WholeReduceMax 后加 VBarrier 后 600 次调用仅 1 种摘要，接口无报错。
 - **改进措施**：检测 在 A3 上用 fla_npu ascendc.npu_chunk_kda_fwd_prepare 固定输入（NTD、T=8192、H=2、D=128、C=64、重复尾 key、高 beta）同流连续提交 6 次并同步，比较各次 Akk 尾行原始字节哈希；再对照 CPU/高精参考确认所选求逆路径。；修复 在首轮 WholeReduceMax 后插入 PipeBarrier<PIPE_V>()；PR #1415 已合入 main，#1416 与 #1627 分别回移至 v26.10.0、v26.11.0（发布版本未核实；#1567 所用 26.10.0+feature wheel 未注明源提交，无法确认包含修复）

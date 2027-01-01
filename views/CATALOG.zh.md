@@ -4969,7 +4969,7 @@
 - **原因对象**：算子/内核 / mindspore / CumulativeLogsumexp AICPU
 - **原因行为**：AICPU 用 log(1+exp(min-max))+max：两 -inf 相减得 NaN 并洗错后续有限值；exclusive 首元素写死 -FLT_MAX/-65504；ParallelFor 忽略 start/end 并发写。
 - **影响对象**：数值结果；训练信号（静默错误）
-- **影响详情**：Ascend AICPU（master dde43509）：带掩码 [-inf,-inf,1,2] 期望 [-inf,-inf,1,2.3133]，实测第3项1.6931、第4项2.5514；exclusive=true 首元素非-inf；ParallelFor 多线程数据竞争；接口无报错。
+- **影响详情**：Ascend AICPU：输入含连续-inf如[-inf,-inf,1,2]，期望[-inf,-inf,1,2.3133]，实测第3项1.6931、第4项2.5514；exclusive=true首元素非-inf；多行输入时ParallelFor多线程重复计算并发写竞争；接口无报错。
 - **改进措施**：检测 在 Ascend AICPU 上对含前导 -inf 的向量跑 CumulativeLogsumexp（reverse/exclusive 各组合），对比 PyTorch/TF 期望 [-inf,-inf,1.0,2.3133]，并测多行以暴露 ParallelFor 并发写。；修复 待定（#30021 open，2026-12-24；源码定位 L31-40/L125-155/L210-218；未见修复 PR/发布）
 - **来源**：https://gitcode.com/mindspore/mindspore/issues/30021
 - **关联**：cross:INF-3208
@@ -8424,7 +8424,7 @@
 `故障` · `pending_audit` · `sft` · `documented` · `NEW` · 发现 2026-12-27
 
 - **原因对象**：分词/模板 / ms-swift / V5 muse_glimmer 模板
-- **原因行为**：V5 将 Muse-Glimmer 1.0/1.5 同注册为 muse_glimmer 并按 1.0 系统块/recipient 渲染；1.5 的 chat_template 不同，同例 token IDs 与监督目标偏移。
+- **原因行为**：V5 将 Muse-Glimmer 1.5 与 1.0 同注册到 muse_glimmer，默认按 1.0 的 system block 与 recipient framing 构造 prompt。
 - **影响对象**：输入编码；训练样本流（静默错误）
 - **影响详情**：bd4f3b6 CPU：inference Hello! 58 ids vs native 154；training+reasoning 72 vs 168，均不相等；提示/监督边界、token IDs 与 supervised targets 偏移；v4 旧栈同类。
 - **改进措施**：检测 用 Muse-Glimmer-1.5-30B 的 processor 自带 apply_chat_template 与 ms-swift V5/V4 build_template 对同一 messages（INFER/TRAIN、带 reasoning_content、system、多轮、含转义 <|）分别编码，断言 template.encode 的 input_ids 与 native 逐 token 相等并核对 prompt mask 与监督区间。；修复 已修复：PR https://github.com/modelscope/ms-swift/pull/10929（v5）与 https://github.com/modelscope/ms-swift/pull/10930（v4 legacy）均于 2026-12-26 merged；V5 注册 muse_glimmer_1_5 并渲染 checkpoint 原生 Jinja，仅 Muse-Glimmer-1.5-30B 路由新模板，1.0 不变；CPU 回归 4/4 fail→4/4 pass，未跑 30B 权重/GPU，发布未核实

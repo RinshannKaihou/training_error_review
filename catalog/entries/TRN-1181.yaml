@@ -43,12 +43,12 @@ migration:
   scanned: '2026-12-26'
   audit:
     source_check:
-      sha256: c6d983d2af9e964e8432cff71455d7bec6472e1e0e496240dedc696ab9f23842
+      sha256: aefcf723b7ab7d21b363f0e548ebc97b0e4edb22ccca1ecf40cbc3d718d9261f
       models:
       - kimi-k3.1-pro
       - glm-5.3
       held: source_disputed
-    round: daily-audit-2026-12-31
+    round: daily-audit-2027-01-01
     base:
     - glm-5.3-flash
     - deepseek-v4.1-flash

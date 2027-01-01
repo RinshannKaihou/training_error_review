@@ -12,7 +12,7 @@ cause:
     stack: mindspore
     subsystem: 算子/内核
 effect:
-  detail: Ascend AICPU（master dde43509）：带掩码 [-inf,-inf,1,2] 期望 [-inf,-inf,1,2.3133]，实测第3项1.6931、第4项2.5514；exclusive=true 首元素非-inf；ParallelFor 多线程数据竞争；接口无报错。
+  detail: Ascend AICPU：输入含连续-inf如[-inf,-inf,1,2]，期望[-inf,-inf,1,2.3133]，实测第3项1.6931、第4项2.5514；exclusive=true首元素非-inf；多行输入时ParallelFor多线程重复计算并发写竞争；接口无报错。
   objects:
   - 数值结果
   - 训练信号
@@ -49,7 +49,7 @@ migration:
       - kimi-k3.1-pro
       - glm-5.3
       held: source_disputed
-    round: daily-audit-2026-12-31
+    round: daily-audit-2027-01-01
     base:
     - glm-5.3-flash
     - deepseek-v4.1-flash
@@ -58,11 +58,10 @@ migration:
     - kimi-k3.1-pro
     - glm-5.3
     - qwen3.8-max
+    rewritten:
+    - detail
     held:
     - source_disputed
-    uncertain:
-    - visibility
-    - detail
   updates:
   - date: '2026-12-28'
     fields:

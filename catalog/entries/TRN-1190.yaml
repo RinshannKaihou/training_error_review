@@ -6,7 +6,7 @@ title: Muse-Glimmer 1.5 错用1.0模板致目标偏移
 kind: 故障
 status: pending_audit
 cause:
-  behavior: V5 将 Muse-Glimmer 1.0/1.5 同注册为 muse_glimmer 并按 1.0 系统块/recipient 渲染；1.5 的 chat_template 不同，同例 token IDs 与监督目标偏移。
+  behavior: V5 将 Muse-Glimmer 1.5 与 1.0 同注册到 muse_glimmer，默认按 1.0 的 system block 与 recipient framing 构造 prompt。
   objects:
   - component: V5 muse_glimmer 模板
     stack: ms-swift
@@ -51,14 +51,16 @@ migration:
       - kimi-k3.1-pro
       - glm-5.3
       held: source_disputed
-    round: daily-audit-2026-12-31
+    round: daily-audit-2027-01-01
     base:
     - glm-5.3-flash
     - deepseek-v4.1-flash
     - qwen3.8-flash
-    panel: []
-    issue_unfixed:
+    panel:
+    - kimi-k3.1-pro
+    - glm-5.3
+    - qwen3.8-max
+    rewritten:
     - behavior
     held:
     - source_disputed
-    - issue_unfixed

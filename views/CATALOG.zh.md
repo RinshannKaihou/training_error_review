@@ -8,7 +8,7 @@
 | 原因子系统 | 条数 |
 |---|---|
 | 硬件 | 9 |
-| 算子/内核 | 438 |
+| 算子/内核 | 437 |
 | 编译器 | 91 |
 | 运行时/执行 | 23 |
 | 集合通信 | 26 |
@@ -17,7 +17,7 @@
 | 调度/服务 | 2 |
 | 输出解析 | 2 |
 | 解码/采样 | 4 |
-| 量化 | 56 |
+| 量化 | 57 |
 | 位置编码 | 16 |
 | 分词/模板 | 19 |
 | 模型定义 | 22 |
@@ -4675,6 +4675,7 @@
 - **影响详情**：报告中反向输入全部有限，拆分回放定位到 Finalize 才有 Inf 或 NaN。训练出现梯度范数为 NaN、优化器跳步、损失停在平台的现象。
 - **改进措施**：检测 逐段回放 Prepare、DHU、Finalize，记录第一次出现非有限值的带和通道，与 FP64 比较。对不同门控深度及上游梯度量级分别回归。；修复 https://github.com/flashserve/flash-linear-attention-npu/pull/1621 是尚未合入的草案，调整分带指数分配。报告者本地修改与该草案应分开核验，正式发布待核。
 - **来源**：https://github.com/flashserve/flash-linear-attention-npu/issues/1312；https://github.com/flashserve/flash-linear-attention-npu/pull/1621
+- **关联**：cross:INF-3205
 
 ### TRN-1139 `fla_kda_finalize_saturated_raw_gate_derivative` A5 KDA 反向以饱和 sigmoid 值求导过早归零
 
@@ -4980,7 +4981,7 @@
 
 - **原因对象**：算子/内核 / cann / aclnnDropoutDoMask
 - **原因行为**：FP16 输入、BF16/FP32 输出且 0<prob<1：先按 FP16 计算 1/(1-prob) 缩放并保持 FP16 中间结果，超出 FP16 上界溢出后再 Cast 到目标输出类型，无法恢复。
-- **影响对象**：数值结果；梯度（数值异常）
+- **影响对象**：数值结果；梯度（静默错误）
 - **影响详情**：arch35 CANN：FP16 self=±65504、mask=1、shape[129]、prob=0.0784/0.5，输出 BF16/FP32 时中间 65504/(1-prob) 超 FP16 上界（理论-131008，FP32 可表示），Cast 后错；同类型与 prob=0/1 正常。
 - **改进措施**：检测 覆盖 FP16 输入、BF16/FP32 输出（混合输出 dtype）且 0<prob<1 的 DropoutDoMask，用 FP32 高精度缩放标杆对比 ±65504 等近 FP16 上界输入，检查中间 1/(1-prob) 溢出与额外舍入。；修复 修复 PR https://gitcode.com/cann/ops-math/merge_requests/9933（merged，2026-12-24，修复 FP16 输入转 BF16/FP32 输出溢出及精度问题）；#6581 已 closed，发布版本未核实
 - **来源**：https://gitcode.com/cann/ops-math/issues/6581
@@ -5063,18 +5064,6 @@
 - **影响详情**：C64 V2：509/1000 例 final_state 超差，MR 0.32964~0.97094、rel_L2 0.17%~0.44%；V1：94/1000 例超差，BF16 ofs=True 94/108 败，FP16 ID1007 MR 0.988334。
 - **改进措施**：检测 在 Ascend 950PR 上用 fla_npu.ops.ascendc.chunk_kda_fwd 开启 output_final_state=True、非零载荷，分别跑 C64 V2（BF16/FP16）与 V1 arch35（BF16/FP16）多组 T/H/K=V=128 输入，逐槽与 CPU FP64 参考比对 final_state 的 matched_ratio/rel_L2，其余输出槽作对照。；修复 修复 PR https://github.com/flashserve/flash-linear-attention-npu/pull/1777（open，2026-12-26；A5 V1/C64 V2 终态改为按原始 K、V、beta 与 FP32 门控累加值单独递推，保留 FP32 final_state 精度；未合入/发布未核实）
 - **来源**：https://github.com/flashserve/flash-linear-attention-npu/issues/1570；https://github.com/flashserve/flash-linear-attention-npu/issues/1571；https://github.com/flashserve/flash-linear-attention-npu/pull/1777
-
-### TRN-1191 `ops_transformer_ffnv2_msd_weight_offset_wrap` FFNV2 W8A16 MoE 专家权重偏移回绕
-
-`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-28
-
-- **原因对象**：算子/内核 / cann / FFNV2 MSD 权重偏移
-- **原因行为**：W8A16 MoE MSD 路径的 w1CoreOffset/w2CoreOffset 与相关 GM 偏移用 uint32，专家数大时 32 位回绕，专家 128 读到专家 0 的权重。
-- **影响对象**：数值结果；隐状态；训练信号（静默错误）
-- **影响详情**：Ascend 910B3、E=130、W8A16 MoE：修复前专家 128 输出与专家 0 相同（均 2.00），仅改第一/二层权重后分别得 6.00/10.00；E=4 对照正常；无报错。
-- **改进措施**：检测 在 Ascend 910B3 上构造 E>128 的 FFNV2 W8A16 MoE，固定其余专家只修改专家 128 的 w1/w2，逐专家对比输出是否退化为专家 0，并检查 GM 偏移是否 64 位。；修复 修复 PR https://gitcode.com/cann/ops-transformer/merge_requests/20817 （open，2026-12-27；权重偏移与 MSD 相关 GM 偏移改 uint64，910B3 E=130 验证；未合入/发布未核实）
-- **来源**：https://gitcode.com/cann/ops-transformer/issues/9967；https://gitcode.com/cann/ops-transformer/merge_requests/20817
-- **关联**：cross:INF-2899
 
 ### TRN-1192 `ops_transformer_chunk_kda_bf16_band_clamp` ChunkKdaFwd BF16 分带门控截断对角缩 1/64
 
@@ -8034,6 +8023,18 @@
 - **改进措施**：检测 在 910B3/CANN 9.2.1 A8W4 MSD NZ 上跑 M=1,K=16,N=64,E=1 与 M=191,K=2048,N=1472,E=5（K分4组）多 tensor 用例，对有效行 INT8 输出和 FP32 scale 与独立 CPU 参考比对并检查非有限 scale。；修复 修复 PR https://gitcode.com/cann/ops-transformer/merge_requests/19345（open，2026-12-10，重写 A8W4 MSD 调度并修 K 尾与多 tensor 专家基址；发布未核实）
 - **来源**：https://gitcode.com/cann/ops-transformer/issues/10385
 - **关联**：cross:INF-2650
+
+### TRN-1191 `ops_transformer_ffnv2_msd_weight_offset_wrap` FFNV2 W8A16 MoE 专家权重偏移回绕
+
+`故障` · `pending_audit` · `pretrain` · `documented` · `NEW` · 发现 2026-12-28
+
+- **原因对象**：量化 / cann / FFNV2 MSD 权重偏移
+- **原因行为**：W8A16 MoE MSD 路径的 w1CoreOffset/w2CoreOffset 与相关 GM 偏移用 uint32，专家数大时 32 位回绕，专家 128 读到专家 0 的权重。
+- **影响对象**：数值结果；隐状态；训练信号（静默错误）
+- **影响详情**：Ascend 910B3、E=130、W8A16 MoE：修复前专家 128 输出与专家 0 相同（均 2.00），仅改第一/二层权重后分别得 6.00/10.00；E=4 对照正常；无报错。
+- **改进措施**：检测 在 Ascend 910B3 上构造 E>128 的 FFNV2 W8A16 MoE，固定其余专家只修改专家 128 的 w1/w2，逐专家对比输出是否退化为专家 0，并检查 GM 偏移是否 64 位。；修复 修复 PR https://gitcode.com/cann/ops-transformer/merge_requests/20817 （open，2026-12-27；权重偏移与 MSD 相关 GM 偏移改 uint64，910B3 E=130 验证；未合入/发布未核实）
+- **来源**：https://gitcode.com/cann/ops-transformer/issues/9967；https://gitcode.com/cann/ops-transformer/merge_requests/20817
+- **关联**：cross:INF-2899
 
 ### TRN-1197 `opsnn_fakequant_cachemask_output_index_mismatch` FakeQuantAffineCachemask 输出索引配置错位
 

@@ -10,7 +10,7 @@ cause:
   objects:
   - component: FFNV2 MSD 权重偏移
     stack: cann
-    subsystem: 算子/内核
+    subsystem: 量化
 effect:
   detail: Ascend 910B3、E=130、W8A16 MoE：修复前专家 128 输出与专家 0 相同（均 2.00），仅改第一/二层权重后分别得 6.00/10.00；E=4 对照正常；无报错。
   objects:
@@ -52,14 +52,15 @@ migration:
       - kimi-k3.1-pro
       - glm-5.3
       held: source_disputed
-    round: daily-audit-2027-01-01
+    round: daily-audit-2027-01-02
     base:
     - glm-5.3-flash
     - deepseek-v4.1-flash
     - qwen3.8-flash
-    panel:
-    - kimi-k3.1-pro
-    - glm-5.3
-    - qwen3.8-max
+    panel: []
+    corrected:
+      subsystem:
+        from: 算子/内核
+        to: 量化
     held:
     - source_disputed
